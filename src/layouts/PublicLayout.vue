@@ -2,11 +2,15 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore, currentUser } from '../stores/auth.js';
+import { useSavedArticles } from '../composables/useSavedArticles.js';
 const logoImg = '/images/logo.jpg';
 
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
+const { totalSavedCount } = useSavedArticles();
+
+const isArchivesRoute = computed(() => (route?.path || '') === '/archives');
 
 // Compute member dashboard route if logged in
 const dashboardRoute = computed(() => {
@@ -79,16 +83,17 @@ function clearFilters() {
 }
 
 function submitSearch() {
+    if (isArchivesRoute.value) return;
     const query = {};
     if (searchQuery.value && searchQuery.value.trim()) query.q = searchQuery.value.trim();
     if (sortBy.value && sortBy.value !== 'newest') query.sort = sortBy.value;
     if (categoryFilter.value && categoryFilter.value !== 'All') query.category = categoryFilter.value;
-    if (dateType.value && dateType.value !== 'any') query.dateType = dateType.value;
+    if (dateType.value && dateType !== 'any') query.dateType = dateType.value;
     if (dateType.value === 'choose' && dateValue.value) query.dateValue = dateValue.value;
 
     closeFilterDropdown();
     toggleMobileNav(false);
-    router.push({ path: '/archives', query });
+    router.push({ path: '/search', query });
 }
 
 // Click outside & Escape handler for filter dropdown and mobile drawer
@@ -123,9 +128,18 @@ onUnmounted(() => {
     }
 });
 
-// Sync searchQuery when route query changes
-watch(() => route?.query?.q, (newQ) => {
-    searchQuery.value = newQ || '';
+// Sync search & filter controls when route query changes
+watch(() => route?.query, (q) => {
+    if (!q) return;
+    if ((route?.path || '') === '/search') {
+        searchQuery.value = q.q || '';
+        sortBy.value = q.sort || 'newest';
+        categoryFilter.value = q.category || 'All';
+        dateType.value = q.dateType || 'any';
+        dateValue.value = q.dateValue || '';
+    } else if (!q.q) {
+        searchQuery.value = '';
+    }
 });
 
 // Close mobile nav on route change
@@ -138,7 +152,7 @@ watch(() => route?.path, () => {
 <template>
     <div class="public-site-shell bg-white text-stone-900 font-body antialiased min-h-screen flex flex-col overflow-x-clip">
         <!-- Site Header -->
-        <header id="header-container" class="site-header w-full font-body border-b border-stone-200 shadow-sm bg-white">
+        <header id="header-container" class="site-header w-full font-body border-b border-stone-200 shadow-sm bg-white" :class="{ 'is-archives-route': isArchivesRoute }">
             <!-- Top Bar -->
             <div class="top-bar">
                 <div class="top-bar-inner">
@@ -186,8 +200,8 @@ watch(() => route?.path, () => {
                     </span>
                 </router-link>
 
-                <!-- Search Bar & Dropdown -->
-                <div class="search-shell" id="global-search-shell">
+                <!-- Search Bar & Dropdown (shown on all sections except Archives) -->
+                <div v-if="!isArchivesRoute" class="search-shell" id="global-search-shell">
                     <form id="search-form" class="search-form" role="search" @submit.prevent="submitSearch">
                         <i class="fa-solid fa-magnifying-glass search-leading-icon" aria-hidden="true"></i>
                         <input
@@ -243,7 +257,7 @@ watch(() => route?.path, () => {
                                 </div>
                                 <div class="filter-field filter-date-field">
                                     <label for="date-filter-type">Published date</label>
-                                    <div class="published-date-controls">
+                                    <div class="published-date-controls" :class="{ 'is-choose-mode': dateType === 'choose' }">
                                         <select id="date-filter-type" v-model="dateType" class="archive-select">
                                             <option value="any">Any date</option>
                                             <option value="today">Today</option>
@@ -251,11 +265,12 @@ watch(() => route?.path, () => {
                                             <option value="choose">Choose date</option>
                                         </select>
                                         <input
+                                            v-show="dateType === 'choose'"
                                             type="date"
                                             id="date-filter-value"
                                             v-model="dateValue"
-                                            class="archive-select mt-2"
-                                            :class="{ hidden: dateType !== 'choose' }"
+                                            class="archive-select date-picker-input"
+                                            aria-label="Choose published date"
                                         >
                                     </div>
                                 </div>
@@ -272,6 +287,11 @@ watch(() => route?.path, () => {
 
                 <!-- Utility links -->
                 <div class="header-utility-links" aria-label="Publication links">
+                    <router-link to="/saved" class="header-utility-link" :class="{ 'is-active': route?.path === '/saved' || route?.path === '/favorites' }" data-header-action="saved">
+                        <i :class="totalSavedCount > 0 ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark'" aria-hidden="true"></i>
+                        <span>Saved</span>
+                        <span v-if="totalSavedCount > 0" class="utility-count-badge">{{ totalSavedCount }}</span>
+                    </router-link>
                     <router-link to="/about" class="header-utility-link" :class="{ 'is-active': route?.path === '/about' }" data-header-action="about-us">
                         <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
                         <span>About Us</span>
@@ -325,6 +345,11 @@ watch(() => route?.path, () => {
                         </li>
                         <li>
                             <router-link to="/archives" class="nav-link" :class="{ 'is-active': route?.path === '/archives' }">Archives</router-link>
+                        </li>
+                        <li class="mobile-only-nav-item">
+                            <router-link to="/saved" class="nav-link" :class="{ 'is-active': route?.path === '/saved' || route?.path === '/favorites' }">
+                                <span>Saved{{ totalSavedCount > 0 ? ` (${totalSavedCount})` : '' }}</span>
+                            </router-link>
                         </li>
                         <li class="mobile-only-nav-item">
                             <router-link to="/about" class="nav-link" :class="{ 'is-active': route?.path === '/about' }">About Us</router-link>
@@ -394,6 +419,7 @@ watch(() => route?.path, () => {
                         <router-link to="/members" class="footer-link hover:text-white transition-colors">Our Members</router-link>
                         <router-link to="/about#documents" class="footer-link hover:text-white transition-colors">Financial Records &amp; Documents</router-link>
                         <router-link to="/archives" class="footer-link hover:text-white transition-colors">Article Archives</router-link>
+                        <router-link to="/saved" class="footer-link hover:text-white transition-colors">Saved Articles</router-link>
                     </div>
                 </div>
                 <div id="footer-contact">

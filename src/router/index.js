@@ -25,6 +25,20 @@ const routes = [
         component: () => import('../pages/public/Archives.vue'),
     },
     {
+        path: '/search',
+        name: 'public-search',
+        component: () => import('../pages/public/Search.vue'),
+    },
+    {
+        path: '/saved',
+        name: 'public-saved',
+        component: () => import('../pages/public/Saved.vue'),
+    },
+    {
+        path: '/favorites',
+        redirect: '/saved?tab=favorites',
+    },
+    {
         path: '/author/:id',
         name: 'public-author',
         component: () => import('../pages/public/Author.vue'),
@@ -33,6 +47,11 @@ const routes = [
         path: '/about',
         name: 'public-about',
         component: () => import('../pages/public/About.vue'),
+    },
+    {
+        path: '/financial-reports',
+        name: 'public-financial-reports',
+        component: () => import('../pages/public/FinancialReports.vue'),
     },
     {
         path: '/members',
@@ -565,6 +584,25 @@ const routes = [
 const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     routes,
+    scrollBehavior(to, from, savedPosition) {
+        if (savedPosition) {
+            return savedPosition;
+        }
+        if (to.hash) {
+            return new Promise((resolve) => {
+                setTimeout(() => {
+                    resolve({ el: to.hash, behavior: 'smooth', top: 150 });
+                }, 90);
+            });
+        }
+        return { left: 0, top: 0, behavior: 'instant' };
+    },
+});
+
+router.afterEach((to) => {
+    if (!to.hash && typeof window !== 'undefined') {
+        window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+    }
 });
 
 // Deduplicated navigation guard utilizing Pinia authStore

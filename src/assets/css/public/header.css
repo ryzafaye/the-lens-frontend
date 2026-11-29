@@ -218,6 +218,27 @@ html { scroll-padding-top: 190px; }
     opacity: 1;
 }
 .header-utility-link i { color: var(--wine, #571525); font-size: 12px; }
+.utility-count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #f3e4ea;
+    color: var(--wine, #571525);
+    -webkit-text-fill-color: var(--wine, #571525);
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+}
+.header-utility-link.is-active .utility-count-badge,
+.header-utility-link.router-link-exact-active .utility-count-badge {
+    background: rgba(255, 255, 255, 0.22);
+    color: #fff;
+    -webkit-text-fill-color: #fff;
+}
 .header-utility-link:disabled { cursor: not-allowed; opacity: 1; }
 a.header-utility-link { color: var(--wine, #571525); text-decoration: none; }
 a.header-utility-link:visited { color: var(--wine, #571525); }
@@ -272,9 +293,41 @@ a.header-utility-link.is-active:hover {
 .filter-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 13px; padding-top: 14px; }
 .filter-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .filter-field label { color: #59464e; font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
-.filter-field .archive-select { width: 100%; min-width: 0; min-height: 38px; padding: 8px 24px 8px 9px; border: 1px solid #d8c8cf; border-radius: 7px; background-color: #fff; color: #302329; font-size: 11px; }
+.filter-field .archive-select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: 38px;
+    min-height: 38px;
+    margin: 0;
+    padding: 7px 24px 7px 10px;
+    border: 1px solid #d8c8cf;
+    border-radius: 7px;
+    background-color: #fff;
+    color: #302329;
+    font-size: 11px;
+    line-height: 1.2;
+    box-sizing: border-box;
+}
+.filter-field input[type="date"].archive-select,
+.filter-field .date-picker-input {
+    padding: 7px 10px;
+}
 .filter-date-field { grid-column: 1 / -1; }
-.published-date-controls { display: grid; grid-template-columns: minmax(138px,.9fr) minmax(0,1.5fr); align-items: start; gap: 8px; min-width: 0; }
+.site-header .published-date-controls,
+#archive-search-shell .published-date-controls,
+.published-date-controls {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    align-items: center !important;
+    gap: 13px !important;
+    min-width: 0;
+}
+.site-header .published-date-controls.is-choose-mode,
+#archive-search-shell .published-date-controls.is-choose-mode,
+.published-date-controls.is-choose-mode {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+}
 .date-filter-selects { display: grid; grid-template-columns: 104px 70px 76px; gap: 4px; width: min(100%,262px); min-width: 0; justify-self: start; }
 .date-filter-selects[hidden] { display: none !important; }
 .date-filter-select { width: 100%; min-width: 0; padding: 8px 16px 8px 7px !important; font-size: 11px !important; }
@@ -322,10 +375,13 @@ a.header-utility-link.is-active:hover {
    strip never jumps or clips while the page moves. */
 .site-header.is-scrolled { box-shadow: 0 8px 24px rgba(42, 8, 20, .12); }
 
-/* Archive has its own browse/filter UI; hide only the global search, not quick links. */
-body.archive-page .search-shell { display: none !important; }
-body.archive-page .brand-search-row { grid-template-columns: auto minmax(0,1fr) auto; }
-body.archive-page .header-utility-links { grid-column: 3; }
+/* Archive has its own dedicated search & filter UI; hide global header search on /archives cleanly. */
+body.archive-page .search-shell,
+.site-header.is-archives-route .search-shell { display: none !important; }
+body.archive-page .brand-search-row,
+.site-header.is-archives-route .brand-search-row { grid-template-columns: auto minmax(0,1fr) auto; }
+body.archive-page .header-utility-links,
+.site-header.is-archives-route .header-utility-links { grid-column: 3; }
 
 @media (max-width: 1100px) {
     .brand-search-row { gap: 13px; padding-right: 18px; padding-left: 18px; }
@@ -343,8 +399,10 @@ body.archive-page .header-utility-links { grid-column: 3; }
     .brand-lockup { grid-column: 1; grid-row: 1; }
     .search-shell { grid-column: 2; grid-row: 1; }
     .header-utility-links { grid-column: 2; grid-row: 2; justify-content: flex-end; }
-    body.archive-page .brand-search-row { grid-template-columns: auto minmax(0,1fr); }
-    body.archive-page .header-utility-links { grid-column: 2; grid-row: 1; }
+    body.archive-page .brand-search-row,
+    .site-header.is-archives-route .brand-search-row { grid-template-columns: auto minmax(0,1fr); }
+    body.archive-page .header-utility-links,
+    .site-header.is-archives-route .header-utility-links { grid-column: 2; grid-row: 1; }
     .navigation-inner { padding: 0 18px; }
     .nav-list { gap: 12px 18px; }
 }
@@ -416,10 +474,12 @@ body.archive-page .header-utility-links { grid-column: 3; }
         overflow-y: auto;
         overscroll-behavior: contain;
     }
-    .filter-field .archive-select { min-height: 44px; font-size: 14px; }
+    .filter-field .archive-select { height: 44px; min-height: 44px; font-size: 14px; }
     .apply-filters-btn, .clear-filters-btn { min-height: 44px; padding: 10px 16px; font-size: 12px; }
-    body.archive-page .brand-search-row { grid-template-rows: auto; }
-    body.archive-page .search-shell { display: none !important; }
+    body.archive-page .brand-search-row,
+    .site-header.is-archives-route .brand-search-row { grid-template-rows: auto; }
+    body.archive-page .search-shell,
+    .site-header.is-archives-route .search-shell { display: none !important; }
 
     /* Accessible off-canvas drawer (Left-aligned, sized just to fit text length) */
     .mobile-nav-backdrop {
@@ -509,9 +569,14 @@ body.archive-page .header-utility-links { grid-column: 3; }
     .sort-filter-btn { gap: 5px; padding: 8px 9px; }
     .filter-dropdown { width: calc(100vw - 24px); padding: 13px; }
     .filter-grid { grid-template-columns: minmax(0,1fr); }
-    .published-date-controls { grid-template-columns: minmax(0,1fr); gap: 7px; }
+    .site-header .published-date-controls,
+    #archive-search-shell .published-date-controls,
+    .published-date-controls { grid-template-columns: minmax(0,1fr) !important; gap: 8px !important; }
+    .site-header .published-date-controls.is-choose-mode,
+    #archive-search-shell .published-date-controls.is-choose-mode,
+    .published-date-controls.is-choose-mode { grid-template-columns: minmax(0,1fr) minmax(0,1fr) !important; gap: 8px !important; }
     .date-filter-selects { grid-template-columns: 104px 70px 76px; gap: 4px; width: min(100%,262px); }
-    .filter-field .archive-select { min-height: 37px; }
+    .filter-field .archive-select { height: 42px; min-height: 42px; }
     .date-filter-select { padding-right: 16px !important; font-size: 10px !important; }
 }
 

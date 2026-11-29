@@ -797,6 +797,27 @@ export async function getExecutiveTransparency() {
     return response.data;
 }
 
+export async function createExecutiveTransparency(payload) {
+    const response = await apiClient.post('/api/executive/transparency', payload);
+    clearApiCache('public_transparency');
+    clearApiCache('executive_dashboard');
+    return response.data;
+}
+
+export async function updateExecutiveTransparency(id, payload) {
+    const response = await apiClient.put(`/api/executive/transparency/${id}`, payload);
+    clearApiCache('public_transparency');
+    clearApiCache('executive_dashboard');
+    return response.data;
+}
+
+export async function deleteExecutiveTransparency(id) {
+    const response = await apiClient.delete(`/api/executive/transparency/${id}`);
+    clearApiCache('public_transparency');
+    clearApiCache('executive_dashboard');
+    return response.data;
+}
+
 // =========================================================================
 // Media & Public Communications (M&PC) Portal APIs
 // =========================================================================
@@ -884,6 +905,13 @@ export async function resubmitMpcMedia(id, formData) {
     const response = await apiClient.post(`/api/mpc/media/${id}/resubmit`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
     });
+    return response.data;
+}
+
+export async function deleteMpcMedia(id) {
+    clearApiCache('mpc_');
+    clearApiCache('eic_');
+    const response = await apiClient.delete(`/api/mpc/media/${id}`);
     return response.data;
 }
 
@@ -1214,8 +1242,33 @@ export async function getPublicArticle(slug, forceFresh = false) {
     return response.data;
 }
 
+export async function likeArticle(id, liked = true) {
+    const response = await apiClient.post(`/api/public/article/${id}/like`, { liked });
+    clearApiCache('public_home');
+    clearApiCache('public_article');
+    return response.data;
+}
+
 export async function shareArticle(id) {
     const response = await apiClient.post(`/api/public/article/${id}/share`);
+    clearApiCache('public_home');
+    return response.data;
+}
+
+export async function getPublicSearch(params = {}, forceFresh = false) {
+    const queryStr = new URLSearchParams(params).toString();
+    const cacheKey = `public_search_${queryStr}`;
+    if (!forceFresh) {
+        const cached = getCache(cacheKey, 20000);
+        if (cached) return cached;
+    }
+    const response = await apiClient.get('/api/public/search', { params });
+    setCache(cacheKey, response.data);
+    return response.data;
+}
+
+export async function getPublicFavorites(ids = []) {
+    const response = await apiClient.post('/api/public/favorites', { ids });
     return response.data;
 }
 
@@ -1249,6 +1302,28 @@ export async function getPublicOfficers(forceFresh = false) {
         if (cached) return cached;
     }
     const response = await apiClient.get('/api/public/officers');
+    setCache(cacheKey, response.data);
+    return response.data;
+}
+
+export async function getPublicMembers(forceFresh = false) {
+    const cacheKey = 'public_members_directory';
+    if (!forceFresh) {
+        const cached = getCache(cacheKey, 60000);
+        if (cached) return cached;
+    }
+    const response = await apiClient.get('/api/public/members');
+    setCache(cacheKey, response.data);
+    return response.data;
+}
+
+export async function getPublicTransparency(forceFresh = false) {
+    const cacheKey = 'public_transparency';
+    if (!forceFresh) {
+        const cached = getCache(cacheKey, 60000);
+        if (cached) return cached;
+    }
+    const response = await apiClient.get('/api/public/transparency');
     setCache(cacheKey, response.data);
     return response.data;
 }

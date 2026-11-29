@@ -13,6 +13,13 @@ const form = ref({
 });
 
 const isSubmitting = ref(false);
+// animationStage: 'idle' | 'folding' | 'flying' | 'inserting' | 'sealed'
+const animationStage = ref('idle');
+const flyVector = ref({ x: -320, y: -40 });
+const submittedSubjectPreview = ref('');
+const formCardRef = ref(null);
+const envelopeArtRef = ref(null);
+
 const successMessage = ref('');
 const errorMessage = ref('');
 const emailError = ref('');
@@ -38,9 +45,59 @@ function resetForm() {
     form.value.email = '';
     form.value.subject = '';
     form.value.message = '';
+    animationStage.value = 'idle';
+    submittedSubjectPreview.value = '';
     successMessage.value = '';
     errorMessage.value = '';
     emailError.value = '';
+}
+
+function measureEnvelopeFlightVector() {
+    if (!formCardRef.value || !envelopeArtRef.value) {
+        return { x: -320, y: -30 };
+    }
+    const cardRect = formCardRef.value.getBoundingClientRect();
+    const envRect = envelopeArtRef.value.getBoundingClientRect();
+    const cardCenterX = cardRect.left + cardRect.width / 2;
+    const cardCenterY = cardRect.top + cardRect.height / 2;
+    const targetX = envRect.left + envRect.width / 2;
+    // Hover slightly above the envelope pocket mouth before sliding inside
+    const targetY = envRect.top + 8;
+    return {
+        x: Math.round(targetX - cardCenterX),
+        y: Math.round(targetY - cardCenterY),
+    };
+}
+
+async function runPaperIntoEnvelopeSequence() {
+    const prefersReduced = typeof window !== 'undefined'
+        && window.matchMedia
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+        animationStage.value = 'sealed';
+        return;
+    }
+
+    submittedSubjectPreview.value = form.value.subject.trim() || 'Reader Feedback';
+    flyVector.value = measureEnvelopeFlightVector();
+
+    // 1. Fold the card into a compact letter sheet
+    animationStage.value = 'folding';
+    await new Promise((resolve) => setTimeout(resolve, 480));
+
+    // Re-measure right before flight in case layout shifted cleanly
+    flyVector.value = measureEnvelopeFlightVector();
+
+    // 2. Open the envelope flap and glide the folded letter to the envelope mouth
+    animationStage.value = 'flying';
+    await new Promise((resolve) => setTimeout(resolve, 540));
+
+    // 3. Slide the letter packet down behind the front envelope pocket
+    animationStage.value = 'inserting';
+    await new Promise((resolve) => setTimeout(resolve, 480));
+
+    // 4. Close the flap and press the wax seal
+    animationStage.value = 'sealed';
 }
 
 async function handleSubmit() {
@@ -68,7 +125,11 @@ async function handleSubmit() {
             category: 'editorial',
         };
         const res = await submitPublicFeedback(payload);
-        successMessage.value = res?.message || 'Thank you for sharing your thoughts with the editorial board. Your message has been safely logged in the publication inbox.';
+        const msg = res?.message || 'Thank you for sharing your thoughts with the editorial board. Your message has been safely logged in the publication inbox.';
+
+        await runPaperIntoEnvelopeSequence();
+
+        successMessage.value = msg;
         form.value.name = '';
         form.value.email = '';
         form.value.subject = '';
@@ -76,6 +137,7 @@ async function handleSubmit() {
         emailError.value = '';
         window.scrollTo({ top: 120, behavior: 'smooth' });
     } catch (err) {
+        animationStage.value = 'idle';
         console.error('Failed to submit feedback:', err);
         const errData = err.response?.data;
         if (errData?.errors?.email) {
@@ -110,11 +172,19 @@ async function handleSubmit() {
                     </div>
 
                     <!-- Animated Envelope Scene -->
-                    <div class="feedback-envelope-scene" aria-hidden="true">
+                    <div
+                        class="feedback-envelope-scene"
+                        :class="{
+                            'is-opening': animationStage === 'folding' || animationStage === 'flying',
+                            'is-inserting': animationStage === 'inserting',
+                            'is-delivered': animationStage === 'sealed',
+                        }"
+                        aria-hidden="true"
+                    >
                         <span class="feedback-envelope-spark feedback-envelope-spark-one">✦</span>
                         <span class="feedback-envelope-spark feedback-envelope-spark-two">✧</span>
                         <span class="feedback-envelope-spark feedback-envelope-spark-three">✦</span>
-                        <div class="feedback-envelope-art">
+                        <div ref="envelopeArtRef" class="feedback-envelope-art">
                             <div class="feedback-envelope-letter">
                                 <span></span><span></span><span></span>
                                 <i class="fa-regular fa-heart"></i>
@@ -133,7 +203,37 @@ async function handleSubmit() {
                 </div>
 
                 <!-- Form Card Column -->
-                <div class="feedback-form-card">
+                <div
+                    ref="formCardRef"
+                    class="feedback-form-card"
+                    :class="[
+                        animationStage !== 'idle' && animationStage !== 'sealed' ? 'is-animating-out' : '',
+                        'stage-' + animationStage
+                    ]"
+                    :style="{ '--fly-x': flyVector.x + 'px', '--fly-y': flyVector.y + 'px' }"
+                >
+                    <!-- Physical Tri-Fold Letter Sheet Overlay -->
+                    <div
+                        v-if="animationStage === 'folding' || animationStage === 'flying'"
+                        class="feedback-paper-packet"
+                        :class="'packet-' + animationStage"
+                        aria-hidden="true"
+                    >
+                        <div class="paper-sheet-panel paper-sheet-top">
+                            <div class="paper-sheet-fold-crease"></div>
+                        </div>
+                        <div class="paper-sheet-panel paper-sheet-center">
+                            <span class="paper-stamp">THE LENS</span>
+                            <p class="paper-subject-line">{{ submittedSubjectPreview }}</p>
+                            <div class="paper-lines">
+                                <span></span><span></span><span></span>
+                            </div>
+                        </div>
+                        <div class="paper-sheet-panel paper-sheet-bottom">
+                            <div class="paper-sheet-fold-crease"></div>
+                        </div>
+                    </div>
+
                     <!-- Success State -->
                     <div v-if="successMessage" class="feedback-success" role="alert">
                         <span class="feedback-success-icon"><i class="fa-solid fa-check"></i></span>

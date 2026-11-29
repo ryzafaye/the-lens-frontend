@@ -1,8 +1,10 @@
 <script setup>
-import { ref, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PublicLayout from '../../layouts/PublicLayout.vue';
-import { getPublicArchives } from '../../services/api.js';
+import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
+import FavoriteButton from '../../components/FavoriteButton.vue';
+import { getPublicArchives, shareArticle } from '../../services/api.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -14,7 +16,72 @@ const categories = ref([]);
 const pagination = ref([]);
 const total = ref(0);
 
+const searchQuery = ref(route.query.q || '');
 const selectedCategory = ref(route.query.category || 'All');
+const sortBy = ref(route.query.sort || 'newest');
+const dateType = ref(route.query.dateType || 'any');
+const dateValue = ref(route.query.dateValue || '');
+const isFilterOpen = ref(false);
+
+const copyNotice = ref('');
+let copyTimeout = null;
+
+const hasActiveFilters = computed(() => {
+    return Boolean(
+        (route.query.q && String(route.query.q).trim()) ||
+        (selectedCategory.value && selectedCategory.value !== 'All') ||
+        (sortBy.value && sortBy.value !== 'newest') ||
+        (dateType.value && dateType.value !== 'any')
+    );
+});
+
+function showCopyNotice(msg) {
+    copyNotice.value = msg;
+    if (copyTimeout) clearTimeout(copyTimeout);
+    copyTimeout = setTimeout(() => {
+        copyNotice.value = '';
+    }, 2500);
+}
+
+function toggleFilterDropdown() {
+    isFilterOpen.value = !isFilterOpen.value;
+}
+
+function closeFilterDropdown() {
+    isFilterOpen.value = false;
+}
+
+function handleDocumentClick(e) {
+    const shell = document.getElementById('archive-search-shell');
+    if (shell && !shell.contains(e.target)) {
+        isFilterOpen.value = false;
+    }
+}
+
+function handleKeydown(e) {
+    if (e.key === 'Escape' && isFilterOpen.value) {
+        isFilterOpen.value = false;
+    }
+}
+
+async function handleShare(article, e) {
+    if (e) e.preventDefault();
+    const url = `${window.location.origin}/article/${article.slug || article.id}`;
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(url);
+            showCopyNotice('Article link copied to clipboard!');
+        }
+        const res = await shareArticle(article.id);
+        if (res && res.shares !== undefined) {
+            article.shares = res.shares;
+        } else {
+            article.shares = (article.shares || 0) + 1;
+        }
+    } catch {
+        showCopyNotice('Article link copied!');
+    }
+}
 
 async function fetchArchives(page = 1) {
     loading.value = true;
@@ -24,9 +91,9 @@ async function fetchArchives(page = 1) {
             page,
             q: route.query.q || '',
             category: selectedCategory.value || 'All',
-            sort: route.query.sort || 'newest',
-            dateType: route.query.dateType || 'any',
-            dateValue: route.query.dateValue || '',
+            sort: sortBy.value || 'newest',
+            dateType: dateType.value || 'any',
+            dateValue: dateType.value === 'choose' ? (dateValue.value || '') : '',
         };
         const res = await getPublicArchives(params);
         const data = res?.props || res || {};
@@ -42,15 +109,22 @@ async function fetchArchives(page = 1) {
     }
 }
 
-function onCategoryChange() {
-    const query = { ...route.query };
-    if (selectedCategory.value && selectedCategory.value !== 'All') {
-        query.category = selectedCategory.value;
-    } else {
-        delete query.category;
-    }
-    delete query.page;
+function applyArchiveFilters() {
+    const query = {};
+    if (searchQuery.value && searchQuery.value.trim()) query.q = searchQuery.value.trim();
+    if (selectedCategory.value && selectedCategory.value !== 'All') query.category = selectedCategory.value;
+    if (sortBy.value && sortBy.value !== 'newest') query.sort = sortBy.value;
+    if (dateType.value && dateType.value !== 'any') query.dateType = dateType.value;
+    if (dateType.value === 'choose' && dateValue.value) query.dateValue = dateValue.value;
+    closeFilterDropdown();
     router.push({ path: '/archives', query });
+}
+
+function clearFilterControls() {
+    sortBy.value = 'newest';
+    selectedCategory.value = 'All';
+    dateType.value = 'any';
+    dateValue.value = '';
 }
 
 function goToPage(page) {
@@ -60,58 +134,157 @@ function goToPage(page) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-watch(() => route.query, () => {
-    selectedCategory.value = route.query.category || 'All';
-    fetchArchives(route.query.page || 1);
+watch(() => route.query, (q) => {
+    searchQuery.value = q.q || '';
+    selectedCategory.value = q.category || 'All';
+    sortBy.value = q.sort || 'newest';
+    dateType.value = q.dateType || 'any';
+    dateValue.value = q.dateValue || '';
+    fetchArchives(q.page || 1);
 });
 
 onMounted(() => {
-    selectedCategory.value = route.query.category || 'All';
     fetchArchives(route.query.page || 1);
+    if (typeof document !== 'undefined') {
+        document.addEventListener('click', handleDocumentClick);
+        document.addEventListener('keydown', handleKeydown);
+    }
+});
+
+onUnmounted(() => {
+    if (typeof document !== 'undefined') {
+        document.removeEventListener('click', handleDocumentClick);
+        document.removeEventListener('keydown', handleKeydown);
+    }
 });
 </script>
 
 <template>
     <PublicLayout>
-        <main class="max-w-7xl mx-auto px-6 py-10">
-            <!-- Page introduction -->
-            <section class="mb-9">
-                <p class="text-xs tracking-widest text-wine font-bold mb-3 uppercase">
-                    THE LENS COLLECTION
-                </p>
-                <h1 class="font-display text-4xl md:text-5xl font-extrabold text-wine">
+        <PublicGoBackBar to="/" :prefer-history="true" />
+
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
+            <transition name="fade">
+                <div v-if="copyNotice" class="fixed bottom-6 right-6 z-50 bg-[#5c0a18] text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-semibold">
+                    <i class="fa-solid fa-check text-rose-300"></i>
+                    <span>{{ copyNotice }}</span>
+                </div>
+            </transition>
+
+            <!-- Compact Page introduction + Single-Line Subtitle -->
+            <section class="mb-5 pb-3">
+                <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine">
                     Article Archives
                 </h1>
-                <p class="mt-2 text-stone-600 text-sm max-w-2xl">
-                    Explore past coverage, documented campus events, opinions, and feature stories.
+                <p class="mt-1 text-stone-600 text-xs sm:text-sm whitespace-normal lg:whitespace-nowrap">
+                    Stories moved to archives by publication officers and past dispatches published four or more years ago.
                 </p>
             </section>
 
-            <!-- Search status message -->
-            <p v-if="route.query.q || (selectedCategory !== 'All' && selectedCategory)" id="search-message" class="mb-5 text-sm text-wine font-medium">
-                Showing results for 
-                <span v-if="route.query.q">“{{ route.query.q }}” </span>
-                <span v-if="route.query.q && selectedCategory !== 'All'">in </span>
-                <span v-if="selectedCategory !== 'All'">{{ selectedCategory }} </span>
-                ({{ total }} {{ total === 1 ? 'article' : 'articles' }} found)
-            </p>
-
-            <!-- Category filter & toolbar -->
+            <!-- Results Section Header with Matching Compact Search + Sort & Filter Popover -->
             <section class="border-t-2 border-wine pt-5">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-                    <h2 class="font-display text-2xl font-bold text-stone-900">
-                        Browse archived stories
-                    </h2>
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                    <div class="flex items-baseline gap-3">
+                        <h2 class="font-display text-lg sm:text-xl font-bold text-stone-900">
+                            Browse archived stories
+                        </h2>
+                        <span id="archive-count" class="text-xs font-bold text-stone-500">
+                            ({{ total }} {{ total === 1 ? 'article' : 'articles' }})
+                        </span>
+                    </div>
 
-                    <label class="flex items-center gap-3 text-sm text-stone-600">
-                        <span>Category:</span>
-                        <select id="archive-filter" v-model="selectedCategory" class="archive-select" @change="onCategoryChange">
-                            <option value="All">All categories</option>
-                            <option v-for="cat in categories" :key="cat.id" :value="cat.name">
-                                {{ cat.name }}
-                            </option>
-                        </select>
-                    </label>
+                    <!-- Dedicated Archive Search Bar using same Sort & Filter format -->
+                    <div class="relative w-full md:w-auto md:min-w-[400px] lg:min-w-[440px]" id="archive-search-shell">
+                        <form class="search-form !min-h-[38px] !py-1 !px-3" role="search" @submit.prevent="applyArchiveFilters">
+                            <i class="fa-solid fa-magnifying-glass search-leading-icon text-xs" aria-hidden="true"></i>
+                            <input
+                                v-model="searchQuery"
+                                type="search"
+                                class="search-input !py-1.5 !text-xs"
+                                placeholder="Search archives, authors, or topics…"
+                                aria-label="Search archived articles"
+                                autocomplete="off"
+                            >
+                            <button
+                                type="button"
+                                class="sort-filter-btn !py-1.5 !px-2.5 !text-[11px]"
+                                :aria-expanded="isFilterOpen"
+                                aria-controls="archive-filter-dropdown"
+                                @click.stop="toggleFilterDropdown"
+                            >
+                                <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                                <span>Sort &amp; Filter</span>
+                                <i class="fa-solid fa-chevron-down filter-chevron" aria-hidden="true"></i>
+                            </button>
+
+                            <div id="archive-filter-dropdown" class="filter-dropdown" :class="{ hidden: !isFilterOpen }" @click.stop>
+                                <div class="filter-panel-heading">
+                                    <span>Sort &amp; Filter Archives</span>
+                                    <button type="button" class="icon-button" aria-label="Close archive filters" @click="closeFilterDropdown">
+                                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                <div class="filter-grid">
+                                    <div class="filter-field">
+                                        <label for="archive-sort-select">Sort by</label>
+                                        <select id="archive-sort-select" v-model="sortBy" class="archive-select">
+                                            <option value="newest">Newest</option>
+                                            <option value="oldest">Oldest</option>
+                                            <option value="popular">Most Viewed</option>
+                                            <option value="az">A-Z</option>
+                                        </select>
+                                    </div>
+                                    <div class="filter-field">
+                                        <label for="archive-category-select">Category</label>
+                                        <select id="archive-category-select" v-model="selectedCategory" class="archive-select">
+                                            <option value="All">All categories</option>
+                                            <option v-for="cat in categories" :key="cat.id" :value="cat.name">
+                                                {{ cat.name }}
+                                            </option>
+                                        </select>
+                                    </div>
+                                    <div class="filter-field filter-date-field">
+                                        <label for="archive-date-filter-type">Published date</label>
+                                        <div class="published-date-controls" :class="{ 'is-choose-mode': dateType === 'choose' }">
+                                            <select id="archive-date-filter-type" v-model="dateType" class="archive-select">
+                                                <option value="any">Any date</option>
+                                                <option value="today">Today</option>
+                                                <option value="this_week">This week</option>
+                                                <option value="choose">Choose date</option>
+                                            </select>
+                                            <input
+                                                v-show="dateType === 'choose'"
+                                                type="date"
+                                                id="archive-date-filter-value"
+                                                v-model="dateValue"
+                                                class="archive-select date-picker-input"
+                                                aria-label="Choose archived date"
+                                            >
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="filter-panel-footer">
+                                    <button type="button" class="clear-filters-btn" @click="clearFilterControls">Clear filters</button>
+                                    <button type="submit" class="apply-filters-btn">
+                                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Apply
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Active filter summary -->
+                <div v-if="hasActiveFilters" id="search-message" class="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs text-wine font-medium bg-[#fbf6f8] border border-[#ebd8df] rounded-lg px-3.5 py-2">
+                    <span>
+                        Showing archived results
+                        <span v-if="route.query.q"> for “{{ route.query.q }}”</span>
+                        <span v-if="selectedCategory !== 'All'"> in {{ selectedCategory }}</span>
+                        ({{ total }} {{ total === 1 ? 'article' : 'articles' }})
+                    </span>
+                    <button type="button" class="text-[11px] font-bold underline cursor-pointer" @click="searchQuery = ''; clearFilterControls(); applyArchiveFilters();">
+                        Reset
+                    </button>
                 </div>
 
                 <!-- Loading State -->
@@ -133,17 +306,20 @@ onMounted(() => {
                 <template v-else>
                     <div id="archive-articles" class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-8">
                         <article v-for="article in articles" :key="article.id" class="archive-item flex flex-col sm:flex-row gap-5 p-4 rounded-xl border border-stone-100 hover:border-stone-200 hover:shadow-sm transition-all bg-white" :data-article-id="article.id">
-                            <router-link :to="'/article/' + (article.slug || article.id)" class="archive-image-trigger w-full sm:w-44 h-36 flex-shrink-0 rounded-lg overflow-hidden bg-[#571525]" :aria-label="'Read article: ' + article.title">
-                                <div class="article-image archive-image w-full h-full bg-[#571525]">
-                                    <img :src="article.imageUrl || '/images/maroon.jpg'" :alt="article.title" class="w-full h-full object-contain hover:scale-105 transition-transform duration-300" loading="lazy">
+                            <router-link :to="'/article/' + (article.slug || article.id)" class="archive-image-trigger w-full sm:w-44 h-36 flex-shrink-0 rounded-lg overflow-hidden bg-stone-100" :aria-label="'Read article: ' + article.title">
+                                <div class="article-image archive-image w-full h-full">
+                                    <img :src="article.imageUrl || '/images/maroon.jpg'" :alt="article.title" class="w-full h-full object-cover hover:scale-105 transition-transform duration-300" loading="lazy">
                                 </div>
                             </router-link>
-                            <div class="archive-item-copy flex flex-col justify-between flex-grow">
+                            <div class="archive-item-copy flex flex-col justify-between flex-grow min-w-0">
                                 <div>
-                                    <div class="article-meta mb-1 text-xs text-stone-500">
-                                        <span class="article-category-label font-bold text-wine">{{ article.category || 'The Lens' }}</span>
-                                        <span class="article-meta-separator" aria-hidden="true">·</span>
-                                        <time>{{ article.publishedAt }}</time>
+                                    <div class="flex items-start justify-between gap-2 mb-1">
+                                        <div class="article-meta !m-0 text-xs text-stone-500">
+                                            <span class="article-category-label font-bold text-wine">{{ article.category || 'The Lens' }}</span>
+                                            <span class="article-meta-separator" aria-hidden="true">·</span>
+                                            <time>{{ article.publishedAt }}</time>
+                                        </div>
+                                        <FavoriteButton :article="article" compact />
                                     </div>
                                     <h3 class="font-display font-bold text-base text-stone-900 line-clamp-2 mb-2">
                                         <router-link :to="'/article/' + (article.slug || article.id)" class="article-title-button">
@@ -155,21 +331,24 @@ onMounted(() => {
                                     </p>
                                 </div>
                                 <div>
-                                    <p class="article-byline text-[11px] text-stone-500 mb-2">
+                                    <p class="article-byline text-[11px] mb-2">
                                         <i class="fa-solid fa-pen-nib text-stone-400 mr-1" aria-hidden="true"></i>
                                         <span>By 
                                             <template v-if="article.author">
-                                                <router-link v-if="article.authorId" class="author-profile-link font-medium text-stone-700 hover:underline" :to="'/author/' + article.authorId">
+                                                <router-link v-if="article.authorId" class="author-profile-link" :to="'/author/' + article.authorId">
                                                     {{ article.author }}
                                                 </router-link>
-                                                <span v-else>{{ article.author }}</span>
+                                                <span v-else class="author-name-label">{{ article.author }}</span>
                                             </template>
-                                            <strong v-else>The Lens Staff</strong>
+                                            <strong v-else class="author-name-label">The Lens Staff</strong>
                                         </span>
                                     </p>
-                                    <div class="article-stats flex items-center gap-4 text-[11px] text-stone-400">
-                                        <span><i class="fa-regular fa-eye mr-1"></i> {{ Number(article.views || 0).toLocaleString() }} views</span>
-                                        <span><i class="fa-regular fa-clock mr-1"></i> {{ article.readMinutes || 1 }} min</span>
+                                    <div class="article-stats flex items-center gap-4 text-[11px] text-[#7c6d73] font-bold">
+                                        <span class="article-like-count"><i class="fa-regular fa-heart mr-1"></i> {{ Number(article.likes || 0).toLocaleString() }} likes</span>
+                                        <span class="article-view-count"><i class="fa-regular fa-eye mr-1"></i> {{ Number(article.views || 0).toLocaleString() }} views</span>
+                                        <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(article, $event)">
+                                            <i class="fa-solid fa-share-nodes mr-1"></i> {{ Number(article.shares || 0).toLocaleString() }} shares
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -178,14 +357,10 @@ onMounted(() => {
                         <!-- Empty State -->
                         <div v-if="articles.length === 0" class="archive-empty-state col-span-full p-12 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl my-6">
                             <i class="fa-regular fa-folder-open text-4xl mb-3 text-slate-300 block" aria-hidden="true"></i>
-                            <h3 class="font-bold text-lg text-slate-700">No stories found</h3>
-                            <p class="text-xs text-slate-500 mt-1">Try another keyword, author, category, or date range.</p>
+                            <h3 class="font-bold text-lg text-slate-700">No archived stories found</h3>
+                            <p class="text-xs text-slate-500 mt-1">Only officer-archived stories or articles published four or more years ago appear here.</p>
                         </div>
                     </div>
-
-                    <p id="archive-count" class="mt-6 text-xs text-stone-500">
-                        {{ total }} {{ total === 1 ? 'article' : 'articles' }} found
-                    </p>
 
                     <!-- Pagination -->
                     <div v-if="pagination && pagination.length > 3" class="mt-8 flex flex-wrap justify-center items-center gap-1.5">
@@ -207,13 +382,6 @@ onMounted(() => {
                     </div>
                 </template>
             </section>
-
-            <!-- Return to homepage -->
-            <div class="mt-12">
-                <router-link to="/" class="inline-block border border-wine px-5 py-3 text-wine text-sm font-bold rounded hover:bg-rose-50 transition-colors">
-                    ← Back to Homepage
-                </router-link>
-            </div>
         </main>
     </PublicLayout>
 </template>

@@ -133,7 +133,7 @@
 .mpc-view-tab-btn.active,
 .submit-tab-btn[aria-selected="true"],
 .manage-tab-btn[aria-selected="true"],
-[aria-selected="true"] {
+.write-tabs-container [aria-selected="true"] {
     color: var(--sidebar-maroon, #5c0a18) !important;
     border-bottom-color: var(--sidebar-maroon, #5c0a18) !important;
 }

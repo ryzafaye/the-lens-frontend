@@ -2,6 +2,7 @@
 import { ref, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PublicLayout from '../../layouts/PublicLayout.vue';
+import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicCategory, shareArticle } from '../../services/api.js';
 
 const route = useRoute();
@@ -82,7 +83,7 @@ onMounted(() => {
 
 <template>
     <PublicLayout>
-        <main class="max-w-7xl mx-auto px-6 py-10" data-page="category" :data-category="currentCategory.slug">
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-5 pb-10" data-page="category" :data-category="currentCategory.slug">
             <!-- Toast notification -->
             <transition name="fade">
                 <div v-if="copyNotice" class="fixed bottom-6 right-6 z-50 bg-[#5c0a18] text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-semibold">
@@ -91,15 +92,12 @@ onMounted(() => {
                 </div>
             </transition>
 
-            <!-- Category Header -->
-            <section class="mb-10 pb-6 border-b border-stone-200">
-                <p class="text-xs tracking-widest text-wine font-bold mb-2 uppercase">
-                    The Lens Publication · Section
-                </p>
-                <h1 class="font-display text-4xl md:text-5xl font-extrabold text-wine">
+            <!-- Compact Category Header -->
+            <section class="mb-6 pb-4 border-b border-stone-200">
+                <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine">
                     {{ currentCategory.name }}
                 </h1>
-                <p v-if="currentCategory.description" class="mt-3 text-stone-600 text-sm max-w-2xl leading-relaxed">
+                <p v-if="currentCategory.description" class="mt-1 text-stone-600 text-xs sm:text-sm max-w-2xl">
                     {{ currentCategory.description }}
                 </p>
             </section>
@@ -119,9 +117,9 @@ onMounted(() => {
                 </button>
             </div>
 
-            <!-- Articles Feed -->
+            <!-- Articles Feed (2 articles per line on tablet/desktop) -->
             <template v-else>
-                <section class="space-y-6">
+                <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <article v-for="article in articles" :key="article.id" class="category-list-card" :data-article-id="article.id">
                         <router-link :to="'/article/' + (article.slug || article.id)" class="category-list-image article-clickable" :aria-label="'Read article: ' + article.title">
                             <div class="article-image category-list-thumb">
@@ -129,10 +127,13 @@ onMounted(() => {
                             </div>
                         </router-link>
                         <div class="category-list-copy">
-                            <div class="article-meta">
-                                <span class="article-category-label">{{ article.category || currentCategory.name }}</span>
-                                <span class="article-meta-separator" aria-hidden="true">·</span>
-                                <time>{{ article.publishedAt }}</time>
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="article-meta">
+                                    <span class="article-category-label">{{ article.category || currentCategory.name }}</span>
+                                    <span class="article-meta-separator" aria-hidden="true">·</span>
+                                    <time>{{ article.publishedAt }}</time>
+                                </div>
+                                <FavoriteButton :article="article" compact />
                             </div>
                             <h3 class="category-list-title">
                                 <router-link :to="'/article/' + (article.slug || article.id)" class="article-title-button">
@@ -147,38 +148,37 @@ onMounted(() => {
                                         <router-link v-if="article.authorId" class="author-profile-link" :to="'/author/' + article.authorId">
                                             {{ article.author }}
                                         </router-link>
-                                        <span v-else>{{ article.author }}</span>
+                                        <span v-else class="author-name-label">{{ article.author }}</span>
                                     </template>
-                                    <strong v-else>The Lens Staff</strong>
+                                    <strong v-else class="author-name-label">The Lens Staff</strong>
                                 </span>
                             </p>
-                            <div class="article-stats" aria-label="Article engagement and reading time">
+                            <div class="article-stats" aria-label="Article engagement">
+                                <span class="article-like-count" title="Likes">
+                                    <i class="fa-regular fa-heart" aria-hidden="true"></i>
+                                    <span>{{ Number(article.likes || 0).toLocaleString() }} likes</span>
+                                </span>
                                 <span class="article-view-count" title="Views">
                                     <i class="fa-regular fa-eye" aria-hidden="true"></i>
-                                    <span>{{ Number(article.views || 0).toLocaleString() }}</span>
-                                    <span class="stat-label">views</span>
-                                </span>
-                                <span class="article-read-time" title="Estimated reading time">
-                                    <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                                    <span>{{ article.readMinutes || 1 }} min read</span>
+                                    <span>{{ Number(article.views || 0).toLocaleString() }} views</span>
                                 </span>
                                 <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(article, $event)">
                                     <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
-                                    <span>Share</span>
-                                    <span class="share-count">{{ article.shares || 0 }}</span>
+                                    <span>{{ Number(article.shares || 0).toLocaleString() }} shares</span>
                                 </button>
                             </div>
                         </div>
                     </article>
 
                     <!-- Empty State -->
-                    <div v-if="articles.length === 0" class="p-12 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl my-8">
+                    <div v-if="articles.length === 0" class="col-span-full p-12 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl my-8">
                         <i class="fa-regular fa-newspaper text-4xl mb-3 text-slate-300 block"></i>
                         <h3 class="font-bold text-lg text-slate-700">No Published Stories in this Section Yet</h3>
                         <p class="text-xs text-slate-500 mt-1">Articles published by the editorial team will appear here.</p>
                         <div class="mt-6">
-                            <router-link to="/" class="inline-block border border-wine px-4 py-2 text-wine text-xs font-bold rounded hover:bg-rose-50 transition-colors">
-                                ← Back to Homepage
+                            <router-link to="/" class="inline-flex items-center gap-2 border border-wine px-4 py-2 text-wine text-xs font-bold rounded-full hover:bg-[#571525] hover:text-white transition-colors">
+                                <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+                                <span>Go back</span>
                             </router-link>
                         </div>
                     </div>

@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import PublicLayout from '../../layouts/PublicLayout.vue';
+import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicHome, shareArticle } from '../../services/api.js';
 const maroonImg = '/images/maroon.jpg';
 
@@ -74,7 +75,7 @@ onMounted(() => {
 
 <template>
     <PublicLayout>
-        <div id="home" class="max-w-7xl mx-auto px-6 py-8">
+        <div id="home" class="max-w-7xl mx-auto px-6 pt-5 pb-8">
             <!-- Toast notification for copied link -->
             <transition name="fade">
                 <div v-if="copyNotice" class="fixed bottom-6 right-6 z-50 bg-[#5c0a18] text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-semibold">
@@ -132,21 +133,20 @@ onMounted(() => {
                                     <strong v-else>The Lens Staff</strong>
                                 </span>
                             </p>
-                            <div class="article-stats" aria-label="Article engagement and reading time">
+                            <div class="article-stats" aria-label="Article engagement">
+                                <span class="article-like-count" title="Likes">
+                                    <i class="fa-regular fa-heart" aria-hidden="true"></i>
+                                    <span>{{ Number(featuredArticle.likes || 0).toLocaleString() }} likes</span>
+                                </span>
                                 <span class="article-view-count" title="Views">
                                     <i class="fa-regular fa-eye" aria-hidden="true"></i>
-                                    <span>{{ Number(featuredArticle.views || 0).toLocaleString() }}</span>
-                                    <span class="stat-label">views</span>
-                                </span>
-                                <span class="article-read-time" title="Estimated reading time">
-                                    <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                                    <span>{{ featuredArticle.readMinutes || 1 }} min read</span>
+                                    <span>{{ Number(featuredArticle.views || 0).toLocaleString() }} views</span>
                                 </span>
                                 <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(featuredArticle, $event)">
                                     <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
-                                    <span>Share</span>
-                                    <span class="share-count">{{ featuredArticle.shares || 0 }}</span>
+                                    <span>{{ Number(featuredArticle.shares || 0).toLocaleString() }} shares</span>
                                 </button>
+                                <FavoriteButton :article="featuredArticle" show-label compact />
                             </div>
                         </article>
 
@@ -162,7 +162,10 @@ onMounted(() => {
                         <div id="latest-articles" class="space-y-7 mt-6">
                             <article v-for="latest in latestArticles" :key="latest.id" class="latest-item" :data-article-id="latest.id">
                                 <div class="latest-item-copy">
-                                    <p class="latest-category">{{ latest.category || 'Campus' }}</p>
+                                    <div class="flex items-center justify-between gap-2">
+                                        <p class="latest-category">{{ latest.category || 'Campus' }}</p>
+                                        <FavoriteButton :article="latest" compact />
+                                    </div>
                                     <h3 class="latest-title">
                                         <router-link :to="'/article/' + (latest.slug || latest.id)" class="article-title-button">
                                             {{ latest.title }}
@@ -181,12 +184,15 @@ onMounted(() => {
                                         </span>
                                     </p>
                                     <div class="article-stats text-xs">
+                                        <span class="article-like-count">
+                                            <i class="fa-regular fa-heart"></i> <span>{{ Number(latest.likes || 0).toLocaleString() }} likes</span>
+                                        </span>
                                         <span class="article-view-count">
-                                            <i class="fa-regular fa-eye"></i> <span>{{ Number(latest.views || 0).toLocaleString() }}</span>
+                                            <i class="fa-regular fa-eye"></i> <span>{{ Number(latest.views || 0).toLocaleString() }} views</span>
                                         </span>
-                                        <span class="article-read-time">
-                                            <i class="fa-regular fa-clock"></i> <span>{{ latest.readMinutes || 1 }} min</span>
-                                        </span>
+                                        <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(latest, $event)">
+                                            <i class="fa-solid fa-share-nodes"></i> <span>{{ Number(latest.shares || 0).toLocaleString() }} shares</span>
+                                        </button>
                                     </div>
                                 </div>
                                 <router-link :to="'/article/' + (latest.slug || latest.id)" class="latest-image-trigger article-clickable" :aria-label="'Read article: ' + latest.title">
@@ -213,12 +219,15 @@ onMounted(() => {
                                     <img :src="story.imageUrl || maroonImg" :alt="story.title" loading="lazy">
                                 </div>
                             </router-link>
-                            <div class="article-meta">
-                                <span class="article-category-label">{{ story.category || 'The Lens' }}</span>
-                                <span class="article-meta-separator" aria-hidden="true">·</span>
-                                <time>{{ story.publishedAt }}</time>
+                            <div class="flex items-center justify-between gap-2 mt-3">
+                                <div class="article-meta !my-0">
+                                    <span class="article-category-label">{{ story.category || 'The Lens' }}</span>
+                                    <span class="article-meta-separator" aria-hidden="true">·</span>
+                                    <time>{{ story.publishedAt }}</time>
+                                </div>
+                                <FavoriteButton :article="story" compact />
                             </div>
-                            <h3 class="story-card-title">
+                            <h3 class="story-card-title mt-2">
                                 <router-link :to="'/article/' + (story.slug || story.id)" class="article-title-button">
                                     {{ story.title }}
                                 </router-link>
@@ -237,12 +246,15 @@ onMounted(() => {
                                 </span>
                             </p>
                             <div class="article-stats text-xs">
+                                <span class="article-like-count">
+                                    <i class="fa-regular fa-heart"></i> <span>{{ Number(story.likes || 0).toLocaleString() }} likes</span>
+                                </span>
                                 <span class="article-view-count">
-                                    <i class="fa-regular fa-eye"></i> <span>{{ Number(story.views || 0).toLocaleString() }}</span>
+                                    <i class="fa-regular fa-eye"></i> <span>{{ Number(story.views || 0).toLocaleString() }} views</span>
                                 </span>
-                                <span class="article-read-time">
-                                    <i class="fa-regular fa-clock"></i> <span>{{ story.readMinutes || 1 }} min</span>
-                                </span>
+                                <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(story, $event)">
+                                    <i class="fa-solid fa-share-nodes"></i> <span>{{ Number(story.shares || 0).toLocaleString() }} shares</span>
+                                </button>
                             </div>
                         </article>
                     </div>
@@ -262,10 +274,13 @@ onMounted(() => {
                                 </div>
                             </router-link>
                             <div class="category-card-copy">
-                                <div class="article-meta">
-                                    <span class="article-category-label">{{ section.name }}</span>
-                                    <span class="article-meta-separator" aria-hidden="true">·</span>
-                                    <time>{{ catArticle.publishedAt }}</time>
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="article-meta">
+                                        <span class="article-category-label">{{ section.name }}</span>
+                                        <span class="article-meta-separator" aria-hidden="true">·</span>
+                                        <time>{{ catArticle.publishedAt }}</time>
+                                    </div>
+                                    <FavoriteButton :article="catArticle" compact />
                                 </div>
                                 <h3 class="category-card-title">
                                     <router-link :to="'/article/' + (catArticle.slug || catArticle.id)" class="article-title-button">
@@ -286,12 +301,15 @@ onMounted(() => {
                                     </span>
                                 </p>
                                 <div class="article-stats text-xs">
+                                    <span class="article-like-count">
+                                        <i class="fa-regular fa-heart"></i> <span>{{ Number(catArticle.likes || 0).toLocaleString() }} likes</span>
+                                    </span>
                                     <span class="article-view-count">
-                                        <i class="fa-regular fa-eye"></i> <span>{{ Number(catArticle.views || 0).toLocaleString() }}</span>
+                                        <i class="fa-regular fa-eye"></i> <span>{{ Number(catArticle.views || 0).toLocaleString() }} views</span>
                                     </span>
-                                    <span class="article-read-time">
-                                        <i class="fa-regular fa-clock"></i> <span>{{ catArticle.readMinutes || 1 }} min read</span>
-                                    </span>
+                                    <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(catArticle, $event)">
+                                        <i class="fa-solid fa-share-nodes"></i> <span>{{ Number(catArticle.shares || 0).toLocaleString() }} shares</span>
+                                    </button>
                                 </div>
                             </div>
                         </article>

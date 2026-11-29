@@ -18,7 +18,7 @@
     width: min(1160px, calc(100% - 40px));
     min-height: 65vh;
     margin: 0 auto;
-    padding: 32px 0 80px;
+    padding: 8px 0 72px;
 }
 
 /* Navigation Bar */
@@ -330,20 +330,21 @@
     border-color: #ccaebc;
 }
 
-/* Thumbnail Frame — STRICT USER RULE: Maroon background if image doesn't fill frame */
+/* Thumbnail Frame — Cover fit edge-to-edge */
 .author-story-thumb-frame {
     position: relative;
     display: block;
     aspect-ratio: 16 / 9;
     overflow: hidden;
-    background: radial-gradient(circle at center, #7b1113 0%, #571525 100%) !important;
-    background-color: #571525 !important;
+    background: #f4f1f2 !important;
+    background-color: #f4f1f2 !important;
 }
 
 .author-story-thumb-frame img {
     width: 100%;
     height: 100%;
-    object-fit: contain !important;
+    object-fit: cover !important;
+    object-position: center;
     transition: transform 0.35s ease;
 }
 
