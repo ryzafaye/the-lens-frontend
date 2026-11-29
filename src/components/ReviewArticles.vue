@@ -815,7 +815,12 @@ onMounted(() => {
                 </div>
 
                 <!-- Tabs Navbar (Section Head Standard Format) -->
-                <div class="manage-tabs-container animate-fade-in delay-2" style="margin-top: 0 !important; margin-bottom: 20px !important;" role="tablist" aria-label="Review Article Tabs">
+                <div
+                    class="manage-tabs-container review-tabs-scrollable animate-fade-in delay-2"
+                    style="margin-top: 0 !important; margin-bottom: 20px !important;"
+                    role="tablist"
+                    aria-label="Review Article Tabs"
+                >
                     <!-- Section Head: Desk & Revision Tabs -->
                     <template v-if="activeRole === 'section-head'">
                         <button
@@ -1623,5 +1628,88 @@ onMounted(() => {
     color: #d0d5dd !important;
     font-size: 0.75rem !important;
     margin: 0 2px !important;
+}
+
+.review-articles-page .manage-tabs-container.review-tabs-scrollable {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+}
+
+.review-articles-page .manage-tabs-container.review-tabs-scrollable::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+.review-articles-page .manage-tabs-container.review-tabs-scrollable .manage-tab-btn {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    margin-bottom: 0 !important;
+}
+
+@media (max-width: 768px) {
+    #manuscript-modal.modal-overlay {
+        padding: 0 !important;
+        margin: 0 !important;
+        align-items: stretch !important;
+        justify-content: stretch !important;
+        z-index: 10050 !important;
+    }
+
+    #manuscript-modal .manuscript-modal-card {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        max-height: 100vh !important;
+        max-height: 100dvh !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+        animation: none !important;
+    }
+
+    #manuscript-modal .manuscript-header {
+        padding: 12px 16px !important;
+        flex-shrink: 0 !important;
+    }
+
+    #manuscript-modal .manuscript-body {
+        padding: 16px !important;
+        flex: 1 1 auto !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+
+    #manuscript-modal .manuscript-footer {
+        padding: 12px 16px !important;
+        gap: 8px !important;
+        flex-shrink: 0 !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        justify-content: stretch !important;
+    }
+
+    #manuscript-modal .manuscript-footer > button {
+        flex: 1 1 calc(50% - 4px) !important;
+        min-width: 0 !important;
+        height: 40px !important;
+        padding: 0 12px !important;
+        justify-content: center !important;
+    }
+
+    #manuscript-modal .manuscript-footer > button.btn-box-approve {
+        flex: 1 1 100% !important;
+    }
 }
 </style>

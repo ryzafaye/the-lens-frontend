@@ -835,12 +835,12 @@ onUnmounted(() => {
                     <!-- CASE B: Treasurer & Auditor -> Financial Transparency Table + Upload Shortcut -->
                     <template v-else-if="isTreasurerOrAuditor">
                         <section class="card-panel animate-fade-in delay-2" aria-labelledby="transparency-table-heading">
-                            <div class="panel-header">
+                            <div class="panel-header transparency-panel-header">
                                 <div class="panel-title-group">
                                     <h2 id="transparency-table-heading" class="panel-title">Financial Transparency</h2>
                                     <span class="panel-count-badge" title="Total financial records">{{ financialRecords.length }}</span>
                                 </div>
-                                <div style="display: flex; align-items: center; gap: 10px;">
+                                <div class="transparency-panel-actions">
                                     <button
                                         type="button"
                                         class="btn-panel-upload"
@@ -1723,3 +1723,97 @@ onUnmounted(() => {
         </div>
     </ExecutiveLayout>
 </template>
+
+<style scoped>
+@media (max-width: 768px) {
+    #manuscript-modal.modal-overlay {
+        padding: 0 !important;
+        margin: 0 !important;
+        align-items: stretch !important;
+        justify-content: stretch !important;
+        z-index: 10050 !important;
+    }
+
+    #manuscript-modal .manuscript-modal-card {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        max-height: 100vh !important;
+        max-height: 100dvh !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+        animation: none !important;
+    }
+
+    #manuscript-modal .manuscript-header {
+        padding: 12px 16px !important;
+        flex-shrink: 0 !important;
+    }
+
+    #manuscript-modal .manuscript-body {
+        padding: 16px !important;
+        flex: 1 1 auto !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+
+    #manuscript-modal .manuscript-footer {
+        padding: 12px 16px !important;
+        gap: 8px !important;
+        flex-shrink: 0 !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        justify-content: stretch !important;
+    }
+
+    #manuscript-modal .manuscript-footer > button {
+        flex: 1 1 calc(50% - 4px) !important;
+        min-width: 0 !important;
+        height: 40px !important;
+        padding: 0 12px !important;
+        justify-content: center !important;
+    }
+
+    #manuscript-modal .manuscript-footer > button:last-child:nth-child(odd) {
+        flex: 1 1 100% !important;
+    }
+}
+
+.transparency-panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.transparency-panel-actions .btn-panel-upload,
+.transparency-panel-actions .panel-action-link {
+    white-space: nowrap !important;
+}
+
+@media (max-width: 640px) {
+    .transparency-panel-header {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 12px !important;
+    }
+
+    .transparency-panel-header .panel-title-group {
+        width: 100% !important;
+        justify-content: flex-start !important;
+    }
+
+    .transparency-panel-actions {
+        width: 100% !important;
+        justify-content: space-between !important;
+    }
+
+    .transparency-panel-actions .btn-panel-upload {
+        padding: 8px 14px !important;
+        font-size: 0.82rem !important;
+    }
+}
+</style>

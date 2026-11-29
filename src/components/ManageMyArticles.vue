@@ -416,7 +416,7 @@ onMounted(() => {
             </div>
 
             <!-- Tabs Navigation (Directly under Page Title) -->
-            <div class="manage-tabs-container animate-fade-in delay-2" role="tablist" aria-label="Filter my articles">
+            <div class="manage-tabs-container manage-tabs-scrollable animate-fade-in delay-2" role="tablist" aria-label="Filter my articles">
                 <button
                     type="button"
                     class="manage-tab-btn"
@@ -859,5 +859,223 @@ onMounted(() => {
     border-color: #580c22 !important;
     color: #ffffff !important;
     transform: translateY(-1px) !important;
+}
+
+.manage-my-articles-page .manage-tabs-container.manage-tabs-scrollable {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+}
+
+.manage-my-articles-page .manage-tabs-container.manage-tabs-scrollable::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+.manage-my-articles-page .manage-tabs-container.manage-tabs-scrollable .manage-tab-btn {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    margin-bottom: 0 !important;
+}
+
+.manage-my-articles-page .manage-toolbar {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 14px !important;
+    width: 100% !important;
+    margin-bottom: 18px !important;
+    position: relative !important;
+    z-index: 30 !important;
+}
+
+.manage-my-articles-page .manage-search-shell {
+    position: relative !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    width: auto !important;
+    display: flex !important;
+    align-items: center !important;
+}
+
+.manage-my-articles-page .manage-search-shell .search-leading-icon {
+    position: absolute !important;
+    left: 14px !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    color: var(--text-muted, #667085) !important;
+    font-size: 0.90rem !important;
+    pointer-events: none !important;
+    z-index: 2 !important;
+}
+
+.manage-my-articles-page .manage-search-input {
+    width: 100% !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    padding: 10px 38px 10px 42px !important;
+    background-color: #ffffff !important;
+    border: 1px solid var(--border-subtle, #d0d5dd) !important;
+    border-radius: 10px !important;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, sans-serif) !important;
+    font-size: 0.90rem !important;
+    line-height: 1.4 !important;
+    color: var(--text-primary, #101828) !important;
+    -webkit-text-fill-color: var(--text-primary, #101828) !important;
+    box-sizing: border-box !important;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04) !important;
+    transition: all 0.15s ease !important;
+}
+
+.manage-my-articles-page .manage-search-input:focus {
+    outline: none !important;
+    border-color: var(--sidebar-maroon, #5c0a18) !important;
+    box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.08) !important;
+}
+
+.manage-my-articles-page .manage-search-input::placeholder {
+    color: var(--text-muted, #98a2b3) !important;
+    -webkit-text-fill-color: var(--text-muted, #98a2b3) !important;
+    opacity: 1 !important;
+}
+
+.manage-my-articles-page .clear-search-icon {
+    position: absolute !important;
+    right: 12px !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    background: transparent !important;
+    border: none !important;
+    color: var(--text-muted, #667085) !important;
+    cursor: pointer !important;
+    font-size: 0.86rem !important;
+    padding: 4px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    z-index: 2 !important;
+    transition: color 0.15s ease !important;
+}
+
+.manage-my-articles-page .clear-search-icon:hover {
+    color: var(--text-primary, #101828) !important;
+}
+
+.manage-my-articles-page .review-sort-container {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: auto !important;
+    flex-shrink: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+}
+
+.manage-my-articles-page .review-sort-label {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    color: var(--text-muted, #475467) !important;
+    white-space: nowrap !important;
+}
+
+.manage-my-articles-page .review-sort-label i {
+    color: var(--sidebar-maroon, #5c0a18) !important;
+    font-size: 0.82rem !important;
+}
+
+.manage-my-articles-page .sort-select-wrapper {
+    position: relative !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    flex: 0 0 auto !important;
+    max-width: none !important;
+}
+
+.manage-my-articles-page .review-sort-select {
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    background-color: #ffffff !important;
+    border: 1px solid var(--border-subtle, #d0d5dd) !important;
+    border-radius: 9px !important;
+    padding: 9px 34px 9px 12px !important;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, sans-serif) !important;
+    font-size: 0.84rem !important;
+    font-weight: 500 !important;
+    color: var(--text-primary, #344054) !important;
+    cursor: pointer !important;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04) !important;
+    transition: all 0.15s ease !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    line-height: 1.4 !important;
+    box-sizing: border-box !important;
+}
+
+.manage-my-articles-page .sort-chevron {
+    position: absolute !important;
+    right: 12px !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    pointer-events: none !important;
+    font-size: 0.72rem !important;
+    color: var(--text-muted, #667085) !important;
+}
+
+@media (max-width: 768px) {
+    .manage-my-articles-page .manage-toolbar {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px !important;
+        margin-bottom: 14px !important;
+    }
+
+    .manage-my-articles-page .manage-search-shell {
+        width: 100% !important;
+        min-width: 100% !important;
+        flex: 1 1 100% !important;
+    }
+
+    .manage-my-articles-page .manage-search-input {
+        width: 100% !important;
+        min-width: 0 !important;
+        height: 44px !important;
+        min-height: 44px !important;
+        padding: 10px 38px 10px 42px !important;
+        font-size: 0.92rem !important;
+    }
+
+    .manage-my-articles-page .review-sort-container {
+        width: 100% !important;
+        justify-content: space-between !important;
+    }
+
+    .manage-my-articles-page .sort-select-wrapper {
+        flex: 1 1 auto !important;
+        max-width: 220px !important;
+    }
+
+    .manage-my-articles-page .review-sort-select {
+        width: 100% !important;
+        height: 40px !important;
+        min-height: 40px !important;
+    }
 }
 </style>

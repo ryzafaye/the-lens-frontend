@@ -76,6 +76,27 @@
     -ms-overflow-style: none !important;
 }
 
+.manage-tabs-container:not(.submit-tabs-nav),
+.review-tabs-container,
+.cover-tabs-container {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+}
+
+.manage-tabs-container:not(.submit-tabs-nav) .manage-tab-btn,
+.review-tabs-container .review-tab-btn,
+.cover-tabs-container .cover-tab-btn {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    margin-bottom: 0 !important;
+}
+
 .manage-tabs-container::-webkit-scrollbar,
 .review-tabs-container::-webkit-scrollbar,
 .cover-tabs-container::-webkit-scrollbar,

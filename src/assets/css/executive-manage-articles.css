@@ -33,9 +33,25 @@
 .manage-tabs-container {
     display: flex;
     align-items: center;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
     gap: 8px;
     border-bottom: 1px solid var(--border-subtle);
     margin-bottom: 20px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.manage-tabs-container::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
 }
 
 .manage-tab-btn {
@@ -52,7 +68,9 @@
     color: var(--text-muted);
     cursor: pointer;
     transition: all 0.2s ease;
-    margin-bottom: -1px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin-bottom: 0;
 }
 
 .manage-tab-btn:hover {
@@ -1135,12 +1153,17 @@
     }
 
     .manage-tabs-container {
-        overflow: visible !important;
-        overflow-x: visible !important;
-        flex-wrap: wrap !important;
-        white-space: normal !important;
-        gap: 6px !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        flex-wrap: nowrap !important;
+        white-space: nowrap !important;
+        -webkit-overflow-scrolling: touch;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        gap: 4px !important;
         scrollbar-width: none !important;
+        -ms-overflow-style: none !important;
     }
 
     .manage-tabs-container::-webkit-scrollbar {
@@ -1150,7 +1173,9 @@
     .manage-tab-btn {
         padding: 7px 12px 9px 12px;
         font-size: 0.82rem;
-        flex-shrink: 0;
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+        margin-bottom: 0 !important;
     }
 
     .articles-header-meta {

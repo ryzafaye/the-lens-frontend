@@ -1220,16 +1220,14 @@ onUnmounted(() => {
     }
 
     /* Modal Responsive HCI Sizing */
-    .viewer-modal-card,
-    .manuscript-modal-card {
+    .viewer-modal-card {
         width: 95vw !important;
         max-width: 95vw !important;
         max-height: 90vh !important;
         margin: 10px auto !important;
         border-radius: 12px !important;
     }
-    .viewer-modal-header,
-    .manuscript-header {
+    .viewer-modal-header {
         padding: 12px 14px !important;
     }
     .viewer-close-btn {
@@ -1237,13 +1235,61 @@ onUnmounted(() => {
         height: 36px !important;
         font-size: 1rem !important;
     }
-    .viewer-modal-body,
-    .manuscript-body {
+    .viewer-modal-body {
         padding: 16px 14px !important;
     }
     .viewer-title {
         font-size: 1.30rem !important;
         line-height: 1.3 !important;
+    }
+
+    #manuscript-modal.modal-overlay {
+        padding: 0 !important;
+        margin: 0 !important;
+        align-items: stretch !important;
+        justify-content: stretch !important;
+        z-index: 10050 !important;
+    }
+    #manuscript-modal .manuscript-modal-card {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        max-height: 100vh !important;
+        max-height: 100dvh !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+        animation: none !important;
+    }
+    #manuscript-modal .manuscript-header {
+        padding: 12px 16px !important;
+        flex-shrink: 0 !important;
+    }
+    #manuscript-modal .manuscript-body {
+        padding: 16px !important;
+        flex: 1 1 auto !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+    #manuscript-modal .manuscript-footer {
+        padding: 12px 16px !important;
+        gap: 8px !important;
+        flex-shrink: 0 !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        justify-content: stretch !important;
+    }
+    #manuscript-modal .manuscript-footer > button {
+        flex: 1 1 calc(50% - 4px) !important;
+        min-width: 0 !important;
+        height: 40px !important;
+        padding: 0 12px !important;
+        justify-content: center !important;
+    }
+    #manuscript-modal .manuscript-footer > button:last-child:nth-child(odd) {
+        flex: 1 1 100% !important;
     }
 }
 </style>

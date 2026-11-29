@@ -27,6 +27,20 @@
     scrollbar-width: none !important;
 }
 
+.manage-tabs-container:not(.submit-tabs-nav),
+.review-tabs-container,
+.cover-tabs-container {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    -ms-overflow-style: none !important;
+}
+
 .manage-tabs-container::-webkit-scrollbar,
 .review-tabs-container::-webkit-scrollbar,
 .cover-tabs-container::-webkit-scrollbar {
