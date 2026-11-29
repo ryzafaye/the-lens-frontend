@@ -430,36 +430,35 @@ onUnmounted(() => {
                         <i class="fa-solid fa-clock-rotate-left"></i>
                         <span>Activity log</span>
                     </router-link>
-                    <router-link
-                        to="/mpc/transparency"
-                        class="mobile-nav-item"
-                        :class="{ 'active': route.path.startsWith('/mpc/transparency') }"
-                        @click="closeMobileNav"
-                    >
-                        <i class="fa-solid fa-file-invoice-dollar"></i>
-                        <span>Transparency</span>
-                    </router-link>
+                    
+                                    </div>
+
+                <!-- Mobile Sidebar Footer -->
+                <div class="mobile-nav-footer">
                     <router-link
                         to="/mpc/profile-settings"
-                        class="mobile-nav-item"
+                        class="mobile-nav-footer-link"
                         :class="{ 'active': route.path.startsWith('/mpc/profile-settings') }"
                         @click="closeMobileNav"
                     >
                         <i class="fa-solid fa-sliders"></i>
                         <span>Profile Settings</span>
                     </router-link>
+
                     <a
                         href="/"
-                        class="mobile-nav-item"
+                        class="mobile-nav-footer-link"
                         @click="openPublicSite"
                     >
                         <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         <span>View public site</span>
                     </a>
+
                     <button
                         type="button"
-                        class="mobile-nav-item mobile-logout-btn"
-                        style="width: 100%; text-align: left; background: transparent; border: none; cursor: pointer;"
+                        id="mobile-logout-btn"
+                        class="mobile-nav-footer-link logout-btn"
+                        style="width: 100%; border: none; background: transparent; cursor: pointer; text-align: left;"
                         @click="promptLogout"
                     >
                         <i class="fa-solid fa-right-from-bracket"></i>

@@ -313,7 +313,7 @@ onUnmounted(() => {
                             :aria-expanded="isMobileNavOpen"
                             @click="toggleMobileNav"
                         >
-                            <i class="fa-solid fa-bars"></i>
+                            <i :class="isMobileNavOpen ? 'fa-solid fa-xmark' : 'fa-solid fa-bars'"></i>
                         </button>
                         <div class="mobile-brand-lockup">
                             <div class="mobile-logo-square">
@@ -352,14 +352,22 @@ onUnmounted(() => {
                 </div>
             </header>
 
+            <!-- Mobile Navigation Menu Backdrop -->
+            <div
+                v-if="isMobileNavOpen"
+                id="mobile-nav-backdrop"
+                class="mobile-nav-backdrop open active"
+                @click="closeMobileNav"
+            ></div>
+
             <!-- Mobile Accordion Dropdown -->
             <nav
                 id="mobile-nav-dropdown"
                 class="mobile-nav-dropdown"
-                :class="{ active: isMobileNavOpen }"
+                :class="{ open: isMobileNavOpen, active: isMobileNavOpen, expanded: isMobileNavOpen }"
                 aria-label="Mobile Navigation Menu"
             >
-                <div class="mobile-nav-profile">
+                <div class="mobile-nav-profile" @click="router.push(route.path.startsWith('/aeic') ? '/aeic/profile-settings' : '/eic/profile-settings'); closeMobileNav();">
                     <div class="mobile-nav-avatar">
                         <img
                             id="mobile-user-avatar"
@@ -369,16 +377,16 @@ onUnmounted(() => {
                             @error="(e) => e.target.src = '/images/member-placeholder.svg'"
                         >
                     </div>
-                    <div class="mobile-nav-info">
-                        <span id="mobile-user-name" class="mobile-nav-name">{{ user?.full_name || 'Editor-in-Chief' }}</span>
-                        <span id="mobile-user-role" class="mobile-nav-role">{{ user?.role || 'Editor-in-Chief' }}</span>
+                    <div class="mobile-nav-user-info">
+                        <div id="mobile-user-name" class="mobile-nav-name">{{ user?.full_name || 'Editor-in-Chief' }}</div>
+                        <div id="mobile-user-role" class="mobile-nav-role">{{ user?.role || 'Editor-in-Chief' }}</div>
                     </div>
                 </div>
 
                 <div class="mobile-nav-links">
                     <router-link
                         to="/eic/dashboard"
-                        class="mobile-nav-item"
+                        class="mobile-nav-link"
                         :class="{ active: route.path === '/eic/dashboard' }"
                         @click="closeMobileNav"
                     >
@@ -388,7 +396,7 @@ onUnmounted(() => {
 
                     <router-link
                         to="/eic/manage-articles"
-                        class="mobile-nav-item"
+                        class="mobile-nav-link"
                         :class="{ active: route.path.startsWith('/eic/manage-articles') }"
                         @click="closeMobileNav"
                     >
@@ -398,7 +406,7 @@ onUnmounted(() => {
 
                     <router-link
                         to="/eic/manage-my-articles"
-                        class="mobile-nav-item"
+                        class="mobile-nav-link"
                         :class="{ active: route.path.startsWith('/eic/manage-my-articles') }"
                         @click="closeMobileNav"
                     >
@@ -408,7 +416,7 @@ onUnmounted(() => {
 
                     <router-link
                         to="/eic/review-articles"
-                        class="mobile-nav-item"
+                        class="mobile-nav-link"
                         :class="{ active: route.path.includes('/review-articles') }"
                         @click="closeMobileNav"
                     >
@@ -425,7 +433,7 @@ onUnmounted(() => {
 
                     <router-link
                         to="/eic/media-desk"
-                        class="mobile-nav-item"
+                        class="mobile-nav-link"
                         :class="{ active: route.path.startsWith('/eic/media-desk') }"
                         @click="closeMobileNav"
                     >
@@ -442,7 +450,7 @@ onUnmounted(() => {
 
                     <router-link
                         to="/eic/submit-article"
-                        class="mobile-nav-item"
+                        class="mobile-nav-link"
                         :class="{ active: route.path.startsWith('/eic/submit-article') }"
                         @click="closeMobileNav"
                     >
@@ -452,7 +460,7 @@ onUnmounted(() => {
 
                     <router-link
                         to="/eic/manage-accounts"
-                        class="mobile-nav-item"
+                        class="mobile-nav-link"
                         :class="{ active: route.path.startsWith('/eic/manage-accounts') }"
                         @click="closeMobileNav"
                     >
@@ -462,7 +470,7 @@ onUnmounted(() => {
 
                     <router-link
                         to="/eic/activity-logs"
-                        class="mobile-nav-item"
+                        class="mobile-nav-link"
                         :class="{ active: route.path.startsWith('/eic/activity-logs') }"
                         @click="closeMobileNav"
                     >
@@ -472,19 +480,19 @@ onUnmounted(() => {
 
                     <router-link
                         to="/eic/feedback-inbox"
-                        class="mobile-nav-item"
+                        class="mobile-nav-link"
                         :class="{ active: route.path.startsWith('/eic/feedback-inbox') }"
                         @click="closeMobileNav"
                     >
                         <i class="fa-regular fa-comments"></i>
                         <span>Feedback</span>
                     </router-link>
+                </div>
 
-                    <div class="mobile-nav-divider"></div>
-
+                <div class="mobile-nav-footer">
                     <router-link
                         :to="route.path.startsWith('/aeic') ? '/aeic/profile-settings' : '/eic/profile-settings'"
-                        class="mobile-nav-item"
+                        class="mobile-nav-footer-link"
                         :class="{ active: route.path.includes('/profile-settings') }"
                         @click="closeMobileNav"
                     >
@@ -492,14 +500,15 @@ onUnmounted(() => {
                         <span>Profile Settings</span>
                     </router-link>
 
-                    <a href="/" class="mobile-nav-item" @click="openPublicSite">
+                    <a href="/" class="mobile-nav-footer-link" @click="openPublicSite">
                         <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         <span>View public site</span>
                     </a>
 
                     <button
                         type="button"
-                        class="mobile-nav-item logout-link"
+                        id="mobile-logout-btn"
+                        class="mobile-nav-footer-link logout-btn"
                         style="width: 100%; border: none; background: transparent; text-align: left; cursor: pointer;"
                         @click="promptLogout"
                     >

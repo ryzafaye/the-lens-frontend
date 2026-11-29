@@ -459,13 +459,21 @@ table.data-table.unified-pending-table td.col-actions {
         border-bottom: none !important;
     }
 
-    table.data-table.unified-pending-table tbody td {
+    table.data-table.unified-pending-table tbody td,
+    table.data-table.unified-pending-table tbody td.col-category,
+    table.data-table.unified-pending-table tbody td.col-date,
+    table.data-table.unified-pending-table tbody td.col-status {
         display: inline-flex !important;
         width: auto !important;
+        flex: 0 0 auto !important;
         min-width: 0 !important;
         padding: 0 !important;
         border-bottom: none !important;
         background: transparent !important;
+    }
+
+    table.data-table.unified-pending-table tbody td.col-date:has(.table-date:empty) {
+        display: none !important;
     }
 
     table.data-table.unified-pending-table tbody td.col-title {

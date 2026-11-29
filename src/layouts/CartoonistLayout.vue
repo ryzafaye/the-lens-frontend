@@ -279,7 +279,7 @@ onUnmounted(() => {
                             :aria-expanded="isMobileNavOpen"
                             @click="toggleMobileNav"
                         >
-                            <i class="fa-solid fa-bars"></i>
+                            <i :class="isMobileNavOpen ? 'fa-solid fa-xmark' : 'fa-solid fa-bars'"></i>
                         </button>
                         <div class="mobile-brand-lockup">
                             <div class="mobile-logo-square">
@@ -315,11 +315,19 @@ onUnmounted(() => {
                 </div>
             </header>
 
+            <!-- Mobile Navigation Menu Backdrop -->
+            <div
+                v-if="isMobileNavOpen"
+                id="mobile-nav-backdrop"
+                class="mobile-nav-backdrop open active"
+                @click="closeMobileNav"
+            ></div>
+
             <!-- Mobile Navigation Menu Dropdown -->
             <nav
                 id="mobile-nav-dropdown"
                 class="mobile-nav-dropdown"
-                :class="{ 'is-open': isMobileNavOpen }"
+                :class="{ open: isMobileNavOpen, active: isMobileNavOpen, expanded: isMobileNavOpen }"
                 aria-label="Mobile Navigation Menu"
             >
                 <div class="mobile-nav-profile" @click="router.push('/cartoonist/profile-settings'); closeMobileNav();">
@@ -340,8 +348,8 @@ onUnmounted(() => {
                 <div class="mobile-nav-links">
                     <router-link
                         to="/cartoonist/dashboard"
-                        class="mobile-nav-item"
-                        :class="{ 'active': route.path === '/cartoonist/dashboard' }"
+                        class="mobile-nav-link"
+                        :class="{ active: route.path === '/cartoonist/dashboard' }"
                         @click="closeMobileNav"
                     >
                         <i class="fa-solid fa-chart-pie"></i>
@@ -349,8 +357,8 @@ onUnmounted(() => {
                     </router-link>
                     <router-link
                         to="/cartoonist/submit-article"
-                        class="mobile-nav-item"
-                        :class="{ 'active': route.path.startsWith('/cartoonist/submit-article') }"
+                        class="mobile-nav-link"
+                        :class="{ active: route.path.startsWith('/cartoonist/submit-article') }"
                         @click="closeMobileNav"
                     >
                         <i class="fa-solid fa-feather-pointed"></i>
@@ -358,8 +366,8 @@ onUnmounted(() => {
                     </router-link>
                     <router-link
                         to="/cartoonist/manage-articles"
-                        class="mobile-nav-item"
-                        :class="{ 'active': route.path.startsWith('/cartoonist/manage-articles') || route.path.startsWith('/cartoonist/manage-my-articles') || route.path.startsWith('/cartoonist/my-articles') }"
+                        class="mobile-nav-link"
+                        :class="{ active: route.path.startsWith('/cartoonist/manage-articles') || route.path.startsWith('/cartoonist/manage-my-articles') || route.path.startsWith('/cartoonist/my-articles') }"
                         @click="closeMobileNav"
                     >
                         <i class="fa-regular fa-newspaper"></i>
@@ -367,8 +375,8 @@ onUnmounted(() => {
                     </router-link>
                     <router-link
                         to="/cartoonist/submit-cartoon"
-                        class="mobile-nav-item"
-                        :class="{ 'active': route.path.startsWith('/cartoonist/submit-cartoon') }"
+                        class="mobile-nav-link"
+                        :class="{ active: route.path.startsWith('/cartoonist/submit-cartoon') }"
                         @click="closeMobileNav"
                     >
                         <i class="fa-solid fa-paintbrush"></i>
@@ -376,8 +384,8 @@ onUnmounted(() => {
                     </router-link>
                     <router-link
                         to="/cartoonist/manage-cartoons"
-                        class="mobile-nav-item"
-                        :class="{ 'active': route.path.startsWith('/cartoonist/manage-cartoons') }"
+                        class="mobile-nav-link"
+                        :class="{ active: route.path.startsWith('/cartoonist/manage-cartoons') }"
                         @click="closeMobileNav"
                     >
                         <i class="fa-solid fa-palette"></i>
@@ -386,8 +394,8 @@ onUnmounted(() => {
                     <router-link
                         v-if="isSectionHead"
                         to="/cartoonist/cartoon-desk"
-                        class="mobile-nav-item"
-                        :class="{ 'active': route.path.startsWith('/cartoonist/cartoon-desk') }"
+                        class="mobile-nav-link"
+                        :class="{ active: route.path.startsWith('/cartoonist/cartoon-desk') }"
                         @click="closeMobileNav"
                     >
                         <i class="fa-solid fa-table-cells-large"></i>
@@ -400,10 +408,13 @@ onUnmounted(() => {
                             {{ pendingCounts.cartoonDesk > 99 ? '99+' : pendingCounts.cartoonDesk }}
                         </span>
                     </router-link>
+                </div>
+
+                <div class="mobile-nav-footer">
                     <router-link
                         to="/cartoonist/profile-settings"
-                        class="mobile-nav-item"
-                        :class="{ 'active': route.path.startsWith('/cartoonist/profile-settings') }"
+                        class="mobile-nav-footer-link"
+                        :class="{ active: route.path.startsWith('/cartoonist/profile-settings') }"
                         @click="closeMobileNav"
                     >
                         <i class="fa-solid fa-sliders"></i>
@@ -411,7 +422,7 @@ onUnmounted(() => {
                     </router-link>
                     <a
                         href="/"
-                        class="mobile-nav-item"
+                        class="mobile-nav-footer-link"
                         @click="openPublicSite"
                     >
                         <i class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -419,8 +430,9 @@ onUnmounted(() => {
                     </a>
                     <button
                         type="button"
-                        class="mobile-nav-item mobile-logout-btn"
-                        style="width: 100%; text-align: left; background: transparent; border: none; cursor: pointer;"
+                        id="mobile-logout-btn"
+                        class="mobile-nav-footer-link logout-btn"
+                        style="width: 100%; border: none; background: transparent; cursor: pointer; text-align: left;"
                         @click="promptLogout"
                     >
                         <i class="fa-solid fa-right-from-bracket"></i>
