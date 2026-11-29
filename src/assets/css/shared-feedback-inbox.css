@@ -750,13 +750,15 @@ html {
     }
 
     /* By default on mobile: show list, hide detail */
-    .inbox-split-grid .inbox-list-pane {
-        display: flex;
-        flex-direction: column;
-        height: 560px;
-        min-height: 560px;
-        max-height: 560px;
-    }
+    
+.inbox-split-grid .inbox-list-pane {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 260px);
+    min-height: 400px;
+    max-height: none;
+}
+
 
     .inbox-split-grid .inbox-detail-pane {
         display: none;

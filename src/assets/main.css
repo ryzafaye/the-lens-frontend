@@ -1051,6 +1051,18 @@ a.sidebar-footer-link:hover:not(.logout-btn) i {
     transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 
+/* Compact notification count in executive sidebar */
+.sidebar-nav-badge {
+    width: auto !important;
+    min-width: 20px !important;
+    max-width: 32px;
+    height: 19px !important;
+    padding: 0 5px !important;
+    flex: 0 0 auto !important;
+    white-space: nowrap;
+    font-size: 0.68rem !important;
+}
+
 .sidebar-nav-badge.is-zero {
     background-color: rgba(255, 255, 255, 0.14);
     color: rgba(255, 255, 255, 0.76);

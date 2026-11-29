@@ -5,12 +5,17 @@ import CartoonistLayout from '../../layouts/CartoonistLayout.vue';
 import ResubmitMediaModal from '../../components/ResubmitMediaModal.vue';
 import {
     getCartoonistDashboard,
+    getCartoonistManageCartoons,
+    getCartoonistMyArticles,
     endorseCartoonIllustration,
     returnCartoonIllustrationForRevision,
 } from '../../services/api.js';
 import { useAuthStore } from '../../stores/auth.js';
 import { resolveMediaUrl, getCustomTitle } from '../../utils/image.js';
+import { formatCleanArticleContent } from '../../utils/articleContent.js';
+import { formatCategoryDisplay } from '../../utils/categoryFormat.js';
 import { confirmAction, showToast as globalShowToast } from '../../utils/modal.js';
+import '../../assets/css/section-head-dashboard.css';
 import '../../assets/css/writer-dashboard.css';
 import '../../assets/css/media-manage-media.css';
 import '../../assets/css/cartoonist-manage-cartoons.css';
@@ -27,7 +32,14 @@ const metrics = ref({
     library: 0,
 });
 const cartoons = ref([]);
+const myRecentArticles = ref([]);
+const myRecentCartoons = ref([]);
 const isSectionHead = ref(false);
+
+const userRole = computed(() => {
+    const raw = authStore.user?.role?.role_name || authStore.user?.role?.name || authStore.user?.role || localStorage.getItem('userRole') || '';
+    return String(raw).trim() || 'Cartoonist Head';
+});
 
 const effectiveIsSectionHead = computed(() => {
     if (isSectionHead.value) return true;
@@ -69,7 +81,50 @@ function closeResubmitModal() {
 function handleResubmitted() {
     closeResubmitModal();
     closeInspectModal();
-    loadDashboard();
+    loadDashboardData();
+}
+
+// Article Viewer Modal (for My Recent Articles on Cartoonist Head dashboard)
+const isArticleViewerOpen = ref(false);
+const activeArticle = ref(null);
+
+function openArticleViewer(article) {
+    activeArticle.value = article;
+    isArticleViewerOpen.value = true;
+    document.body.classList.add('modal-open');
+}
+
+function closeArticleViewer() {
+    isArticleViewerOpen.value = false;
+    activeArticle.value = null;
+    document.body.classList.remove('modal-open');
+}
+
+function formatNumber(num) {
+    if (!num && num !== 0) return '0';
+    return Number(num).toLocaleString('en-US');
+}
+
+function calculateReadingTime(text) {
+    if (!text) return '1 min read';
+    const plain = String(text).replace(/<[^>]*>/g, ' ').trim();
+    const words = plain.split(/\s+/).filter(Boolean).length;
+    const minutes = Math.max(1, Math.ceil(words / 200));
+    return `${minutes} min read`;
+}
+
+function getArticleBadgeClass(status) {
+    if (!status) return 'status-draft';
+    const s = String(status).toLowerCase();
+    if (s.includes('publish') || s.includes('approve')) return 'status-published';
+    if (s.includes('pending')) return 'status-pending';
+    if (s.includes('revision') || s.includes('return')) return 'status-revision';
+    return 'status-draft';
+}
+
+function editMyArticle(articleId, event) {
+    if (event) event.stopPropagation();
+    router.push({ path: '/cartoonist/submit-article', query: { draft_id: articleId } });
 }
 
 // Revision Modal
@@ -201,7 +256,7 @@ async function submitRevision() {
 async function loadDashboardData() {
     isLoading.value = true;
     try {
-        const data = await getCartoonistDashboard();
+        const data = await getCartoonistDashboard(true);
         if (data && data.metrics) {
             metrics.value = {
                 published: data.metrics.published ?? 0,
@@ -217,6 +272,29 @@ async function loadDashboardData() {
         if (data && typeof data.isSectionHead === 'boolean') {
             isSectionHead.value = data.isSectionHead;
         }
+
+        if (effectiveIsSectionHead.value) {
+            const [articlesRes, myCartoonsRes] = await Promise.all([
+                getCartoonistMyArticles(true).catch(() => null),
+                getCartoonistManageCartoons(true).catch(() => null),
+            ]);
+
+            if (Array.isArray(articlesRes)) {
+                myRecentArticles.value = articlesRes.slice(0, 5);
+            } else if (articlesRes && Array.isArray(articlesRes.articles)) {
+                myRecentArticles.value = articlesRes.articles.slice(0, 5);
+            } else {
+                myRecentArticles.value = [];
+            }
+
+            if (myCartoonsRes && Array.isArray(myCartoonsRes.cartoons)) {
+                myRecentCartoons.value = myCartoonsRes.cartoons.slice(0, 5);
+            } else if (Array.isArray(myCartoonsRes)) {
+                myRecentCartoons.value = myCartoonsRes.slice(0, 5);
+            } else {
+                myRecentCartoons.value = [];
+            }
+        }
     } catch (err) {
         console.error('Failed to load cartoonist dashboard data:', err);
     } finally {
@@ -231,203 +309,469 @@ onMounted(() => {
 
 <template>
     <CartoonistLayout>
-        <main class="content-container">
-            <!-- Greeting Header with Quick Action CTAs -->
-            <div class="writer-header-row animate-fade-in delay-1">
-                <div class="writer-header-left">
-                    <h1 class="writer-greeting" id="cartoonist-greeting-heading">
-                        Welcome back, <span id="cartoonist-name-display" class="writer-name-highlight">{{ firstName }}</span>
+        <main class="content-container" :class="{ 'head-dashboard-container': effectiveIsSectionHead }">
+            <!-- HEAD DASHBOARD VIEW (Matches Section Head / EIC / Executive / MPC Dashboards) -->
+            <template v-if="effectiveIsSectionHead">
+                <!-- Page Title Section -->
+                <div class="page-title-section animate-fade-in delay-1">
+                    <h1 id="page-title-heading" class="page-title">
+                        {{ userRole }} Dashboard
                     </h1>
                 </div>
 
-                <div class="writer-header-right" style="display: flex; gap: 10px; flex-wrap: wrap;">
-                    <router-link to="/cartoonist/submit-cartoon" class="btn-maroon-action">
-                        <i class="fa-solid fa-paintbrush"></i>
-                        <span>Submit Cartoon</span>
+                <!-- 4-Column Metrics Row -->
+                <section id="metrics-grid" class="metrics-grid metrics-grid-4" aria-label="Operational metrics">
+                    <div class="metric-card animate-fade-in delay-1">
+                        <div class="metric-header">
+                            <span class="metric-label">Total Cartoons Published</span>
+                            <div class="metric-icon-box">
+                                <i class="fa-solid fa-globe"></i>
+                            </div>
+                        </div>
+                        <div class="metric-value">{{ formatNumber(metrics.published) }}</div>
+                        <div class="metric-subtitle">Live across campus &amp; digital portals</div>
+                    </div>
+
+                    <div class="metric-card animate-fade-in delay-2">
+                        <div class="metric-header">
+                            <span class="metric-label">Total Pending Approvals</span>
+                            <div class="metric-icon-box">
+                                <i class="fa-regular fa-clock"></i>
+                            </div>
+                        </div>
+                        <div class="metric-value">{{ formatNumber(metrics.pending) }}</div>
+                        <div class="metric-subtitle">Awaiting editorial verification</div>
+                    </div>
+
+                    <div class="metric-card animate-fade-in delay-3">
+                        <div class="metric-header">
+                            <span class="metric-label">Returned for Revision</span>
+                            <div class="metric-icon-box">
+                                <i class="fa-solid fa-rotate-left"></i>
+                            </div>
+                        </div>
+                        <div class="metric-value">{{ formatNumber(metrics.revision ?? 0) }}</div>
+                        <div class="metric-subtitle">Awaiting illustrator adjustments</div>
+                    </div>
+
+                    <div class="metric-card animate-fade-in delay-4">
+                        <div class="metric-header">
+                            <span class="metric-label">Total Published Articles</span>
+                            <div class="metric-icon-box">
+                                <i class="fa-solid fa-newspaper"></i>
+                            </div>
+                        </div>
+                        <div class="metric-value">{{ formatNumber(metrics.published_articles ?? 0) }}</div>
+                        <div class="metric-subtitle">Live stories across publication</div>
+                    </div>
+                </section>
+
+                <!-- Main Grid Layout (Left Column: Pending Approval & My Recent Articles, Right Column: My Recent Cartoons) -->
+                <div class="main-grid">
+                    <div class="left-column-stack">
+                        <!-- Pending Approval Panel -->
+                        <section class="card-panel animate-fade-in delay-2" aria-labelledby="pending-approval-heading">
+                            <div class="panel-header">
+                                <div class="panel-title-group">
+                                    <h2 id="pending-approval-heading" class="panel-title">
+                                        Pending Approval
+                                    </h2>
+                                    <span
+                                        class="panel-count-badge"
+                                        :title="`Total ${metrics.pending ?? displayCartoons.length} pending cartoons across desk`"
+                                    >
+                                        {{ formatNumber(metrics.pending ?? displayCartoons.length) }}
+                                    </span>
+                                </div>
+                                <router-link to="/cartoonist/cartoon-desk" class="panel-action-link">View all &rarr;</router-link>
+                            </div>
+
+                            <div class="table-responsive">
+                                <table class="data-table cartoon-pending-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="col-title text-left">Cartoon</th>
+                                            <th class="col-date text-center">Date</th>
+                                            <th class="col-actions text-center">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-if="isLoading">
+                                            <td colspan="3" class="empty-state-cell">
+                                                <i class="fa-solid fa-spinner fa-spin" style="margin-right: 6px;"></i> Loading pending cartoons…
+                                            </td>
+                                        </tr>
+                                        <tr v-else-if="displayCartoons.length === 0">
+                                            <td colspan="3" class="empty-state-cell">
+                                                No pending cartoon illustrations awaiting review.
+                                            </td>
+                                        </tr>
+                                        <tr v-for="item in displayCartoons" :key="item.id">
+                                            <td class="col-title">
+                                                <div class="cartoon-table-item">
+                                                    <button
+                                                        type="button"
+                                                        class="cartoon-table-thumb"
+                                                        @click="openInspectModal(item)"
+                                                        :aria-label="`Inspect ${cleanTitle(item)}`"
+                                                    >
+                                                        <img
+                                                            :src="resolveImageUrl(item)"
+                                                            :alt="cleanTitle(item)"
+                                                            loading="lazy"
+                                                        >
+                                                    </button>
+                                                    <div class="table-article-info">
+                                                        <button
+                                                            type="button"
+                                                            class="table-article-btn"
+                                                            :title="cleanTitle(item)"
+                                                            @click="openInspectModal(item)"
+                                                        >
+                                                            {{ cleanTitle(item) }}
+                                                        </button>
+                                                        <div class="table-author-subline">
+                                                            <i class="fa-solid fa-paintbrush"></i>
+                                                            <span>By <strong>{{ cleanArtistName(item.artist_name || item.uploader_name) }}</strong></span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td class="col-date">
+                                                <span class="table-date">{{ item.date || item.formattedDate || 'Recent' }}</span>
+                                            </td>
+                                            <td class="col-actions">
+                                                <div class="table-actions-group">
+                                                    <button
+                                                        type="button"
+                                                        class="btn-table-action btn-table-edit"
+                                                        @click="openInspectModal(item)"
+                                                        title="Inspect cartoon"
+                                                    >
+                                                        <i class="fa-regular fa-eye"></i>
+                                                        <span>Inspect</span>
+                                                    </button>
+                                                    <button
+                                                        v-if="normalizeStatus(item.status) === 'returned'"
+                                                        type="button"
+                                                        class="btn-table-action btn-table-approve"
+                                                        @click="openResubmitModal(item)"
+                                                        title="Resubmit cartoon for review"
+                                                    >
+                                                        <i class="fa-solid fa-paper-plane"></i>
+                                                        <span>Resubmit</span>
+                                                    </button>
+                                                    <template v-else>
+                                                        <button
+                                                            type="button"
+                                                            class="btn-table-action btn-table-revision"
+                                                            @click="openRevisionModal(item)"
+                                                            title="Return cartoon for revision"
+                                                        >
+                                                            <i class="fa-solid fa-rotate-left"></i>
+                                                            <span>Revision</span>
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            class="btn-table-action btn-table-approve"
+                                                            :disabled="isSubmittingAction"
+                                                            @click="handleQuickApprove(item)"
+                                                            title="Endorse to Editor-in-Chief"
+                                                        >
+                                                            <i v-if="isSubmittingAction" class="fa-solid fa-spinner fa-spin"></i>
+                                                            <i v-else class="fa-solid fa-check"></i>
+                                                            <span>Approve</span>
+                                                        </button>
+                                                    </template>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+
+                        <!-- My Recent Articles Panel -->
+                        <section class="card-panel animate-fade-in delay-3" aria-labelledby="my-articles-heading">
+                            <div class="panel-header">
+                                <div class="panel-title-group">
+                                    <h2 id="my-articles-heading" class="panel-title">My Recent Articles</h2>
+                                    <span class="panel-count-badge" title="Total recent articles">{{ myRecentArticles.length }}</span>
+                                </div>
+                                <router-link to="/cartoonist/manage-articles" class="panel-action-link">View all &rarr;</router-link>
+                            </div>
+
+                            <div class="writer-articles-list" style="margin-bottom: 0;">
+                                <article
+                                    v-for="art in myRecentArticles"
+                                    :key="art.id"
+                                    class="writer-article-card cursor-pointer"
+                                    @click="openArticleViewer(art)"
+                                >
+                                    <div class="article-card-header">
+                                        <div class="article-card-meta">
+                                            <span class="article-card-category">{{ formatCategoryDisplay(art.category) }}</span>
+                                            <span class="meta-dot">&bull;</span>
+                                            <span class="article-card-date">
+                                                <i class="fa-regular fa-calendar"></i> {{ art.date }}
+                                            </span>
+                                        </div>
+                                        <div class="article-card-status-top">
+                                            <span class="status-badge" :class="getArticleBadgeClass(art.status)">{{ art.status }}</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="article-card-body">
+                                        <div class="article-card-body-content">
+                                            <h3 class="article-card-title">{{ art.title }}</h3>
+                                            <p v-if="art.excerpt" class="article-card-excerpt">{{ art.excerpt }}</p>
+                                        </div>
+
+                                        <div v-if="art.canEdit" class="article-card-actions">
+                                            <button
+                                                type="button"
+                                                class="btn-box-edit"
+                                                title="Edit article"
+                                                @click.stop="editMyArticle(art.id, $event)"
+                                            >
+                                                <i class="fa-solid fa-pen-to-square"></i>
+                                                <span>Edit</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </article>
+
+                                <div v-if="!isLoading && myRecentArticles.length === 0" class="empty-state-cell" style="padding: 24px 0;">
+                                    No articles submitted yet.
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+
+                    <!-- Right Column: My Recent Cartoons -->
+                    <div class="right-column-stack">
+                        <section class="card-panel animate-fade-in delay-2" aria-labelledby="my-recent-cartoons-heading">
+                            <div class="panel-header">
+                                <h2 id="my-recent-cartoons-heading" class="panel-title">
+                                    My Recent Cartoons
+                                </h2>
+                                <router-link to="/cartoonist/manage-cartoons" class="panel-action-link">View all &rarr;</router-link>
+                            </div>
+
+                            <div class="ranked-list">
+                                <div
+                                    v-for="cartoon in myRecentCartoons"
+                                    :key="cartoon.id"
+                                    class="ranked-item"
+                                    style="cursor: pointer;"
+                                    @click="openInspectModal(cartoon)"
+                                >
+                                    <div class="cartoon-ranked-thumb">
+                                        <img
+                                            :src="resolveImageUrl(cartoon)"
+                                            :alt="cleanTitle(cartoon)"
+                                            loading="lazy"
+                                        >
+                                    </div>
+                                    <div class="ranked-content">
+                                        <div class="ranked-meta-row" style="margin-bottom: 2px;">
+                                            <span :class="['media-status-pill', getStatusBadgeConfig(cartoon.status).class]" style="font-size: 0.62rem !important; padding: 2px 6px !important;">
+                                                {{ getStatusBadgeConfig(cartoon.status).label }}
+                                            </span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            class="ranked-title-btn"
+                                            :title="cleanTitle(cartoon)"
+                                        >
+                                            {{ cleanTitle(cartoon) }}
+                                        </button>
+                                        <div class="ranked-meta-row">
+                                            <span class="ranked-author">
+                                                <i class="fa-regular fa-calendar" aria-hidden="true" style="font-size: 0.70rem; margin-right: 4px; color: var(--sidebar-maroon, #5c0a18);"></i>
+                                                {{ cartoon.date || cartoon.formattedDate || 'Recent' }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div v-if="!isLoading && myRecentCartoons.length === 0" style="font-size: 0.85rem; color: #667085; text-align: center; padding: 24px 0;">
+                                    No cartoons submitted yet.
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+            </template>
+
+            <!-- STAFF CARTOONIST DASHBOARD VIEW -->
+            <template v-else>
+                <!-- Greeting Header with Quick Action CTAs -->
+                <div class="writer-header-row animate-fade-in delay-1">
+                    <div class="writer-header-left">
+                        <h1 class="writer-greeting" id="cartoonist-greeting-heading">
+                            Welcome back, <span id="cartoonist-name-display" class="writer-name-highlight">{{ firstName }}</span>
+                        </h1>
+                    </div>
+
+                    <div class="writer-header-right" style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <router-link to="/cartoonist/submit-cartoon" class="btn-maroon-action">
+                            <i class="fa-solid fa-paintbrush"></i>
+                            <span>Submit Cartoon</span>
+                        </router-link>
+                        <router-link to="/cartoonist/submit-article" class="btn-maroon-action">
+                            <i class="fa-solid fa-feather-pointed"></i>
+                            <span>New Article</span>
+                        </router-link>
+                    </div>
+                </div>
+
+                <!-- Metrics Row (Exact Copy of Executive Card Architecture - 4 Cards) -->
+                <section class="metrics-grid animate-fade-in delay-2" style="grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); margin-bottom: 28px;" aria-label="Operational metrics">
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-label">Total Cartoons Published</span>
+                            <div class="metric-icon-box">
+                                <i class="fa-solid fa-globe"></i>
+                            </div>
+                        </div>
+                        <div class="metric-value">{{ metrics.published.toLocaleString() }}</div>
+                        <div class="metric-subtitle">Live across campus &amp; digital portals</div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-label">Total Pending Approvals</span>
+                            <div class="metric-icon-box">
+                                <i class="fa-regular fa-clock"></i>
+                            </div>
+                        </div>
+                        <div class="metric-value">{{ metrics.pending.toLocaleString() }}</div>
+                        <div class="metric-subtitle">Awaiting editorial verification</div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-label">Returned for Revision</span>
+                            <div class="metric-icon-box">
+                                <i class="fa-solid fa-rotate-left"></i>
+                            </div>
+                        </div>
+                        <div class="metric-value">{{ (metrics.revision ?? 0).toLocaleString() }}</div>
+                        <div class="metric-subtitle">Awaiting illustrator adjustments</div>
+                    </div>
+
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-label">Total Published Articles</span>
+                            <div class="metric-icon-box">
+                                <i class="fa-solid fa-newspaper"></i>
+                            </div>
+                        </div>
+                        <div class="metric-value">{{ (metrics.published_articles ?? 0).toLocaleString() }}</div>
+                        <div class="metric-subtitle">Live stories across publication</div>
+                    </div>
+                </section>
+
+                <!-- SECTION: MY RECENT CARTOONS -->
+                <div class="writer-section-header animate-fade-in delay-3" style="margin-top: 16px;">
+                    <div class="section-title-wrap" style="display: flex; align-items: center; gap: 8px;">
+                        <h2 class="writer-section-title">My Recent Cartoons</h2>
+                    </div>
+
+                    <router-link to="/cartoonist/manage-cartoons" class="view-all-link">
+                        <span>Manage all cartoons</span>
+                        <i class="fa-solid fa-arrow-right"></i>
                     </router-link>
-                    <router-link to="/cartoonist/submit-article" class="btn-maroon-action">
-                        <i class="fa-solid fa-feather-pointed"></i>
-                        <span>New Article</span>
-                    </router-link>
                 </div>
-            </div>
 
-            <!-- Metrics Row (Exact Copy of Executive Card Architecture - 4 Cards) -->
-            <section class="metrics-grid animate-fade-in delay-2" style="grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); margin-bottom: 28px;" aria-label="Operational metrics">
-                <div class="metric-card">
-                    <div class="metric-header">
-                        <span class="metric-label">Total Cartoons Published</span>
-                        <div class="metric-icon-box">
-                            <i class="fa-solid fa-globe"></i>
+                <section class="manage-media-grid animate-fade-in delay-4" id="cartoon-recent-grid" aria-label="Recent cartoon submissions">
+                    <!-- Skeleton Loading -->
+                    <template v-if="isLoading">
+                        <div v-for="n in 3" :key="n" class="manage-media-card skeleton-card">
+                            <div class="media-card-preview-box skeleton-box" style="height: 190px;"></div>
+                            <div class="media-card-content" style="padding: 16px;">
+                                <div class="skeleton-line" style="width: 70%; height: 16px; margin-bottom: 8px;"></div>
+                                <div class="skeleton-line" style="width: 40%; height: 12px;"></div>
+                            </div>
                         </div>
-                    </div>
-                    <div class="metric-value">{{ metrics.published.toLocaleString() }}</div>
-                    <div class="metric-subtitle">Live across campus &amp; digital portals</div>
-                </div>
+                    </template>
 
-                <div class="metric-card">
-                    <div class="metric-header">
-                        <span class="metric-label">Total Pending Approvals</span>
-                        <div class="metric-icon-box">
-                            <i class="fa-regular fa-clock"></i>
+                    <!-- Empty State without Submit Cartoon Button -->
+                    <div v-else-if="displayCartoons.length === 0" class="empty-state-card" style="grid-column: 1 / -1; padding: 48px 24px; text-align: center; background: #ffffff; border-radius: 12px; border: 1px dashed #cbd5e1;">
+                        <div style="width: 56px; height: 56px; border-radius: 50%; background: #fdf2f4; color: #700f2b; display: inline-flex; align-items: center; justify-content: center; font-size: 1.5rem; margin-bottom: 12px;">
+                            <i class="fa-solid fa-palette"></i>
                         </div>
+                        <h3 style="font-size: 1.1rem; color: #1e293b; margin: 0 0 6px 0; font-family: 'DM Sans', sans-serif;">No cartoons found</h3>
+                        <p style="font-size: 0.9rem; color: #64748b; margin: 0;">
+                            Start by submitting an editorial cartoon illustration to the desk.
+                        </p>
                     </div>
-                    <div class="metric-value">{{ metrics.pending.toLocaleString() }}</div>
-                    <div class="metric-subtitle">Awaiting editorial verification</div>
-                </div>
 
-                <div class="metric-card">
-                    <div class="metric-header">
-                        <span class="metric-label">Returned for Revision</span>
-                        <div class="metric-icon-box">
-                            <i class="fa-solid fa-rotate-left"></i>
-                        </div>
-                    </div>
-                    <div class="metric-value">{{ (metrics.revision ?? 0).toLocaleString() }}</div>
-                    <div class="metric-subtitle">Awaiting illustrator adjustments</div>
-                </div>
-
-                <div class="metric-card">
-                    <div class="metric-header">
-                        <span class="metric-label">Total Published Articles</span>
-                        <div class="metric-icon-box">
-                            <i class="fa-solid fa-newspaper"></i>
-                        </div>
-                    </div>
-                    <div class="metric-value">{{ (metrics.published_articles ?? 0).toLocaleString() }}</div>
-                    <div class="metric-subtitle">Live stories across publication</div>
-                </div>
-            </section>
-
-            <!-- SECTION: RECENT CARTOONS / PENDING APPROVAL -->
-            <div class="writer-section-header animate-fade-in delay-3" style="margin-top: 16px;">
-                <div class="section-title-wrap" style="display: flex; align-items: center; gap: 8px;">
-                    <h2 class="writer-section-title">{{ effectiveIsSectionHead ? 'Pending Approval' : 'My Recent Cartoons' }}</h2>
-                    <span
-                        v-if="effectiveIsSectionHead"
-                        class="panel-count-badge"
-                        style="background: #fdf2f4; color: #700f2b; font-size: 0.76rem; font-weight: 700; padding: 2px 9px; border-radius: 9999px;"
-                        :title="`Total ${metrics.pending} pending cartoons across desk`"
+                    <!-- Cartoon Cards -->
+                    <div
+                        v-else
+                        v-for="item in displayCartoons"
+                        :key="item.id"
+                        class="manage-media-card"
+                        @click="openInspectModal(item)"
+                        style="cursor: pointer;"
                     >
-                        {{ metrics.pending }}
-                    </span>
-                </div>
-
-                <router-link :to="effectiveIsSectionHead ? '/cartoonist/cartoon-desk' : '/cartoonist/manage-cartoons'" class="view-all-link">
-                    <span>{{ effectiveIsSectionHead ? 'View all in Desk' : 'Manage all cartoons' }}</span>
-                    <i class="fa-solid fa-arrow-right"></i>
-                </router-link>
-            </div>
-
-            <section class="manage-media-grid animate-fade-in delay-4" id="cartoon-recent-grid" aria-label="Recent cartoon submissions">
-                <!-- Skeleton Loading -->
-                <template v-if="isLoading">
-                    <div v-for="n in 3" :key="n" class="manage-media-card skeleton-card">
-                        <div class="media-card-preview-box skeleton-box" style="height: 190px;"></div>
-                        <div class="media-card-content" style="padding: 16px;">
-                            <div class="skeleton-line" style="width: 70%; height: 16px; margin-bottom: 8px;"></div>
-                            <div class="skeleton-line" style="width: 40%; height: 12px;"></div>
-                        </div>
-                    </div>
-                </template>
-
-                <!-- Empty State without Submit Cartoon Button -->
-                <div v-else-if="displayCartoons.length === 0" class="empty-state-card" style="grid-column: 1 / -1; padding: 48px 24px; text-align: center; background: #ffffff; border-radius: 12px; border: 1px dashed #cbd5e1;">
-                    <div style="width: 56px; height: 56px; border-radius: 50%; background: #fdf2f4; color: #700f2b; display: inline-flex; align-items: center; justify-content: center; font-size: 1.5rem; margin-bottom: 12px;">
-                        <i class="fa-solid fa-palette"></i>
-                    </div>
-                    <h3 style="font-size: 1.1rem; color: #1e293b; margin: 0 0 6px 0; font-family: 'DM Sans', sans-serif;">No cartoons found</h3>
-                    <p style="font-size: 0.9rem; color: #64748b; margin: 0;">
-                        {{ effectiveIsSectionHead ? 'No pending cartoon illustrations awaiting review.' : 'Start by submitting an editorial cartoon illustration to the desk.' }}
-                    </p>
-                </div>
-
-                <!-- Cartoon Cards -->
-                <div
-                    v-else
-                    v-for="item in displayCartoons"
-                    :key="item.id"
-                    class="manage-media-card"
-                    @click="openInspectModal(item)"
-                    style="cursor: pointer;"
-                >
-                    <div class="media-card-preview-box">
-                        <img
-                            :src="resolveImageUrl(item)"
-                            :alt="getCustomTitle(item, 'Cartoon Artwork')"
-                            class="media-card-img"
-                            loading="lazy"
-                        >
-                        <div class="media-card-badge-layer">
-                            <span class="cover-type-tag cartoon">
-                                <i class="fa-solid fa-paintbrush"></i> CARTOON
-                            </span>
-                            <span :class="['media-status-pill', getStatusBadgeConfig(item.status).class]">
-                                <i :class="getStatusBadgeConfig(item.status).icon"></i>
-                                <span>{{ getStatusBadgeConfig(item.status).label }}</span>
-                            </span>
-                        </div>
-                    </div>
-
-                    <div class="media-card-body" style="padding: 14px 16px; display: flex; flex-direction: column; flex: 1;">
-                        <h3 class="media-item-title" :title="cleanTitle(item)" style="font-size: 0.95rem; font-weight: 700; color: #1e293b; margin: 0 0 6px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                            {{ cleanTitle(item) }}
-                        </h3>
-                        <div class="media-card-meta" style="display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: #64748b; margin-bottom: 12px;">
-                            <span style="white-space: nowrap;"><i class="fa-regular fa-calendar"></i> {{ item.date || item.formattedDate || 'Recent' }}</span>
-                            <span style="white-space: nowrap;"><i class="fa-solid fa-paintbrush" style="color: #700f2b;"></i> <strong>{{ cleanArtistName(item.artist_name || item.uploader_name) }}</strong></span>
-                        </div>
-
-                        <!-- Card Actions: Shortcut for approval and revision -->
-                        <div class="media-card-actions" style="margin-top: auto; display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap;">
-                            <button
-                                type="button"
-                                class="btn-media-inspect"
-                                @click.stop="openInspectModal(item)"
-                                style="width: auto; padding: 5px 10px; font-size: 0.78rem;"
+                        <div class="media-card-preview-box">
+                            <img
+                                :src="resolveImageUrl(item)"
+                                :alt="getCustomTitle(item, 'Cartoon Artwork')"
+                                class="media-card-img"
+                                loading="lazy"
                             >
-                                <i class="fa-regular fa-eye"></i>
-                                <span>Inspect</span>
-                            </button>
+                            <div class="media-card-badge-layer">
+                                <span class="cover-type-tag cartoon">
+                                    <i class="fa-solid fa-paintbrush"></i> CARTOON
+                                </span>
+                                <span :class="['media-status-pill', getStatusBadgeConfig(item.status).class]">
+                                    <i :class="getStatusBadgeConfig(item.status).icon"></i>
+                                    <span>{{ getStatusBadgeConfig(item.status).label }}</span>
+                                </span>
+                            </div>
+                        </div>
 
-                            <button
-                                v-if="normalizeStatus(item.status) === 'returned'"
-                                type="button"
-                                class="btn-media-resubmit"
-                                @click.stop="openResubmitModal(item)"
-                                title="Resubmit cartoon for review"
-                                style="width: auto; padding: 5px 12px; font-size: 0.78rem;"
-                            >
-                                <i class="fa-solid fa-paper-plane"></i>
-                                <span>Resubmit</span>
-                            </button>
+                        <div class="media-card-body" style="padding: 14px 16px; display: flex; flex-direction: column; flex: 1;">
+                            <h3 class="media-item-title" :title="cleanTitle(item)" style="font-size: 0.95rem; font-weight: 700; color: #1e293b; margin: 0 0 6px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                {{ cleanTitle(item) }}
+                            </h3>
+                            <div class="media-card-meta" style="display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: #64748b; margin-bottom: 12px;">
+                                <span style="white-space: nowrap;"><i class="fa-regular fa-calendar"></i> {{ item.date || item.formattedDate || 'Recent' }}</span>
+                                <span style="white-space: nowrap;"><i class="fa-solid fa-paintbrush" style="color: #700f2b;"></i> <strong>{{ cleanArtistName(item.artist_name || item.uploader_name) }}</strong></span>
+                            </div>
 
-                            <template v-else-if="effectiveIsSectionHead">
+                            <!-- Card Actions -->
+                            <div class="media-card-actions" style="margin-top: auto; display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap;">
                                 <button
                                     type="button"
-                                    class="btn-table-action btn-table-revision"
-                                    @click.stop="openRevisionModal(item)"
-                                    title="Return cartoon for revision"
+                                    class="btn-media-inspect"
+                                    @click.stop="openInspectModal(item)"
+                                    style="width: auto; padding: 5px 10px; font-size: 0.78rem;"
                                 >
-                                    <i class="fa-solid fa-rotate-left"></i>
-                                    <span>Revision</span>
+                                    <i class="fa-regular fa-eye"></i>
+                                    <span>Inspect</span>
                                 </button>
+
                                 <button
+                                    v-if="normalizeStatus(item.status) === 'returned'"
                                     type="button"
-                                    class="btn-table-action btn-table-approve"
-                                    @click.stop="handleQuickApprove(item)"
-                                    :disabled="isSubmittingAction"
-                                    title="Endorse to Editor-in-Chief"
+                                    class="btn-media-resubmit"
+                                    @click.stop="openResubmitModal(item)"
+                                    title="Resubmit cartoon for review"
+                                    style="width: auto; padding: 5px 12px; font-size: 0.78rem;"
                                 >
-                                    <i v-if="isSubmittingAction" class="fa-solid fa-spinner fa-spin"></i>
-                                    <i v-else class="fa-solid fa-check"></i>
-                                    <span>Approve</span>
+                                    <i class="fa-solid fa-paper-plane"></i>
+                                    <span>Resubmit</span>
                                 </button>
-                            </template>
+                            </div>
                         </div>
                     </div>
-                </div>
-            </section>
+                </section>
+            </template>
         </main>
 
         <!-- MODAL 1: Full Cartoon Inspect Modal -->
@@ -622,10 +966,142 @@ onMounted(() => {
                 </div>
             </div>
         </div>
+        <!-- MODAL 3: Article Viewer Modal (for My Recent Articles) -->
+        <div
+            v-if="isArticleViewerOpen && activeArticle"
+            id="article-viewer-modal"
+            class="modal-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="viewer-title"
+            @click.self="closeArticleViewer"
+        >
+            <div class="modal-card viewer-modal-card">
+                <div class="viewer-modal-header">
+                    <div class="viewer-meta-row">
+                        <span class="viewer-category-tag">{{ formatCategoryDisplay(activeArticle.category) }}</span>
+                        <span class="viewer-dot">&bull;</span>
+                        <span class="viewer-date">{{ activeArticle.date || '' }}</span>
+                    </div>
+                    <div class="viewer-header-right">
+                        <span class="viewer-reading-time">
+                            <i class="fa-regular fa-clock"></i>
+                            <span>{{ calculateReadingTime(activeArticle.content || activeArticle.excerpt) }}</span>
+                        </span>
+                        <button type="button" class="viewer-close-btn" @click="closeArticleViewer" aria-label="Close modal">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="viewer-modal-body">
+                    <h1 id="viewer-title" class="viewer-title">{{ activeArticle.title }}</h1>
+                    <p v-if="activeArticle.excerpt" class="viewer-excerpt">{{ activeArticle.excerpt }}</p>
+                    <div class="viewer-content-text" v-html="formatCleanArticleContent(activeArticle.content || activeArticle.excerpt)"></div>
+                </div>
+            </div>
+        </div>
     </CartoonistLayout>
 </template>
 
 <style scoped>
+.head-dashboard-container {
+    gap: 16px !important;
+}
+
+.cartoon-pending-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+}
+
+.cartoon-pending-table th.col-title,
+.cartoon-pending-table td.col-title {
+    width: 52%;
+}
+
+.cartoon-pending-table th.col-date,
+.cartoon-pending-table td.col-date {
+    width: 18%;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.cartoon-pending-table th.col-actions,
+.cartoon-pending-table td.col-actions {
+    width: 30%;
+    text-align: center;
+}
+
+.cartoon-table-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.cartoon-table-thumb {
+    width: 44px;
+    height: 36px;
+    border-radius: 6px;
+    border: 1px solid #eaecf0;
+    background: #f8fafc;
+    overflow: hidden;
+    flex-shrink: 0;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.cartoon-table-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.cartoon-ranked-thumb {
+    width: 46px;
+    height: 46px;
+    border-radius: 8px;
+    border: 1px solid #eaecf0;
+    background: #f8fafc;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.cartoon-ranked-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+@media (max-width: 768px) {
+    .cartoon-pending-table {
+        min-width: 440px;
+    }
+
+    .cartoon-pending-table th.col-title,
+    .cartoon-pending-table td.col-title {
+        width: 50%;
+    }
+
+    .cartoon-pending-table th.col-date,
+    .cartoon-pending-table td.col-date {
+        width: 20%;
+    }
+
+    .cartoon-pending-table th.col-actions,
+    .cartoon-pending-table td.col-actions {
+        width: 30%;
+    }
+
+    .cartoon-pending-table .btn-table-action span {
+        display: none;
+    }
+}
+
 .skeleton-card {
     background: #ffffff;
     border-radius: 10px;

@@ -354,16 +354,21 @@
 }
 
 /* Table View */
+
 .transparency-table-wrap {
     overflow-x: auto;
     width: 100%;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
 }
 
 .transparency-table {
     width: 100%;
+    min-width: 760px;
     border-collapse: collapse;
     text-align: left;
 }
+
 
 .transparency-table th {
     background: #fafbfc;
