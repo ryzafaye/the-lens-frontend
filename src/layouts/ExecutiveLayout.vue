@@ -227,6 +227,25 @@ onUnmounted(() => {
                     </router-link>
 
                     <router-link
+                        v-if="isPresOrVp"
+                        to="/executive/media-desk"
+                        class="sidebar-nav-item"
+                        :class="{ 'active active-manual': route.path.startsWith('/executive/media-desk') }"
+                        @click="closeMobileNav"
+                    >
+                        <i class="fa-solid fa-palette"></i>
+                        <span>Media Desk</span>
+                        <span
+                            v-if="pendingCounts.mediaDesk !== null"
+                            class="sidebar-nav-badge"
+                            :class="{ 'is-zero': pendingCounts.mediaDesk === 0 }"
+                            :title="`${pendingCounts.mediaDesk} pending media approval${pendingCounts.mediaDesk === 1 ? '' : 's'}`"
+                        >
+                            {{ pendingCounts.mediaDesk > 99 ? '99+' : pendingCounts.mediaDesk }}
+                        </span>
+                    </router-link>
+
+                    <router-link
                         to="/executive/submit-article"
                         class="sidebar-nav-item"
                         :class="{ 'active active-manual': route.path.startsWith('/executive/submit-article') }"
@@ -434,6 +453,24 @@ onUnmounted(() => {
                             :class="{ 'is-zero': pendingCounts.reviewArticles === 0 }"
                         >
                             {{ pendingCounts.reviewArticles > 99 ? '99+' : pendingCounts.reviewArticles }}
+                        </span>
+                    </router-link>
+
+                    <router-link
+                        v-if="isPresOrVp"
+                        to="/executive/media-desk"
+                        class="mobile-nav-link"
+                        :class="{ 'active': route.path.startsWith('/executive/media-desk') }"
+                        @click="closeMobileNav"
+                    >
+                        <i class="fa-solid fa-palette"></i>
+                        <span>Media Desk</span>
+                        <span
+                            v-if="pendingCounts.mediaDesk !== null"
+                            class="sidebar-nav-badge"
+                            :class="{ 'is-zero': pendingCounts.mediaDesk === 0 }"
+                        >
+                            {{ pendingCounts.mediaDesk > 99 ? '99+' : pendingCounts.mediaDesk }}
                         </span>
                     </router-link>
 

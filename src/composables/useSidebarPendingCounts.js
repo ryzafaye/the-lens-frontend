@@ -3,6 +3,7 @@ import {
     getEicReviewArticles,
     getEicMediaDesk,
     getExecutiveReviewArticles,
+    getExecutiveMediaDesk,
     getSectionHeadReviewArticles,
     getCartoonistDesk,
     getMpcMediaDesk,
@@ -17,9 +18,12 @@ const countsState = reactive({
 
 const inFlightByRole = new Map();
 
-function isPendingMediaItem(item) {
+function isPendingMediaItem(item, eicOnly = false) {
     if (!item) return false;
-    const status = String(item.status || '').toLowerCase();
+    const status = String(item.status || '').toLowerCase().trim();
+    if (!eicOnly && (status === 'for head revision' || status === 'revision_head')) {
+        return true;
+    }
     if (
         status.includes('approved') ||
         status.includes('published') ||
@@ -27,6 +31,9 @@ function isPendingMediaItem(item) {
         status.includes('returned') ||
         status.includes('archived')
     ) {
+        return false;
+    }
+    if (eicOnly && (status.includes('head') || status === 'pending' || status === 'pending review')) {
         return false;
     }
     return true;
@@ -60,13 +67,22 @@ export async function refreshRolePendingCounts(roleKey, forceFresh = false) {
                 }
                 if (mediaData.status === 'fulfilled' && mediaData.value) {
                     const list = Array.isArray(mediaData.value.coverList) ? mediaData.value.coverList : [];
-                    countsState.mediaDesk = list.filter(isPendingMediaItem).length;
+                    countsState.mediaDesk = list.filter(item => isPendingMediaItem(item, true)).length;
                 }
             } else if (roleKey === 'executive') {
-                const data = await getExecutiveReviewArticles({}, forceFresh);
-                countsState.reviewArticles = Array.isArray(data?.pendingArticles)
-                    ? data.pendingArticles.length
-                    : 0;
+                const [reviewData, mediaData] = await Promise.allSettled([
+                    getExecutiveReviewArticles({}, forceFresh),
+                    getExecutiveMediaDesk(forceFresh),
+                ]);
+                if (reviewData.status === 'fulfilled' && reviewData.value) {
+                    countsState.reviewArticles = Array.isArray(reviewData.value.pendingArticles)
+                        ? reviewData.value.pendingArticles.length
+                        : 0;
+                }
+                if (mediaData.status === 'fulfilled' && mediaData.value) {
+                    const list = Array.isArray(mediaData.value.coverList) ? mediaData.value.coverList : [];
+                    countsState.mediaDesk = list.filter(item => isPendingMediaItem(item, true)).length;
+                }
             } else if (roleKey === 'section-head') {
                 const data = await getSectionHeadReviewArticles({}, forceFresh);
                 countsState.reviewArticles = Array.isArray(data?.pendingArticles)

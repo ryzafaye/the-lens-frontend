@@ -10,7 +10,7 @@ const apiOrigin = (import.meta.env.DEV && (!rawApiBase || rawApiBase === 'http:/
 
 export const apiClient = axios.create({
     baseURL: apiOrigin,
-    timeout: 15000,
+    timeout: 30000,
     withCredentials: true,
     withXSRFToken: true,
     headers: {
@@ -61,7 +61,7 @@ export async function ensureCsrfToken(force = false) {
     if (csrfInitialized && !force) return;
 
     if (!csrfPromise || force) {
-        csrfPromise = apiClient.get('/api/ping', { timeout: 5000 })
+        csrfPromise = apiClient.get('/api/ping', { timeout: 12000 })
             .then((response) => {
                 if (response.data?.csrf_token) {
                     apiClient.defaults.headers.common['X-CSRF-TOKEN'] = response.data.csrf_token;
@@ -133,6 +133,30 @@ apiClient.interceptors.response.use(
                 return Promise.reject(retryErr);
             }
         }
+
+        // Resilient automatic retry on idempotent GET requests when server/DB just booted cold
+        const method = (originalRequest?.method || 'get').toUpperCase();
+        const status = error.response?.status;
+        const isTransientStartupError =
+            !error.response ||
+            error.code === 'ECONNABORTED' ||
+            error.code === 'ERR_NETWORK' ||
+            status === 502 ||
+            status === 503 ||
+            status === 504;
+
+        if (
+            originalRequest &&
+            method === 'GET' &&
+            isTransientStartupError &&
+            (originalRequest._startupRetryCount || 0) < 2
+        ) {
+            originalRequest._startupRetryCount = (originalRequest._startupRetryCount || 0) + 1;
+            const backoffMs = originalRequest._startupRetryCount * 700;
+            await new Promise((resolve) => setTimeout(resolve, backoffMs));
+            return apiClient(originalRequest);
+        }
+
         return Promise.reject(error);
     }
 );
@@ -701,6 +725,34 @@ export async function returnExecutiveArticleForRevision(articleId, remarks) {
     clearApiCache('section_head_');
     clearApiCache('section_');
     const response = await apiClient.post(`/api/executive/review-articles/${articleId}/revision`, { remarks });
+    return response.data;
+}
+
+export async function getExecutiveMediaDesk(forceFresh = false) {
+    const cacheKey = 'executive_media_desk';
+    if (!forceFresh) {
+        const cached = getCache(cacheKey);
+        if (cached) return cached;
+    }
+    const response = await apiClient.get('/api/executive/media-desk');
+    setCache(cacheKey, response.data);
+    return response.data;
+}
+
+export async function approveExecutiveMedia(id) {
+    clearApiCache('executive_');
+    clearApiCache('exec_');
+    clearApiCache('eic_');
+    clearApiCache('mpc_');
+    const response = await apiClient.post(`/api/executive/media/${id}/approve`);
+    return response.data;
+}
+
+export async function returnExecutiveMediaForRevision(id, remarks) {
+    clearApiCache('executive_');
+    clearApiCache('exec_');
+    clearApiCache('eic_');
+    const response = await apiClient.post(`/api/executive/media/${id}/revision`, { remarks });
     return response.data;
 }
 

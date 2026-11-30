@@ -310,6 +310,12 @@ const routes = [
         redirect: '/executive/review-articles',
     },
     {
+        path: '/executive/media-desk',
+        name: 'executive-media-desk',
+        component: () => import('../pages/executive/MediaDesk.vue'),
+        meta: { requiresAuth: true, role: 'Executive' },
+    },
+    {
         path: '/executive/submit-article',
         name: 'executive-submit-article',
         component: () => import('../pages/executive/SubmitArticle.vue'),
@@ -659,6 +665,24 @@ router.beforeEach(async (to, from, next) => {
         const role = (typeof rawRole === 'string' ? rawRole : (rawRole?.role_name || rawRole?.name || '')).toLowerCase();
         if (!role.includes('auditor') && !role.includes('treasurer')) {
             return next('/executive/dashboard');
+        }
+    }
+
+    // RBAC Guard: Only President & VP can access Executive Media Desk
+    if (to.path === '/executive/media-desk' || to.name === 'executive-media-desk') {
+        const rawRole = authStore.currentRole || authStore.user?.role?.role_name || currentUser.role || '';
+        const role = (typeof rawRole === 'string' ? rawRole : (rawRole?.role_name || rawRole?.name || '')).toLowerCase();
+        if (!role.includes('president') && !role.includes('vp')) {
+            return next('/executive/dashboard');
+        }
+    }
+
+    // RBAC Guard: Documentary/Podcast Head and Photojournalist Head cannot review articles
+    if (to.path.startsWith('/section-head/review-article')) {
+        const rawRole = authStore.currentRole || authStore.user?.role?.role_name || currentUser.role || '';
+        const role = (typeof rawRole === 'string' ? rawRole : (rawRole?.role_name || rawRole?.name || '')).toLowerCase();
+        if (role.includes('documentary') || role.includes('podcast') || role.includes('photojournalist')) {
+            return next(role.includes('photojournalist') ? '/media/dashboard' : '/section-head/dashboard');
         }
     }
 

@@ -6,7 +6,6 @@ import {
     publishMpcArticleRelease,
     unpublishMpcArticleRelease,
     assignMpcArticleCover,
-    returnMpcArticleForRevision,
     deleteMpcMedia,
 } from '../../services/api.js';
 import { formatCleanArticleContent } from '../../utils/articleContent.js';
@@ -45,13 +44,7 @@ const coverModalFilter = ref('all'); // 'all' | 'photo' | 'cartoon'
 const isReaderOpen = ref(false);
 const activeManuscript = ref(null);
 
-// 3. Return to EIC Modal
-const isReturnOpen = ref(false);
-const returnTargetArticle = ref(null);
-const returnRemarks = ref('');
-const returnError = ref('');
-
-// 4. Inspect Artwork Modal
+// 3. Inspect Artwork Modal
 const isInspectOpen = ref(false);
 const activeInspectCover = ref(null);
 
@@ -258,22 +251,6 @@ function closeAssignCoverModal() {
     document.body.classList.remove('modal-open');
 }
 
-function openReturnModal(article) {
-    returnTargetArticle.value = article;
-    returnRemarks.value = '';
-    returnError.value = '';
-    isReturnOpen.value = true;
-    document.body.classList.add('modal-open');
-}
-
-function closeReturnModal() {
-    isReturnOpen.value = false;
-    returnTargetArticle.value = null;
-    returnRemarks.value = '';
-    returnError.value = '';
-    document.body.classList.remove('modal-open');
-}
-
 function openInspectModal(cover) {
     activeInspectCover.value = cover;
     isInspectOpen.value = true;
@@ -405,37 +382,6 @@ async function handleUnpublishArticle(article) {
         closeReaderModal();
     } catch (err) {
         showToast(err.response?.data?.message || 'Failed to unpublish article.', 'error');
-    } finally {
-        isSubmitting.value = false;
-    }
-}
-
-async function handleConfirmReturn() {
-    if (!returnTargetArticle.value || isSubmitting.value) return;
-
-    if (!returnRemarks.value.trim()) {
-        returnError.value = 'Please provide revision remarks before returning.';
-        return;
-    }
-
-    const confirmed = await confirmAction({
-        title: 'Return to EIC for Revision',
-        message: 'Are you sure you want to return this article to the Editor-in-Chief with revision remarks?',
-        confirmText: 'Return Article',
-        cancelText: 'Cancel',
-        type: 'maroon',
-    });
-    if (!confirmed) return;
-
-    isSubmitting.value = true;
-    try {
-        const res = await returnMpcArticleForRevision(returnTargetArticle.value.id, returnRemarks.value.trim());
-        articles.value = articles.value.filter(a => a.id !== returnTargetArticle.value.id);
-        closeReturnModal();
-        closeReaderModal();
-        showToast(res?.message || 'Article returned to Editor-in-Chief for revision.', 'success');
-    } catch (err) {
-        showToast(err.response?.data?.message || 'Failed to return article.', 'error');
     } finally {
         isSubmitting.value = false;
     }
@@ -1108,64 +1054,7 @@ onMounted(() => {
                 </div>
             </div>
 
-            <!-- Modal 3: Return Article to EIC for Revision Modal -->
-            <div
-                v-if="isReturnOpen"
-                class="modal-overlay"
-                role="dialog"
-                aria-modal="true"
-                @click.self="closeReturnModal"
-            >
-                <div class="modal-card return-modal-card" style="max-width: 500px;">
-                    <div class="mpc-modal-header" style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #eaecf0; padding: 18px 24px;">
-                        <div class="mpc-modal-header-left">
-                            <h2 class="mpc-modal-title" style="font-size: 1.15rem; font-weight: 700; color: #101828; margin: 0;">Return Article to Editor-in-Chief</h2>
-                            <div class="mpc-modal-sub" style="font-size: 0.8rem; color: #667085; margin-top: 4px;">Story: <strong>{{ returnTargetArticle?.title }}</strong></div>
-                        </div>
-                        <button type="button" class="viewer-close-btn" aria-label="Close modal" @click="closeReturnModal">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
-                    </div>
-
-                    <div style="padding: 20px 24px;">
-                        <div style="background: #fdf2f4; border: 1px solid #fecdca; border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; display: flex; align-items: center; gap: 10px;">
-                            <i class="fa-solid fa-rotate-left" style="color: #b42318; font-size: 1rem;"></i>
-                            <span style="font-size: 0.82rem; color: #7a1f2e; font-weight: 500;">This article will be returned backwards to the Editor-in-Chief's review queue.</span>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="mpc-return-remarks" style="display: block; font-weight: 600; font-size: 0.85rem; color: #344054; margin-bottom: 8px;">
-                                Revision Remarks for EIC / Writer: <span style="color: #d92d20;">*</span>
-                            </label>
-                            <textarea
-                                id="mpc-return-remarks"
-                                v-model="returnRemarks"
-                                rows="4"
-                                placeholder="Detail any requested editorial or formatting adjustments..."
-                                style="width: 100%; border: 1px solid #d0d5dd; border-radius: 8px; padding: 10px 12px; font-family: inherit; font-size: 0.85rem; box-sizing: border-box;"
-                            ></textarea>
-                            <div v-if="returnError" style="color: #d92d20; font-size: 0.78rem; margin-top: 6px;">{{ returnError }}</div>
-                        </div>
-                    </div>
-
-                    <div class="mpc-modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px; border-top: 1px solid #eaecf0; background: #fafafa; border-radius: 0 0 16px 16px;">
-                        <button type="button" class="btn-modal-cancel" style="padding: 8px 16px; border: 1px solid #d0d5dd; background: #fff; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem; color: #344054;" @click="closeReturnModal">
-                            Cancel
-                        </button>
-                        <button
-                            type="button"
-                            style="padding: 8px 18px; border: 1px solid #7b1113; background: #7b1113; color: #fff; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 8px;"
-                            :disabled="isSubmitting"
-                            @click="handleConfirmReturn"
-                        >
-                            <i class="fa-solid fa-rotate-left"></i>
-                            <span>Confirm Return</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Modal 4: Inspect Approved Cover Modal -->
+            <!-- Modal 3: Inspect Approved Cover Modal -->
             <div
                 v-if="isInspectOpen"
                 class="modal-overlay"
