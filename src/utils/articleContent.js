@@ -8,10 +8,10 @@ import DOMPurify from 'dompurify';
 export const ALLOWED_TAGS = [
     'p', 'br', 'ul', 'ol', 'li', 'h2', 'h3', 'h4', 'blockquote',
     'strong', 'b', 'em', 'i', 'u', 's', 'strike', 'del',
-    'sub', 'sup', 'a', 'hr', 'div', 'code', 'pre', 'span'
+    'sub', 'sup', 'a', 'hr', 'div'
 ];
 
-export const ALLOWED_ATTR = ['style', 'href', 'target', 'rel', 'title', 'align', 'class'];
+export const ALLOWED_ATTR = ['style', 'href', 'target', 'rel', 'title'];
 
 export const SANITIZE_CONFIG = {
     ALLOWED_TAGS,
@@ -92,14 +92,19 @@ export function formatCleanArticleContent(rawContent) {
         .replace(/href\s*=\s*["']\s*javascript:[^"']*["']/gi, 'href="#"');
 
     // Normalize align="..." attribute to style="text-align: ..."
-    content = content.replace(/\s*align\s*=\s*["']?(center|right|justify|left)["']?/gi, (match, align) => {
+    content = content.replace(/\s*align\s*=\s*(["']?)(center|right|justify|left)\1/gi, (match, _q, align) => {
         return ` style="text-align: ${align.toLowerCase()};"`;
     });
 
-    // Sanitize style attributes to keep only text-align and margin-left
-    content = content.replace(/\s*style\s*=\s*["']([^"']*)["']/gi, (match, styleVal) => {
+    // Sanitize style attributes using matched quotes so embedded single quotes in font-family names never split early
+    content = content.replace(/\s*style\s*=\s*(["'])((?:(?!\1)[\s\S])*)\1/gi, (match, _q, styleVal) => {
         return sanitizeInlineStyle(styleVal);
     });
+
+    // Strip residual foreign wrapper attributes & tags if rendered without DOMPurify
+    content = content
+        .replace(/\s+(?:class|id|dir|lang|face|size|color|bgcolor|valign|border|data-[\w-]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/<\/?(?:font|span)\b[^>]*>/gi, '');
 
     const hasHtmlTags = /<\/?(?:div|p|br|h[1-6]|blockquote|ul|ol|li|strong|b|em|i|u|s|del|strike|sub|sup|a|hr)[^>]*>/i.test(content);
 
@@ -240,14 +245,19 @@ export function sanitizeRichArticleHtml(rawHtml) {
         .replace(/href\s*=\s*["']\s*javascript:[^"']*["']/gi, 'href="#"');
 
     // Normalize align="..." to style="text-align: ..."
-    html = html.replace(/\s*align\s*=\s*["']?(center|right|justify|left)["']?/gi, (match, align) => {
+    html = html.replace(/\s*align\s*=\s*(["']?)(center|right|justify|left)\1/gi, (match, _q, align) => {
         return ` style="text-align: ${align.toLowerCase()};"`;
     });
 
-    // Sanitize style attributes to keep only safe text-align and indentations
-    html = html.replace(/\s*style\s*=\s*["']([^"']*)["']/gi, (match, styleVal) => {
+    // Sanitize style attributes using matched quotes so single quotes inside font names never break parsing
+    html = html.replace(/\s*style\s*=\s*(["'])((?:(?!\1)[\s\S])*)\1/gi, (match, _q, styleVal) => {
         return sanitizeInlineStyle(styleVal);
     });
+
+    // Strip residual foreign attributes and <font>/<span> wrappers
+    html = html
+        .replace(/\s+(?:class|id|dir|lang|face|size|color|bgcolor|valign|border|data-[\w-]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/<\/?(?:font|span)\b[^>]*>/gi, '');
 
     // Wrap Chromium leading bare text before first block tag into <p>
     const firstBlockMatch = html.match(/^([\s\S]*?)(<(?:p|div|h[1-6]|blockquote|ul|ol|hr)\b[^>]*>)/i);

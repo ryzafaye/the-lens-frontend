@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getPublicArticle, shareArticle } from '../../services/api.js';
+import { optimizeCloudinaryUrl } from '../../utils/image.js';
 import { formatCleanArticleContent } from '../../utils/articleContent.js';
 import { useSavedArticles } from '../../composables/useSavedArticles.js';
 import FavoriteButton from '../../components/FavoriteButton.vue';
@@ -162,6 +163,15 @@ onUnmounted(() => {
             <!-- Reading Content -->
             <div v-else-if="article" class="modal-reader">
                 <article class="modal-reading-content">
+                    <!-- Archived Article Notice Banner -->
+                    <div
+                        v-if="article.isArchived"
+                        class="mb-4 flex items-center gap-2.5 rounded-lg border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-600"
+                    >
+                        <i class="fa-solid fa-box-archive text-[#5c0a18]" aria-hidden="true"></i>
+                        <span><strong>Archived Article:</strong> This published dispatch is preserved in The Lens Archive for historical reference.</span>
+                    </div>
+
                     <!-- Category & Reading Time Row -->
                     <div class="modal-category-row">
                         <span class="modal-category">
@@ -189,8 +199,17 @@ onUnmounted(() => {
                         <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                             <span class="inline-flex items-center gap-1.5">
                                 <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                <span>By 
-                                    <template v-if="article.author">
+                                <span>By
+                                    <template v-if="article.authors && article.authors.length">
+                                        <template v-for="(coAuthor, idx) in article.authors" :key="coAuthor.id || coAuthor.name">
+                                            <template v-if="idx > 0">{{ idx === article.authors.length - 1 ? (article.authors.length === 2 ? ' & ' : ', & ') : ', ' }}</template>
+                                            <router-link v-if="coAuthor.id" class="author-profile-link font-bold text-wine hover:underline" :to="'/author/' + coAuthor.id">
+                                                {{ coAuthor.name }}
+                                            </router-link>
+                                            <strong v-else>{{ coAuthor.name }}</strong>
+                                        </template>
+                                    </template>
+                                    <template v-else-if="article.author">
                                         <router-link v-if="article.author.id" class="author-profile-link font-bold text-wine hover:underline" :to="'/author/' + article.author.id">
                                             {{ article.author.name }}
                                         </router-link>
@@ -290,7 +309,7 @@ onUnmounted(() => {
                             <article v-for="rel in relatedArticles" :key="rel.id" class="continue-story-card" :data-article-id="rel.id">
                                 <router-link :to="'/article/' + (rel.slug || rel.id)" class="continue-story-image" :aria-label="'Read article: ' + rel.title">
                                     <div class="continue-story-thumb">
-                                        <img :src="rel.imageUrl || '/images/maroon.jpg'" :alt="rel.title" loading="lazy">
+                                        <img :src="optimizeCloudinaryUrl(rel.imageUrl, { width: 600 }) || '/images/maroon.jpg'" :alt="rel.title" loading="lazy" decoding="async">
                                     </div>
                                 </router-link>
                                 <div class="continue-story-copy">

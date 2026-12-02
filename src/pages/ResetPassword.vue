@@ -261,9 +261,6 @@ async function handleSubmit() {
                                 <h1 class="font-display text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight">
                                     Set New Password
                                 </h1>
-                                <p class="mt-1.5 text-sm text-stone-500">
-                                    Choose a strong new password for your account.
-                                </p>
                             </div>
 
                             <div

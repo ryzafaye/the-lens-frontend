@@ -74,17 +74,11 @@ async function handleLogin() {
             authStore.setUser(data.user);
         }
 
-        // Direct to portal based on user role/portal from API
+        // Direct to unified portal based on user role/portal from API
         let targetRoute = data.redirect;
         if (!targetRoute) {
             const portal = data.user?.portal;
-            if (portal === 'eic') targetRoute = '/eic/dashboard';
-            else if (portal === 'executive') targetRoute = '/executive/dashboard';
-            else if (portal === 'section-head') targetRoute = '/section-head/dashboard';
-            else if (portal === 'cartoonist') targetRoute = '/cartoonist/dashboard';
-            else if (portal === 'media') targetRoute = '/media/dashboard';
-            else if (portal === 'mpc') targetRoute = '/mpc/dashboard';
-            else targetRoute = '/writer/dashboard';
+            targetRoute = portal === 'officer' ? '/officer/dashboard' : '/staffer/dashboard';
         }
 
         if (router) {
@@ -251,9 +245,6 @@ async function handleLogin() {
                             <h1 class="font-display text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight">
                                 Sign In
                             </h1>
-                            <p class="mt-1.5 text-sm text-stone-500">
-                                Enter your student number and password to proceed.
-                            </p>
                         </div>
 
                         <!-- Error Message Box -->

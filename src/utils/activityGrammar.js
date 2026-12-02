@@ -26,12 +26,14 @@ export function formatActivityStatement(item) {
         causer = item.causer.trim();
     } else if (item.causer?.name) {
         causer = item.causer.name.trim();
+    } else if (item.user?.full_name) {
+        causer = item.user.full_name.trim();
     } else if (typeof item.user === 'string' && item.user.trim()) {
         causer = item.user.trim();
     }
 
     // 2. Resolve Subject Type & Natural Noun Phrase
-    let rawType = item.subjectType || item.subject?.type || item.entity_type || 'Article';
+    let rawType = item.subject_type || item.subjectType || item.subject?.type || 'Article';
     // If it's a PHP class name like App\Models\Article
     if (rawType.includes('\\')) {
         rawType = rawType.split('\\').pop();

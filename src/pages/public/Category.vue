@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import PublicLayout from '../../layouts/PublicLayout.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicCategory, shareArticle } from '../../services/api.js';
+import { optimizeCloudinaryUrl } from '../../utils/image.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -92,14 +93,11 @@ onMounted(() => {
                 </div>
             </transition>
 
-            <!-- Compact Category Header -->
+            <!-- Category Header -->
             <section class="mb-6 pb-4 border-b border-stone-200">
                 <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine">
                     {{ currentCategory.name }}
                 </h1>
-                <p v-if="currentCategory.description" class="mt-1 text-stone-600 text-xs sm:text-sm max-w-2xl">
-                    {{ currentCategory.description }}
-                </p>
             </section>
 
             <!-- Loading State -->
@@ -123,7 +121,7 @@ onMounted(() => {
                     <article v-for="article in articles" :key="article.id" class="category-list-card" :data-article-id="article.id">
                         <router-link :to="'/article/' + (article.slug || article.id)" class="category-list-image article-clickable" :aria-label="'Read article: ' + article.title">
                             <div class="article-image category-list-thumb">
-                                <img :src="article.imageUrl || '/images/maroon.jpg'" :alt="article.title" loading="lazy">
+                                <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 }) || '/images/maroon.jpg'" :alt="article.title" loading="lazy" decoding="async">
                             </div>
                         </router-link>
                         <div class="category-list-copy">

@@ -1,16 +1,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
-import SectionHeadLayout from '../layouts/SectionHeadLayout.vue';
-import EicLayout from '../layouts/EicLayout.vue';
-import ExecutiveLayout from '../layouts/ExecutiveLayout.vue';
-import MpcLayout from '../layouts/MpcLayout.vue';
-import {
-    getSectionHeadActivityLogs,
-    getEicActivityLogs,
-    getExecutiveActivityLogs,
-    getMpcActivityLogs,
-} from '../services/api.js';
+import PortalLayout from '../layouts/PortalLayout.vue';
+import { getOfficerActivityLogs } from '../services/api.js';
 import { optimizeCloudinaryUrl } from '../utils/image.js';
 import {
     formatActivityStatement,
@@ -39,36 +31,10 @@ const props = defineProps({
 const route = useRoute();
 const authStore = useAuthStore();
 
-// Detect active role
-const activeRole = computed(() => {
-    if (props.role) return props.role.toLowerCase();
-    const path = route.path.toLowerCase();
-    if (path.includes('/section-head')) return 'section-head';
-    if (path.includes('/eic')) return 'eic';
-    if (path.includes('/executive')) return 'executive';
-    if (path.includes('/mpc')) return 'mpc';
-    const storeRole = (authStore.user?.role?.name || authStore.user?.role?.role_name || authStore.currentRole || '').toLowerCase();
-    if (storeRole.includes('mpc') || storeRole.includes('m&pc') || storeRole.includes('media and public')) return 'mpc';
-    if (storeRole.includes('editor') || storeRole.includes('eic')) return 'eic';
-    if (storeRole.includes('exec')) return 'executive';
-    if (storeRole.includes('head')) return 'section-head';
-    return 'section-head';
-});
+const activeRole = computed(() => 'officer');
 
 // Dynamic Layout Selection
-const CurrentLayout = computed(() => {
-    switch (activeRole.value) {
-        case 'eic':
-            return EicLayout;
-        case 'executive':
-            return ExecutiveLayout;
-        case 'mpc':
-            return MpcLayout;
-        case 'section-head':
-        default:
-            return SectionHeadLayout;
-    }
-});
+const CurrentLayout = computed(() => PortalLayout);
 
 // State
 const isLoading = ref(true);
@@ -78,9 +44,10 @@ const searchQuery = ref('');
 const dateFilter = ref('all');
 const specificDate = ref('');
 
-// Helper accessors supporting both flat (Blade format) and nested API representations
+// Helper accessors supporting normalized user/role and formatted timeline payloads
 function getCauser(item) {
     if (!item) return 'System';
+    if (item.user?.full_name) return item.user.full_name;
     if (typeof item.causer === 'string' && item.causer.trim()) return item.causer;
     if (item.causer?.name) return item.causer.name;
     if (item.user && typeof item.user === 'string') return item.user;
@@ -89,6 +56,7 @@ function getCauser(item) {
 
 function getCauserRole(item) {
     if (!item) return 'Member';
+    if (item.user?.role?.role_name) return item.user.role.role_name;
     if (item.causerRole) return item.causerRole;
     if (item.causer?.role) return item.causer.role;
     if (item.role) return item.role;
@@ -223,22 +191,7 @@ async function loadActivities(forceFresh = false) {
             date: dateFilter.value === 'specific' ? specificDate.value : undefined,
         };
 
-        let data = null;
-        switch (activeRole.value) {
-            case 'eic':
-                data = await getEicActivityLogs(params, forceFresh);
-                break;
-            case 'executive':
-                data = await getExecutiveActivityLogs(params, forceFresh);
-                break;
-            case 'mpc':
-                data = await getMpcActivityLogs(params, forceFresh);
-                break;
-            case 'section-head':
-            default:
-                data = await getSectionHeadActivityLogs(params, forceFresh);
-                break;
-        }
+        const data = await getOfficerActivityLogs(forceFresh);
 
         if (data?.activities && Array.isArray(data.activities)) {
             activities.value = data.activities;
@@ -265,16 +218,11 @@ onMounted(() => {
         <main class="content-container activity-page-content-container" style="max-width: 100% !important; width: 100% !important;">
             <div class="activity-logs-container" style="max-width: 100% !important; width: 100% !important;">
 
-                <!-- 1. Page Header (Exact Section Head format with Refresh button) -->
+                <!-- 1. Page Header -->
                 <div class="activity-page-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
-                    <div>
-                        <h1 class="activity-page-title">
-                            {{ pageTitle }}
-                        </h1>
-                        <p style="font-size: 0.85rem; color: #667085; margin: 4px 0 0 0;">
-                            {{ pageSubtitle }}
-                        </p>
-                    </div>
+                    <h1 class="activity-page-title">
+                        {{ pageTitle }}
+                    </h1>
                     <button
                         type="button"
                         class="btn-empty-reset"
@@ -397,11 +345,15 @@ onMounted(() => {
                                         </span>
                                     </p>
 
-                                    <!-- Under it: Role and formatted timestamp only -->
+                                    <!-- Under it: Role, optional remarks, and formatted timestamp -->
                                     <div class="activity-subrow">
                                         <span class="activity-role-text">{{ getCauserRole(item) }}</span>
                                         <span class="activity-subrow-dot">&bull;</span>
                                         <span class="activity-exact-time">{{ getFormattedDate(item) }}</span>
+                                        <template v-if="item.remarks">
+                                            <span class="activity-subrow-dot">&bull;</span>
+                                            <span class="activity-remarks-text">{{ item.remarks }}</span>
+                                        </template>
                                     </div>
                                 </div>
                             </div>

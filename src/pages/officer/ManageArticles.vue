@@ -1,0 +1,719 @@
+<script setup>
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
+import { useRoute } from 'vue-router';
+import PortalLayout from '../../layouts/PortalLayout.vue';
+import ArticleRichToolbar from '../../components/ArticleRichToolbar.vue';
+import {
+    getOfficerManageArticles,
+    publishOfficerArticle,
+    unpublishOfficerArticle,
+    archiveOfficerArticle,
+    unarchiveOfficerArticle,
+    featureOfficerArticle,
+    updateOfficerArticle,
+    destroyOfficerArticle,
+} from '../../services/api.js';
+import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml } from '../../utils/articleContent.js';
+import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor } from '../../utils/richEditor.js';
+import { confirmAction, showToast } from '../../utils/modal.js';
+
+const route = useRoute();
+const isLoading = ref(true);
+const articles = ref([]);
+const activeTab = ref(['published', 'unpublished', 'archived'].includes(String(route.query.tab)) ? String(route.query.tab) : 'published');
+const searchQuery = ref('');
+const selectedCategory = ref('All');
+const sortBy = ref('newest');
+const openMenuId = ref(null);
+
+function toggleMoreMenu(id) {
+    openMenuId.value = openMenuId.value === id ? null : id;
+}
+
+function closeMoreMenu() {
+    openMenuId.value = null;
+}
+
+// View modal
+const isViewerOpen = ref(false);
+const activeArticle = ref(null);
+
+// Edit modal
+const isEditOpen = ref(false);
+const editBodyRef = ref(null);
+const editCoverInputRef = ref(null);
+const isSavingEdit = ref(false);
+const editForm = ref({
+    id: null,
+    title: '',
+    category: 'News',
+    excerpt: '',
+    content: '',
+    coverPreview: '',
+    coverFile: null,
+    removeCover: false,
+    isFeatured: false,
+    tab: '',
+    isArchived: false,
+});
+
+const categoriesList = ['All', 'News', 'Feature', 'Opinion', 'Science & Technology', 'Literature'];
+
+const tabCounts = computed(() => ({
+    published: articles.value.filter(a => a.tab === 'published').length,
+    unpublished: articles.value.filter(a => a.tab === 'unpublished').length,
+    archived: articles.value.filter(a => a.tab === 'archived').length,
+}));
+
+const filteredArticles = computed(() => {
+    let list = articles.value.filter(a => a.tab === activeTab.value);
+
+    const q = searchQuery.value.trim().toLowerCase();
+    if (q) {
+        list = list.filter(a =>
+            (a.title || '').toLowerCase().includes(q)
+            || (a.author || '').toLowerCase().includes(q)
+            || (a.excerpt || '').toLowerCase().includes(q)
+            || (a.category || '').toLowerCase().includes(q)
+        );
+    }
+
+    if (selectedCategory.value !== 'All') {
+        list = list.filter(a => (a.category || '').toLowerCase() === selectedCategory.value.toLowerCase());
+    }
+
+    const sorted = [...list];
+    if (sortBy.value === 'oldest') {
+        sorted.sort((a, b) => new Date(a.rawDate || 0) - new Date(b.rawDate || 0));
+    } else if (sortBy.value === 'popular') {
+        sorted.sort((a, b) => (b.views || 0) - (a.views || 0));
+    } else if (sortBy.value === 'az') {
+        sorted.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    } else {
+        sorted.sort((a, b) => new Date(b.rawDate || 0) - new Date(a.rawDate || 0));
+    }
+
+    return sorted;
+});
+
+async function loadArticles(forceFresh = true) {
+    isLoading.value = true;
+    try {
+        const data = await getOfficerManageArticles('all', forceFresh);
+        articles.value = Array.isArray(data?.articles) ? data.articles : [];
+    } catch (err) {
+        console.error('Failed to load articles:', err);
+        showToast('Unable to load articles.', 'error');
+    } finally {
+        isLoading.value = false;
+    }
+}
+
+function openViewer(article) {
+    activeArticle.value = article;
+    isViewerOpen.value = true;
+}
+
+function closeViewer() {
+    isViewerOpen.value = false;
+    activeArticle.value = null;
+}
+
+function openEditModal(article) {
+    closeViewer();
+    editForm.value = {
+        id: article.id,
+        title: article.title || '',
+        category: article.category || 'News',
+        excerpt: article.excerpt || '',
+        content: formatContentForEditor(article.content || ''),
+        coverPreview: article.image || '',
+        coverFile: null,
+        removeCover: false,
+        isFeatured: Boolean(article.isFeatured),
+        tab: article.tab || '',
+        isArchived: Boolean(article.isArchived),
+    };
+    isEditOpen.value = true;
+    nextTick(() => {
+        if (editBodyRef.value) {
+            editBodyRef.value.innerHTML = editForm.value.content;
+        }
+    });
+}
+
+function closeEditModal() {
+    isEditOpen.value = false;
+    editForm.value.coverFile = null;
+}
+
+function syncEditBody() {
+    if (editBodyRef.value) {
+        stripForeignStylesInEditor(editBodyRef.value);
+        editForm.value.content = editBodyRef.value.innerHTML;
+    }
+}
+
+function onEditCoverChange(e) {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+        showToast('Cover photo must not exceed 5MB.', 'error');
+        return;
+    }
+    editForm.value.coverFile = file;
+    editForm.value.removeCover = false;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        editForm.value.coverPreview = String(ev.target?.result || '');
+    };
+    reader.readAsDataURL(file);
+}
+
+function clearEditCover() {
+    editForm.value.coverFile = null;
+    editForm.value.coverPreview = '';
+    editForm.value.removeCover = true;
+    if (editCoverInputRef.value) editCoverInputRef.value.value = '';
+}
+
+async function saveEdit() {
+    if (isSavingEdit.value) return;
+    syncEditBody();
+    const cleanBody = sanitizeRichArticleHtml(editForm.value.content);
+
+    isSavingEdit.value = true;
+    try {
+        const fd = new FormData();
+        fd.append('title', editForm.value.title.trim());
+        fd.append('category', editForm.value.category);
+        fd.append('excerpt', editForm.value.excerpt.trim());
+        fd.append('content', cleanBody);
+        if (editForm.value.coverFile) {
+            fd.append('cover_image', editForm.value.coverFile);
+        } else if (editForm.value.removeCover) {
+            fd.append('remove_cover', '1');
+        }
+        if (editForm.value.tab === 'published' && !editForm.value.isArchived) {
+            fd.append('is_featured', editForm.value.isFeatured ? '1' : '0');
+        }
+
+        await updateOfficerArticle(editForm.value.id, fd);
+        showToast('Article updated.', 'success');
+        closeEditModal();
+        await loadArticles(true);
+    } catch (err) {
+        showToast(err?.response?.data?.message || 'Failed to save changes.', 'error');
+    } finally {
+        isSavingEdit.value = false;
+    }
+}
+
+async function runLifecycleAction(article, action) {
+    const config = {
+        publish: {
+            title: 'Publish Article',
+            message: `Publish "${article.title}" back to the live public site?`,
+            confirmText: 'Publish',
+            type: 'maroon',
+            fn: () => publishOfficerArticle(article.id),
+        },
+        unpublish: {
+            title: 'Unpublish Article',
+            message: `Move "${article.title}" to Unpublished? It will no longer appear publicly.`,
+            confirmText: 'Unpublish',
+            type: 'warning',
+            fn: () => unpublishOfficerArticle(article.id),
+        },
+        archive: {
+            title: 'Move to Archive',
+            message: `Archive "${article.title}"?`,
+            confirmText: 'Archive',
+            type: 'maroon',
+            fn: () => archiveOfficerArticle(article.id),
+        },
+        unarchive: {
+            title: 'Unarchive Article',
+            message: `Unarchive "${article.title}" back to Published?`,
+            confirmText: 'Unarchive',
+            type: 'maroon',
+            fn: () => unarchiveOfficerArticle(article.id),
+        },
+        delete_forever: {
+            title: 'Permanently Delete Article',
+            message: `Permanently delete "${article.title}"? This action cannot be undone and will remove all associated images.`,
+            confirmText: 'Permanently Delete',
+            type: 'danger',
+            fn: () => destroyOfficerArticle(article.id),
+        },
+    }[action];
+
+    if (!config) return;
+    const confirmed = await confirmAction({
+        title: config.title,
+        message: config.message,
+        confirmText: config.confirmText,
+        cancelText: 'Cancel',
+        type: config.type,
+    });
+    if (!confirmed) return;
+
+    try {
+        const res = await config.fn();
+        closeViewer();
+        showToast(res?.message || 'Action completed.', 'success');
+        await loadArticles(true);
+    } catch (err) {
+        showToast(err?.response?.data?.message || 'Action failed.', 'error');
+    }
+}
+
+async function toggleFeature(article) {
+    const nextState = !article.isFeatured;
+    try {
+        const res = await featureOfficerArticle(article.id, nextState);
+        showToast(
+            res?.message || (nextState ? 'Pinned as Homepage Top Headline.' : 'Removed from Homepage Top Headline.'),
+            'success'
+        );
+        await loadArticles(true);
+    } catch (err) {
+        showToast(err?.response?.data?.message || 'Unable to update featured headline.', 'error');
+    }
+}
+
+onMounted(() => {
+    loadArticles(true);
+    if (typeof document !== 'undefined') {
+        document.addEventListener('click', closeMoreMenu);
+    }
+});
+
+onUnmounted(() => {
+    if (typeof document !== 'undefined') {
+        document.removeEventListener('click', closeMoreMenu);
+    }
+});
+</script>
+
+<template>
+    <PortalLayout>
+        <main class="content-container">
+            <div class="manage-articles-container">
+                <div class="page-title-section">
+                    <div class="manage-header-row">
+                        <h1 class="page-title">Manage Articles</h1>
+                        <router-link to="/officer/write" class="btn-write-cta">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Write / Publish</span>
+                        </router-link>
+                    </div>
+                </div>
+
+                <!-- Tabs: Published / Unpublished / Archive -->
+                <div class="manage-tabs-bar" role="tablist">
+                    <button type="button" class="manage-tab-btn" :class="{ active: activeTab === 'published' }" @click="activeTab = 'published'">
+                        Published <span class="tab-count">{{ tabCounts.published }}</span>
+                    </button>
+                    <button type="button" class="manage-tab-btn" :class="{ active: activeTab === 'unpublished' }" @click="activeTab = 'unpublished'">
+                        Unpublished <span class="tab-count">{{ tabCounts.unpublished }}</span>
+                    </button>
+                    <button type="button" class="manage-tab-btn" :class="{ active: activeTab === 'archived' }" @click="activeTab = 'archived'">
+                        Archive <span class="tab-count">{{ tabCounts.archived }}</span>
+                    </button>
+                </div>
+
+            <!-- Controls Bar -->
+            <div class="manage-controls-bar">
+                <div class="manage-search-box">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input v-model="searchQuery" type="text" placeholder="Search by headline, author, or keyword...">
+                </div>
+                <select v-model="selectedCategory" class="manage-select">
+                    <option v-for="cat in categoriesList" :key="cat" :value="cat">{{ cat === 'All' ? 'All Categories' : cat }}</option>
+                </select>
+                <select v-model="sortBy" class="manage-select">
+                    <option value="newest">Newest</option>
+                    <option value="oldest">Oldest</option>
+                    <option value="popular">Most Viewed</option>
+                    <option value="az">Title A-Z</option>
+                </select>
+            </div>
+
+            <div v-if="isLoading" style="padding: 60px 0; text-align: center;">
+                <i class="fa-solid fa-spinner fa-spin fa-2x" style="color: #5c0a18;"></i>
+            </div>
+
+            <div v-else-if="filteredArticles.length === 0" class="manage-empty-box">
+                <i class="fa-regular fa-newspaper"></i>
+                <h3>No articles in {{ activeTab }}</h3>
+                <p>Items matching your filter will appear here.</p>
+            </div>
+
+            <div v-else class="manage-articles-list">
+                <article v-for="art in filteredArticles" :key="art.id" class="manage-article-card">
+                    <!-- Upper-Right Top Headline Star Toggle (Published only) -->
+                    <button
+                        v-if="art.tab === 'published'"
+                        type="button"
+                        class="btn-star-top"
+                        :class="{ featured: art.isFeatured }"
+                        :title="art.isFeatured ? 'Unpin Top Headline' : 'Pin as Top Headline'"
+                        :aria-label="art.isFeatured ? 'Unpin Top Headline' : 'Pin as Top Headline'"
+                        @click.stop="toggleFeature(art)"
+                    >
+                        <i :class="art.isFeatured ? 'fa-solid fa-star' : 'fa-regular fa-star'"></i>
+                    </button>
+
+                    <div class="card-thumb" v-if="art.image" @click="openViewer(art)">
+                        <img :src="art.image" :alt="art.title" loading="lazy" decoding="async">
+                    </div>
+
+                    <div class="card-info" @click="openViewer(art)">
+                        <div class="card-top-badges">
+                            <span class="cat-badge">{{ art.category }}</span>
+                            <span class="status-badge" :class="`state-${art.tab}`">{{ art.status }}</span>
+                            <span class="card-date-inline">
+                                <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                {{ art.date }}
+                            </span>
+                        </div>
+                        <h3 class="card-headline">{{ art.title }}</h3>
+                        <p class="card-excerpt" v-if="art.excerpt">{{ art.excerpt }}</p>
+                        <div class="card-meta-line">
+                            <span class="card-author-maroon">
+                                <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
+                                <span>By {{ art.author }}</span>
+                            </span>
+                            <span class="meta-sep">&bull;</span>
+                            <span class="card-stat-pill" title="Likes">
+                                <i class="fa-regular fa-heart" aria-hidden="true"></i>
+                                <span>{{ art.likes ?? 0 }}</span>
+                            </span>
+                            <span class="card-stat-pill" title="Views">
+                                <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                                <span>{{ art.views ?? 0 }}</span>
+                            </span>
+                            <span class="card-stat-pill" title="Shares">
+                                <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+                                <span>{{ art.shares ?? 0 }}</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="card-actions" @click.stop>
+                        <!-- Published tab: Maroon Unpublish + 3-dots menu (Edit, Archive, Permanently Delete) -->
+                        <template v-if="art.tab === 'published'">
+                            <button type="button" class="btn-act primary" @click="runLifecycleAction(art, 'unpublish')">
+                                Unpublish
+                            </button>
+                            <div class="more-menu-wrap">
+                                <button
+                                    type="button"
+                                    class="btn-act btn-more-dots"
+                                    title="More actions"
+                                    aria-label="More actions"
+                                    @click.stop="toggleMoreMenu(art.id)"
+                                >
+                                    <i class="fa-solid fa-ellipsis-vertical"></i>
+                                </button>
+                                <div v-if="openMenuId === art.id" class="more-menu-dropdown" @click.stop>
+                                    <button
+                                        type="button"
+                                        class="more-menu-item"
+                                        @click="closeMoreMenu(); openEditModal(art)"
+                                    >
+                                        <i class="fa-regular fa-pen-to-square"></i>
+                                        <span>Edit Article</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="more-menu-item"
+                                        @click="closeMoreMenu(); runLifecycleAction(art, 'archive')"
+                                    >
+                                        <i class="fa-solid fa-box-archive"></i>
+                                        <span>Archive</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="more-menu-item danger"
+                                        @click="closeMoreMenu(); runLifecycleAction(art, 'delete_forever')"
+                                    >
+                                        <i class="fa-regular fa-trash-can"></i>
+                                        <span>Permanently Delete</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </template>
+
+                        <!-- Unpublished tab: Edit + Publish + Delete Icon (no Archive) -->
+                        <template v-else-if="art.tab === 'unpublished'">
+                            <button type="button" class="btn-act" @click="openEditModal(art)">
+                                <i class="fa-regular fa-pen-to-square"></i> Edit
+                            </button>
+                            <button type="button" class="btn-act primary" @click="runLifecycleAction(art, 'publish')">
+                                Publish
+                            </button>
+                            <button
+                                type="button"
+                                class="btn-act danger btn-icon-only"
+                                title="Permanently Delete"
+                                aria-label="Permanently Delete"
+                                @click="runLifecycleAction(art, 'delete_forever')"
+                            >
+                                <i class="fa-regular fa-trash-can"></i>
+                            </button>
+                        </template>
+
+                        <!-- Archive tab: Edit + Unarchive + Delete Icon -->
+                        <template v-else-if="art.tab === 'archived'">
+                            <button type="button" class="btn-act" @click="openEditModal(art)">
+                                <i class="fa-regular fa-pen-to-square"></i> Edit
+                            </button>
+                            <button type="button" class="btn-act primary" @click="runLifecycleAction(art, 'unarchive')">
+                                Unarchive
+                            </button>
+                            <button
+                                type="button"
+                                class="btn-act danger btn-icon-only"
+                                title="Permanently Delete"
+                                aria-label="Permanently Delete"
+                                @click="runLifecycleAction(art, 'delete_forever')"
+                            >
+                                <i class="fa-regular fa-trash-can"></i>
+                            </button>
+                        </template>
+                    </div>
+                </article>
+            </div>
+
+            <!-- Viewer Modal -->
+            <div v-if="isViewerOpen && activeArticle" class="modal-overlay active" @click.self="closeViewer">
+                <div class="modal-card-wide viewer-modal-card">
+                    <div class="modal-head viewer-modal-head">
+                        <div class="viewer-head-copy">
+                            <div class="card-top-badges" style="margin-bottom: 10px;">
+                                <span class="cat-badge">{{ activeArticle.category }}</span>
+                                <span class="status-badge" :class="`state-${activeArticle.tab}`">{{ activeArticle.status }}</span>
+                            </div>
+                            <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
+                            <div class="card-meta-line" style="margin-top: 8px;">
+                                <span class="card-author-maroon">
+                                    <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
+                                    <span>By {{ activeArticle.author }}</span>
+                                </span>
+                                <span class="meta-sep">&bull;</span>
+                                <span>{{ activeArticle.date }}</span>
+                                <span class="meta-sep">&bull;</span>
+                                <span class="card-stat-pill"><i class="fa-regular fa-heart"></i> {{ activeArticle.likes ?? 0 }}</span>
+                                <span class="card-stat-pill"><i class="fa-regular fa-eye"></i> {{ activeArticle.views ?? 0 }}</span>
+                                <span class="card-stat-pill"><i class="fa-solid fa-share-nodes"></i> {{ activeArticle.shares ?? 0 }}</span>
+                            </div>
+                        </div>
+                        <button type="button" class="logout-modal-close-btn" aria-label="Close reader" @click="closeViewer">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                    <div class="modal-scroll-body viewer-scroll-body">
+                        <img v-if="activeArticle.image" :src="activeArticle.image" :alt="activeArticle.title" class="viewer-cover-img">
+                        <p v-if="activeArticle.excerpt" class="viewer-excerpt">{{ activeArticle.excerpt }}</p>
+                        <div class="viewer-html-body" v-html="formatCleanArticleContent(activeArticle.content)"></div>
+                    </div>
+                    <div class="modal-foot">
+                        <button type="button" class="btn-act" @click="closeViewer">Close</button>
+                        <button type="button" class="btn-act primary" @click="openEditModal(activeArticle)">
+                            <i class="fa-regular fa-pen-to-square"></i> Edit Article
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Edit Modal -->
+            <div v-if="isEditOpen" class="modal-overlay active" @click.self="closeEditModal">
+                <div class="modal-card-wide edit-modal-card">
+                    <div class="modal-head edit-modal-head">
+                        <h2 class="edit-modal-title">Edit Article</h2>
+                        <button type="button" class="logout-modal-close-btn" aria-label="Close editor" @click="closeEditModal">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                    <div class="modal-scroll-body edit-scroll-body">
+                        <div class="edit-field">
+                            <label>Headline</label>
+                            <input v-model="editForm.title" type="text" class="edit-input edit-headline-input" placeholder="Article headline...">
+                        </div>
+                        <div class="edit-two-col">
+                            <div class="edit-field">
+                                <label>Category</label>
+                                <select v-model="editForm.category" class="edit-input">
+                                    <option v-for="c in categoriesList.filter(x => x !== 'All')" :key="c" :value="c">{{ c }}</option>
+                                </select>
+                            </div>
+                            <div class="edit-field">
+                                <label>Excerpt</label>
+                                <input v-model="editForm.excerpt" type="text" class="edit-input" placeholder="Short article summary...">
+                            </div>
+                        </div>
+                        <div class="edit-field">
+                            <label>Cover Photo (Optional)</label>
+                            <div class="edit-cover-box">
+                                <img v-if="editForm.coverPreview" :src="editForm.coverPreview" alt="Cover preview" class="edit-cover-thumb">
+                                <div class="edit-cover-actions">
+                                    <input ref="editCoverInputRef" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;" @change="onEditCoverChange">
+                                    <button type="button" class="btn-act" @click="editCoverInputRef?.click()">
+                                        <i class="fa-regular fa-image"></i>
+                                        {{ editForm.coverPreview ? 'Replace Cover' : 'Upload Cover' }}
+                                    </button>
+                                    <button v-if="editForm.coverPreview" type="button" class="btn-act danger" @click="clearEditCover">
+                                        <i class="fa-regular fa-trash-can"></i>
+                                        Remove Cover
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <label v-if="editForm.tab === 'published' && !editForm.isArchived" class="edit-feature-toggle">
+                            <input v-model="editForm.isFeatured" type="checkbox">
+                            <span>
+                                <strong>Feature as Homepage Top Headline</strong>
+                                <small>Pin this article as the homepage hero story (automatically unpins the previous Top Headline).</small>
+                            </span>
+                        </label>
+                        <div class="edit-field">
+                            <label>Body</label>
+                            <div class="edit-editor-box">
+                                <ArticleRichToolbar :target="editBodyRef" sticky-top="0px" @change="syncEditBody" />
+                                <div
+                                    ref="editBodyRef"
+                                    class="edit-rich-body"
+                                    contenteditable="true"
+                                    @input="syncEditBody"
+                                    @keydown="(e) => handleRichEditorKeydown(e, editBodyRef, syncEditBody)"
+                                    @paste="(e) => handleRichEditorPaste(e, syncEditBody, editBodyRef)"
+                                ></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-foot">
+                        <button type="button" class="btn-act" @click="closeEditModal">Cancel</button>
+                        <button type="button" class="btn-act primary" :disabled="isSavingEdit" @click="saveEdit">
+                            <i class="fa-regular fa-floppy-disk"></i>
+                            {{ isSavingEdit ? 'Saving…' : 'Save Changes' }}
+                        </button>
+                    </div>
+                </div>
+            </div>
+            </div>
+        </main>
+    </PortalLayout>
+</template>
+
+<style scoped>
+.manage-articles-container { max-width: 1140px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; }
+.page-title-section { margin: 0 0 14px 0; }
+.manage-header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.page-title { font-family: var(--font-heading, 'Merriweather', Georgia, serif); font-size: 1.75rem; font-weight: 700; color: #101828; line-height: 1.2; letter-spacing: -0.01em; margin: 0; padding: 0; }
+.btn-write-cta { background: #5c0a18; color: #fff; text-decoration: none; border-radius: 8px; padding: 10px 18px; font-weight: 600; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 2px 6px rgba(92, 10, 24, 0.25); transition: background-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease; }
+.btn-write-cta:hover { background: #780c1a; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(92, 10, 24, 0.34); }
+.manage-tabs-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid #eaecf0; margin-bottom: 20px; margin-top: 0; }
+.manage-tab-btn { border: none; border-bottom: 2px solid transparent; background: transparent; padding: 10px 18px 12px; font-weight: 600; font-size: 0.92rem; color: #667085; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; margin-bottom: -1px; transition: color 0.18s ease, border-color 0.18s ease; }
+.manage-tab-btn:hover { color: #5c0a18; }
+.manage-tab-btn.active { color: #5c0a18; border-bottom-color: #5c0a18; }
+.tab-count { background: #f2f4f7; color: #344054; border-radius: 9999px; padding: 2px 8px; font-size: 0.72rem; font-weight: 700; }
+.manage-tab-btn.active .tab-count { background: #f8eef2; color: #5c0a18; }
+.manage-controls-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+.manage-search-box { flex: 1; min-width: 240px; display: flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid #d0d5dd; border-radius: 10px; padding: 0 14px; color: #667085; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.manage-search-box:focus-within { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
+.manage-search-box input { width: 100%; border: none; outline: none; padding: 10px 0; font-size: 0.88rem; color: #101828; background: transparent; }
+.manage-select { background: #fff; border: 1.5px solid #d0d5dd; border-radius: 10px; padding: 9px 14px; font-size: 0.86rem; font-weight: 600; color: #344054; outline: none; cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.manage-select:focus { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
+.manage-empty-box { background: #fff; border: 1px solid #eaecf0; border-radius: 14px; padding: 64px 24px; text-align: center; color: #667085; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04); }
+.manage-empty-box i { font-size: 2.2rem; color: #98a2b3; margin-bottom: 10px; display: block; }
+.manage-empty-box h3 { font-size: 1.05rem; font-weight: 700; color: #101828; margin: 0 0 4px; }
+.manage-empty-box p { font-size: 0.86rem; margin: 0; }
+.manage-articles-list { display: flex; flex-direction: column; gap: 16px; }
+.manage-article-card { position: relative; background: #fff; border: 1.5px solid #eaecf0; border-radius: 12px; padding: 22px 60px 22px 26px; display: flex; align-items: center; justify-content: space-between; gap: 22px; flex-wrap: wrap; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04); transition: border-color 0.16s ease, box-shadow 0.16s ease; }
+.manage-article-card:hover { border-color: #5c0a18; box-shadow: 0 6px 18px rgba(92, 10, 24, 0.09); }
+.btn-star-top { position: absolute; top: 16px; right: 16px; width: 34px; height: 34px; border-radius: 8px; border: 1px solid #d0d5dd; background: #fff; color: #667085; display: inline-flex; align-items: center; justify-content: center; font-size: 1rem; cursor: pointer; transition: all 0.15s ease; }
+.btn-star-top:hover { border-color: #5c0a18; color: #5c0a18; background: #fdf2f4; }
+.btn-star-top.featured { border-color: #5c0a18; background: #5c0a18; color: #ffffff; box-shadow: 0 2px 8px rgba(92, 10, 24, 0.25); }
+.btn-star-top.featured:hover { background: #780c1a; border-color: #780c1a; }
+.card-thumb { width: 120px; height: 86px; border-radius: 8px; overflow: hidden; flex-shrink: 0; cursor: pointer; border: 1px solid #eaecf0; background: #f2f4f7; }
+.card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card-info { flex: 1; min-width: 240px; cursor: pointer; }
+.card-top-badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.cat-badge { font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #5c0a18; background: #fdf2f2; border: 1px solid #fde8e8; padding: 2px 7px; border-radius: 4px; line-height: 1.2; }
+.status-badge { font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 7px; border-radius: 4px; line-height: 1.2; }
+.status-badge.state-published { background: #ecfdf3; color: #027a48; border: 1px solid #abefc6; }
+.status-badge.state-unpublished { background: #fffaeb; color: #b54708; border: 1px solid #fedf89; }
+.status-badge.state-archived { background: #f2f4f7; color: #475467; border: 1px solid #d0d5dd; }
+.card-date-inline { font-size: 0.76rem; color: #667085; font-weight: 500; display: inline-flex; align-items: center; gap: 5px; }
+.card-headline { font-family: var(--font-heading, 'Merriweather', Georgia, serif) !important; font-size: 1.05rem !important; font-weight: 700 !important; color: #101828; line-height: 1.38 !important; margin: 0 0 8px; word-break: break-word; }
+.manage-article-card:hover .card-headline { color: #5c0a18; }
+.card-excerpt { font-size: 0.86rem; color: #475467; line-height: 1.58; margin: 0 0 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card-meta-line { font-size: 0.78rem; color: #667085; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.card-author-maroon { display: inline-flex; align-items: center; gap: 6px; color: #5c0a18; font-weight: 700; }
+.meta-sep { color: #98a2b3; }
+.card-stat-pill { display: inline-flex; align-items: center; gap: 5px; color: #475467; font-weight: 600; font-size: 0.78rem; }
+.card-stat-pill i { color: #667085; font-size: 0.78rem; }
+.card-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn-act { padding: 8px 14px; border-radius: 7px; border: 1px solid #d0d5dd; background: #fff; font-weight: 600; font-size: 0.82rem; color: #344054; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease; }
+.btn-act:hover { background: #fdf2f4; border-color: #5c0a18; color: #5c0a18; }
+.btn-act.primary { background: #5c0a18; color: #fff; border-color: #5c0a18; box-shadow: 0 2px 6px rgba(92, 10, 24, 0.22); }
+.btn-act.primary:hover { background: #780c1a; border-color: #780c1a; color: #fff; transform: translateY(-1px); box-shadow: 0 4px 10px rgba(92, 10, 24, 0.30); }
+.btn-act.danger { color: #b42318; border-color: #fecaca; background: #fef2f2; }
+.btn-act.danger:hover { background: #fee2e2; border-color: #d92d20; color: #991b1b; }
+.btn-icon-only { width: 34px; height: 34px; padding: 0; justify-content: center; }
+.btn-more-dots { width: 34px; height: 34px; padding: 0; justify-content: center; }
+.more-menu-wrap { position: relative; }
+.more-menu-dropdown { position: absolute; right: 0; top: calc(100% + 6px); min-width: 196px; background: #fff; border: 1px solid #d0d5dd; border-radius: 10px; box-shadow: 0 10px 24px rgba(16, 24, 40, 0.14); padding: 6px; z-index: 40; display: flex; flex-direction: column; gap: 2px; }
+.more-menu-item { width: 100%; border: none; background: transparent; padding: 9px 12px; border-radius: 7px; font-size: 0.83rem; font-weight: 600; color: #344054; display: flex; align-items: center; justify-content: flex-start; gap: 10px; cursor: pointer; text-align: left; transition: background-color 0.14s ease, color 0.14s ease; }
+.more-menu-item i { width: 16px; text-align: center; flex-shrink: 0; }
+.more-menu-item:hover { background: #fdf2f4; color: #5c0a18; }
+.more-menu-item.danger { color: #b42318; }
+.more-menu-item.danger:hover { background: #fef2f2; color: #991b1b; }
+
+.edit-feature-toggle { display: flex; align-items: flex-start; gap: 10px; background: #fdf6f7; border: 1px solid #eedbe0; border-radius: 10px; padding: 12px 14px; cursor: pointer; }
+.edit-feature-toggle input { margin-top: 3px; accent-color: #5c0a18; width: 16px; height: 16px; cursor: pointer; }
+.edit-feature-toggle span { display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; color: #101828; }
+.edit-feature-toggle small { font-size: 0.76rem; color: #667085; }
+
+.modal-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1200; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.modal-card-wide { position: relative; background: #fff; border: 1px solid #5c0a18; border-radius: 14px; width: 100%; max-width: 820px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22); }
+.edit-modal-card { max-width: 960px; max-height: 92vh; }
+.modal-head { position: relative; padding: 22px 58px 18px 28px; border-bottom: 1px solid #eaecf0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: #fff; }
+.modal-head :deep(.logout-modal-close-btn),
+.modal-head .logout-modal-close-btn { transition: transform 0.2s ease, background-color 0.15s ease, color 0.15s ease !important; }
+.modal-head .logout-modal-close-btn:hover { transform: rotate(90deg) scale(1.06); }
+.edit-modal-title { margin: 0; font-family: var(--font-heading, 'Merriweather', Georgia, serif); font-size: 1.3rem; font-weight: 800; color: #101828; }
+.viewer-headline { margin: 0; font-family: var(--font-heading, 'Merriweather', Georgia, serif); font-size: 1.55rem; font-weight: 800; line-height: 1.3; color: #101828; }
+.modal-scroll-body { padding: 26px 32px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; }
+.modal-foot { padding: 16px 32px; border-top: 1px solid #eaecf0; display: flex; justify-content: flex-end; gap: 10px; background: #fafbfc; }
+.viewer-cover-img { width: 100%; max-height: 360px; object-fit: cover; border-radius: 10px; border: 1px solid #eaecf0; }
+.viewer-excerpt { font-style: italic; color: #475467; margin: 0; padding: 14px 18px; border-left: 3px solid #5c0a18; background: #fdfafb; border-radius: 0 8px 8px 0; font-size: 0.96rem; line-height: 1.65; }
+.viewer-html-body { font-family: 'DM Sans', sans-serif !important; font-size: 1.02rem; line-height: 1.85; color: #1d2939 !important; max-width: 72ch; }
+.viewer-html-body :deep(p) { margin: 0 0 1.15em; }
+.viewer-html-body :deep(h2),
+.viewer-html-body :deep(h3) { margin: 1.4em 0 0.6em; }
+.edit-two-col { display: grid; grid-template-columns: 220px 1fr; gap: 16px; }
+@media (max-width: 640px) { .edit-two-col { grid-template-columns: 1fr; } }
+.edit-field { display: flex; flex-direction: column; gap: 8px; }
+.edit-field label { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #475467; }
+.edit-input { padding: 11px 14px; border: 1.5px solid #d0d5dd; border-radius: 10px; font-size: 0.92rem; font-family: 'DM Sans', sans-serif; color: #101828; outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.edit-input:hover { border-color: #98a2b3; }
+.edit-input:focus { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
+.edit-headline-input { font-family: var(--font-heading, 'Merriweather', Georgia, serif); font-weight: 700; font-size: 1.2rem; padding: 14px 16px; }
+.edit-cover-box { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border: 1.5px dashed #d0d5dd; border-radius: 10px; padding: 14px 16px; background: #fafbfc; }
+.edit-cover-thumb { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid #eaecf0; }
+.edit-cover-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.edit-editor-box { border: 1.5px solid #d0d5dd; border-radius: 10px; overflow: visible; background: #fff; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.edit-editor-box:hover { border-color: #98a2b3; }
+.edit-editor-box:focus-within { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
+.edit-rich-body { min-height: 360px; padding: 18px 20px; outline: none; font-family: 'DM Sans', sans-serif !important; font-size: 1.02rem !important; line-height: 1.8 !important; color: #1f2937 !important; }
+.edit-rich-body :deep(p) { margin: 0 0 1em; }
+.edit-rich-body :deep(*),
+.viewer-html-body :deep(*) { font-family: 'DM Sans', sans-serif !important; color: inherit !important; background-color: transparent !important; }
+.edit-rich-body :deep(:is(h1, h2, h3, h4)),
+.edit-rich-body :deep(:is(h1, h2, h3, h4) *),
+.viewer-html-body :deep(:is(h1, h2, h3, h4)),
+.viewer-html-body :deep(:is(h1, h2, h3, h4) *) { font-family: 'Merriweather', Georgia, serif !important; color: #101828 !important; }
+</style>

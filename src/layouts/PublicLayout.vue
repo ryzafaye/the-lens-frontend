@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore, currentUser } from '../stores/auth.js';
 import { useSavedArticles } from '../composables/useSavedArticles.js';
+import { resolveHomeRouteForRole } from '../utils/permissions.js';
 const logoImg = '/images/logo.jpg';
 
 const route = useRoute();
@@ -10,30 +11,12 @@ const router = useRouter();
 const authStore = useAuthStore();
 const { totalSavedCount } = useSavedArticles();
 
-const isArchivesRoute = computed(() => (route?.path || '') === '/archives');
+const isArchivesRoute = computed(() => ['/archive', '/archives'].includes(route?.path || ''));
 
 // Compute member dashboard route if logged in
 const dashboardRoute = computed(() => {
     if (!authStore.isAuthenticated) return '/login';
-    const rawRole = authStore.currentRole || currentUser.role || '';
-    const role = (typeof rawRole === 'string' ? rawRole : (rawRole?.role_name || rawRole?.name || '')).toLowerCase();
-    if (role.includes('chief') || role.includes('eic')) return '/eic/dashboard';
-    if (
-        role.includes('president') ||
-        role.includes('secretary') ||
-        role.includes('treasurer') ||
-        role.includes('auditor') ||
-        role.includes('public relations') ||
-        role.includes('pro') ||
-        role.includes('executive')
-    ) {
-        return '/executive/dashboard';
-    }
-    if (role.includes('cartoonist')) return '/cartoonist/dashboard';
-    if (role.includes('m&pc') || role.includes('media and public') || role.includes('mpc')) return '/mpc/dashboard';
-    if (role.includes('photojournalist') || role.includes('media team') || (role.includes('media') && !role.includes('public'))) return '/media/dashboard';
-    if (role.includes('head')) return '/section-head/dashboard';
-    return '/writer/dashboard';
+    return resolveHomeRouteForRole(authStore.currentRole || currentUser.role || '');
 });
 
 // Current formatted date
@@ -344,7 +327,7 @@ watch(() => route?.path, () => {
                             <router-link to="/category/literature" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/literature') || route?.path === '/literature' }">Literature</router-link>
                         </li>
                         <li>
-                            <router-link to="/archives" class="nav-link" :class="{ 'is-active': route?.path === '/archives' }">Archives</router-link>
+                            <router-link to="/archive" class="nav-link" :class="{ 'is-active': isArchivesRoute }">Archives</router-link>
                         </li>
                         <li class="mobile-only-nav-item">
                             <router-link to="/saved" class="nav-link" :class="{ 'is-active': route?.path === '/saved' || route?.path === '/favorites' }">
@@ -418,7 +401,7 @@ watch(() => route?.path, () => {
                         <router-link to="/about" class="footer-link hover:text-white transition-colors">About The Lens</router-link>
                         <router-link to="/members" class="footer-link hover:text-white transition-colors">Our Members</router-link>
                         <router-link to="/about#documents" class="footer-link hover:text-white transition-colors">Financial Records &amp; Documents</router-link>
-                        <router-link to="/archives" class="footer-link hover:text-white transition-colors">Article Archives</router-link>
+                        <router-link to="/archive" class="footer-link hover:text-white transition-colors">Article Archives</router-link>
                         <router-link to="/saved" class="footer-link hover:text-white transition-colors">Saved Articles</router-link>
                     </div>
                 </div>

@@ -5,6 +5,7 @@ import PublicLayout from '../../layouts/PublicLayout.vue';
 import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicAuthor } from '../../services/api.js';
+import { optimizeCloudinaryUrl } from '../../utils/image.js';
 
 const route = useRoute();
 
@@ -186,7 +187,7 @@ onMounted(() => {
                                 :data-category="article.categorySlug"
                             >
                                 <router-link :to="'/article/' + (article.slug || article.id)" class="author-story-thumb-frame" :aria-label="'Read story: ' + article.title">
-                                    <img :src="article.imageUrl || '/images/maroon.jpg'" :alt="article.title" loading="lazy">
+                                    <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 }) || '/images/maroon.jpg'" :alt="article.title" loading="lazy" decoding="async">
                                     <span class="story-category-tag">
                                         {{ article.category || 'The Lens' }}
                                     </span>

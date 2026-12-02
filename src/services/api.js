@@ -22,10 +22,11 @@ export const apiClient = axios.create({
 let csrfPromise = null;
 let csrfInitialized = false;
 
-// In-memory cache to ensure instantaneous tab switching and data display
+// In-memory cache & in-flight GET deduplication for instantaneous tab switching
 const apiCache = new Map();
+const inFlightRequests = new Map();
 
-function getCache(key, maxAgeMs = 30000) {
+function getCache(key, maxAgeMs = 45000) {
     const item = apiCache.get(key);
     if (!item) return null;
     if (Date.now() - item.time > maxAgeMs) {
@@ -39,14 +40,44 @@ function setCache(key, data) {
     apiCache.set(key, { data, time: Date.now() });
 }
 
+async function cachedGet(cacheKey, requestFn, { ttlMs = 45000, forceFresh = false } = {}) {
+    if (!forceFresh) {
+        const cached = getCache(cacheKey, ttlMs);
+        if (cached) return cached;
+        if (inFlightRequests.has(cacheKey)) {
+            return inFlightRequests.get(cacheKey);
+        }
+    }
+
+    const promise = Promise.resolve()
+        .then(requestFn)
+        .then((response) => {
+            const data = response?.data !== undefined ? response.data : response;
+            setCache(cacheKey, data);
+            return data;
+        })
+        .finally(() => {
+            inFlightRequests.delete(cacheKey);
+        });
+
+    inFlightRequests.set(cacheKey, promise);
+    return promise;
+}
+
 export function clearApiCache(prefix = '') {
     if (!prefix) {
         apiCache.clear();
+        inFlightRequests.clear();
         return;
     }
     for (const key of apiCache.keys()) {
         if (key.startsWith(prefix)) {
             apiCache.delete(key);
+        }
+    }
+    for (const key of inFlightRequests.keys()) {
+        if (key.startsWith(prefix)) {
+            inFlightRequests.delete(key);
         }
     }
 }
@@ -105,10 +136,13 @@ apiClient.interceptors.response.use(
             !url.includes('/logout') &&
             !url.includes('/forgot-password') &&
             !url.includes('/reset-password') &&
-            !url.includes('/ping')
+            !url.includes('/ping') &&
+            !url.includes('/public/favorites')
         ) {
             clearApiCache();
-            window.dispatchEvent(new CustomEvent('sidebar-counts-refresh'));
+            if (url.includes('/staffer-submissions') || url.includes('/submit-article')) {
+                window.dispatchEvent(new CustomEvent('sidebar-counts-refresh'));
+            }
         }
         return response;
     },
@@ -134,9 +168,22 @@ apiClient.interceptors.response.use(
             }
         }
 
-        // Resilient automatic retry on idempotent GET requests when server/DB just booted cold
         const method = (originalRequest?.method || 'get').toUpperCase();
         const status = error.response?.status;
+        const reqUrl = originalRequest?.url || '';
+
+        if (
+            status === 401 &&
+            typeof window !== 'undefined' &&
+            !reqUrl.includes('/login') &&
+            !reqUrl.includes('/api/user') &&
+            !reqUrl.includes('/public/')
+        ) {
+            clearApiCache();
+            window.dispatchEvent(new CustomEvent('auth-session-expired'));
+        }
+
+        // Resilient automatic retry on idempotent GET requests when server/DB just booted cold
         const isTransientStartupError =
             !error.response ||
             error.code === 'ECONNABORTED' ||
@@ -232,53 +279,6 @@ export async function getUser(forceFresh = false) {
     return inFlightUserPromise;
 }
 
-// Writer Portal API calls
-export async function getWriterDashboard(forceFresh = false) {
-    const cacheKey = 'writer_dashboard';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/writer/dashboard');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getWriterSubmitData(draftId = null, forceFresh = false) {
-    const cacheKey = `writer_submit_${draftId || 'new'}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const params = draftId ? { draft_id: draftId } : {};
-    const response = await apiClient.get('/api/writer/submit-article', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function storeWriterArticle(data) {
-    clearApiCache();
-    const response = await apiClient.post('/api/writer/submit-article', data);
-    return response.data;
-}
-
-export async function getWriterArticles(forceFresh = false) {
-    const cacheKey = 'writer_articles';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/writer/manage-my-articles');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function deleteWriterDraft(draftId) {
-    clearApiCache('writer_');
-    const response = await apiClient.delete(`/api/writer/drafts/${draftId}`);
-    return response.data;
-}
-
 export async function updateProfileInfo(formData) {
     clearApiCache();
     const isFormData = formData instanceof FormData;
@@ -318,980 +318,28 @@ export async function updatePassword(currentPassword, newPassword, confirmPasswo
     const response = await apiClient.post('/api/profile/update-password', payload);
     return response.data;
 }
-
-// Section Head Portal API calls
-export async function getSectionHeadDashboard(forceFresh = false) {
-    const cacheKey = 'section_head_dashboard';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/section-head/dashboard');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getSectionHeadReviewArticles(params = {}, forceFresh = false) {
-    const cacheKey = `section_head_reviews_${params.category || 'all'}_${params.sort || 'newest'}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/section-head/review-articles', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function updateSectionHeadReviewArticle(articleId, data) {
-    clearApiCache('section_head_');
-    const response = await apiClient.post(`/api/section-head/review-articles/${articleId}`, data);
-    return response.data;
-}
-
-export async function approveSectionHeadArticle(articleId, data = {}) {
-    clearApiCache('section_head_');
-    clearApiCache('section_');
-    clearApiCache('eic_');
-    clearApiCache('exec_');
-    const response = await apiClient.post(`/api/section-head/review-articles/${articleId}/approve`, data);
-    return response.data;
-}
-
-export async function returnSectionHeadArticleForRevision(articleId, remarks) {
-    clearApiCache('section_head_');
-    clearApiCache('section_');
-    clearApiCache('eic_');
-    clearApiCache('exec_');
-    const response = await apiClient.post(`/api/section-head/review-articles/${articleId}/revision`, { remarks });
-    return response.data;
-}
-
-export async function resubmitArticle(articleId, data = {}) {
-    clearApiCache('section_head_');
-    clearApiCache('section_');
-    clearApiCache('eic_');
-    clearApiCache('exec_');
-    clearApiCache('writer_');
-    clearApiCache('media_');
-    clearApiCache('cartoonist_');
-    clearApiCache('mpc_');
-    const response = await apiClient.post(`/api/articles/${articleId}/resubmit`, data);
-    return response.data;
-}
-
-export async function getSectionHeadArticles(forceFresh = false) {
-    const cacheKey = 'section_head_articles';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/section-head/manage-my-articles');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getSectionHeadSubmitData(draftId = null, forceFresh = false) {
-    const cacheKey = `section_head_submit_${draftId || 'new'}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const params = draftId ? { draft_id: draftId } : {};
-    const response = await apiClient.get('/api/section-head/submit-article', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function storeSectionHeadArticle(data) {
-    clearApiCache('section_head_');
-    const response = await apiClient.post('/api/section-head/submit-article', data);
-    return response.data;
-}
-
-export async function deleteSectionHeadDraft(draftId) {
-    clearApiCache('section_head_');
-    const response = await apiClient.delete(`/api/section-head/drafts/${draftId}`);
-    return response.data;
-}
-
-export async function getSectionHeadActivityLogs(params = {}, forceFresh = false) {
-    const cacheKey = `section_head_logs_${params.search || ''}_${params.date_filter || 'all'}_${params.date || ''}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/section-head/activity-logs', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-// Editor-in-Chief (EIC) & Associate Editor-in-Chief (AEIC) Portal API calls
-export async function getEicDashboard(forceFresh = false) {
-    const cacheKey = 'eic_dashboard';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/eic/dashboard');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getEicManageArticles(forceFresh = false) {
-    const cacheKey = 'eic_manage_articles';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/eic/manage-articles');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function archiveEicArticle(id) {
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/eic/manage-articles/${id}/archive`);
-    return response.data;
-}
-
-export async function restoreEicArticle(id) {
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/eic/manage-articles/${id}/restore`);
-    return response.data;
-}
-
-export async function updateEicArticle(id, data) {
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/eic/manage-articles/${id}`, data);
-    return response.data;
-}
-
-export async function destroyEicArticle(id) {
-    clearApiCache('eic_');
-    const response = await apiClient.delete(`/api/eic/manage-articles/${id}`);
-    return response.data;
-}
-
-export async function getEicMyArticles(forceFresh = false) {
-    const cacheKey = 'eic_my_articles';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/eic/manage-my-articles');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getEicReviewArticles(params = {}, forceFresh = false) {
-    const queryParams = typeof params === 'string' ? { sort: params } : (params || {});
-    const cacheKey = `eic_reviews_${queryParams.category || 'all'}_${queryParams.sort || 'newest'}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/eic/review-articles', { params: queryParams });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function updateEicReviewArticle(articleId, data) {
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/eic/review-articles/${articleId}`, data);
-    return response.data;
-}
-
-export async function approveEicArticle(articleId, data = {}) {
-    clearApiCache('eic_');
-    clearApiCache('section_head_');
-    clearApiCache('section_');
-    clearApiCache('exec_');
-    const response = await apiClient.post(`/api/eic/review-articles/${articleId}/approve`, data);
-    return response.data;
-}
-
-export async function returnEicArticleForRevision(articleId, remarks) {
-    clearApiCache('eic_');
-    clearApiCache('section_head_');
-    clearApiCache('section_');
-    clearApiCache('exec_');
-    const response = await apiClient.post(`/api/eic/review-articles/${articleId}/revision`, { remarks });
-    return response.data;
-}
-
-export async function getEicMediaDesk(forceFresh = false) {
-    const cacheKey = 'eic_media_desk';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/eic/media-desk');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function approveEicMedia(id) {
-    clearApiCache('eic_');
-    clearApiCache('mpc_');
-    const response = await apiClient.post(`/api/eic/media/${id}/approve`);
-    return response.data;
-}
-
-export async function returnEicMediaForRevision(id, remarks) {
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/eic/media/${id}/revision`, { remarks });
-    return response.data;
-}
-
-export async function getEicSubmitData(draftId = null, forceFresh = false) {
-    const cacheKey = `eic_submit_${draftId || 'new'}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const params = draftId ? { draft_id: draftId } : {};
-    const response = await apiClient.get('/api/eic/submit-article', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function storeEicArticle(data) {
-    clearApiCache('eic_');
-    const response = await apiClient.post('/api/eic/submit-article', data);
-    return response.data;
-}
-
-export async function deleteEicDraft(draftId) {
-    clearApiCache('eic_');
-    const response = await apiClient.delete(`/api/eic/drafts/${draftId}`);
-    return response.data;
-}
-
-export async function getEicManageAccounts(forceFresh = false) {
-    const cacheKey = 'eic_manage_accounts';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/eic/manage-accounts');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function storeEicAccount(data) {
-    clearApiCache('eic_');
-    const response = await apiClient.post('/api/eic/manage-accounts', data);
-    return response.data;
-}
-
-export async function updateEicAccountRole(id, data) {
-    clearApiCache('eic_');
-    const response = await apiClient.put(`/api/eic/manage-accounts/${id}/role`, data);
-    return response.data;
-}
-
-export async function toggleEicAccountStatus(id, status = null) {
-    clearApiCache('eic_');
-    const payload = status ? { status } : {};
-    const response = await apiClient.patch(`/api/eic/manage-accounts/${id}/status`, payload);
-    return response.data;
-}
-
-export async function getEicActivityLogs(params = {}, forceFresh = false) {
-    const cacheKey = `eic_logs_${params.search || ''}_${params.date_filter || 'all'}_${params.date || ''}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/eic/activity-logs', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getEicFeedback(forceFresh = false) {
-    const cacheKey = 'eic_feedback';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/eic/feedback-inbox');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function markEicFeedbackRead(id) {
-    const response = await apiClient.patch(`/api/eic/feedback-inbox/${id}/read`);
-    clearApiCache('eic_feedback');
-    clearApiCache('executive_feedback');
-    return response.data;
-}
-
-// ==========================================
-// EXECUTIVE PORTAL ENDPOINTS
-// ==========================================
-
-export async function getExecutiveDashboard(forceFresh = false) {
-    const cacheKey = 'executive_dashboard';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/executive/dashboard');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getExecutiveManageArticles(forceFresh = false) {
-    const cacheKey = 'executive_manage_articles';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/executive/manage-articles');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function archiveExecutiveArticle(id) {
-    clearApiCache('executive_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/executive/manage-articles/${id}/archive`);
-    return response.data;
-}
-
-export async function restoreExecutiveArticle(id) {
-    clearApiCache('executive_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/executive/manage-articles/${id}/restore`);
-    return response.data;
-}
-
-export async function updateExecutiveArticle(id, data) {
-    clearApiCache('executive_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/executive/manage-articles/${id}`, data);
-    return response.data;
-}
-
-export async function destroyExecutiveArticle(id) {
-    clearApiCache('executive_');
-    clearApiCache('eic_');
-    const response = await apiClient.delete(`/api/executive/manage-articles/${id}`);
-    return response.data;
-}
-
-export async function getExecutiveMyArticles(forceFresh = false) {
-    const cacheKey = 'executive_my_articles';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/executive/manage-my-articles');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getExecutiveReviewArticles(params = {}, forceFresh = false) {
-    const queryParams = typeof params === 'string' ? { sort: params } : (params || {});
-    const cacheKey = `executive_reviews_${queryParams.category || 'all'}_${queryParams.sort || 'newest'}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/executive/review-articles', { params: queryParams });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function updateExecutiveReviewArticle(articleId, data) {
-    clearApiCache('executive_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/executive/review-articles/${articleId}`, data);
-    return response.data;
-}
-
-export async function approveExecutiveArticle(articleId, data = {}) {
-    clearApiCache('executive_');
-    clearApiCache('eic_');
-    clearApiCache('section_head_');
-    clearApiCache('section_');
-    const response = await apiClient.post(`/api/executive/review-articles/${articleId}/approve`, data);
-    return response.data;
-}
-
-export async function returnExecutiveArticleForRevision(articleId, remarks) {
-    clearApiCache('executive_');
-    clearApiCache('eic_');
-    clearApiCache('section_head_');
-    clearApiCache('section_');
-    const response = await apiClient.post(`/api/executive/review-articles/${articleId}/revision`, { remarks });
-    return response.data;
-}
-
-export async function getExecutiveMediaDesk(forceFresh = false) {
-    const cacheKey = 'executive_media_desk';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/executive/media-desk');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function approveExecutiveMedia(id) {
-    clearApiCache('executive_');
-    clearApiCache('exec_');
-    clearApiCache('eic_');
-    clearApiCache('mpc_');
-    const response = await apiClient.post(`/api/executive/media/${id}/approve`);
-    return response.data;
-}
-
-export async function returnExecutiveMediaForRevision(id, remarks) {
-    clearApiCache('executive_');
-    clearApiCache('exec_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/executive/media/${id}/revision`, { remarks });
-    return response.data;
-}
-
-export async function getExecutiveSubmitData(draftId = null, forceFresh = false) {
-    const cacheKey = `executive_submit_${draftId || 'new'}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const params = draftId ? { draft_id: draftId } : {};
-    const response = await apiClient.get('/api/executive/submit-article', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function storeExecutiveArticle(data) {
-    clearApiCache('executive_');
-    clearApiCache('eic_');
-    const response = await apiClient.post('/api/executive/submit-article', data);
-    return response.data;
-}
-
-export async function deleteExecutiveDraft(draftId) {
-    clearApiCache('executive_');
-    clearApiCache('eic_');
-    const response = await apiClient.delete(`/api/executive/drafts/${draftId}`);
-    return response.data;
-}
-
-export async function getExecutiveManageAccounts(forceFresh = false) {
-    const cacheKey = 'executive_manage_accounts';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/executive/manage-accounts');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function storeExecutiveAccount(data) {
-    clearApiCache('executive_');
-    clearApiCache('eic_');
-    const response = await apiClient.post('/api/executive/manage-accounts', data);
-    return response.data;
-}
-
-export async function updateExecutiveAccountRole(id, data) {
-    clearApiCache('executive_');
-    clearApiCache('eic_');
-    const response = await apiClient.put(`/api/executive/manage-accounts/${id}/role`, data);
-    return response.data;
-}
-
-export async function toggleExecutiveAccountStatus(id, status = null) {
-    clearApiCache('executive_');
-    clearApiCache('eic_');
-    const payload = status ? { status } : {};
-    const response = await apiClient.patch(`/api/executive/manage-accounts/${id}/status`, payload);
-    return response.data;
-}
-
-export async function getExecutiveActivityLogs(params = {}, forceFresh = false) {
-    const cacheKey = `executive_logs_${params.search || ''}_${params.date_filter || 'all'}_${params.date || ''}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/executive/activity-logs', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getExecutiveFeedback(forceFresh = false) {
-    const cacheKey = 'executive_feedback';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/executive/feedback-inbox');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function markExecutiveFeedbackRead(id) {
-    const response = await apiClient.patch(`/api/executive/feedback-inbox/${id}/read`);
-    clearApiCache('executive_feedback');
-    clearApiCache('eic_feedback');
-    return response.data;
-}
-
-export async function getExecutiveTransparency() {
-    const response = await apiClient.get('/api/executive/transparency');
-    return response.data;
-}
-
-export async function createExecutiveTransparency(payload) {
-    const response = await apiClient.post('/api/executive/transparency', payload);
-    clearApiCache('public_transparency');
-    clearApiCache('executive_dashboard');
-    return response.data;
-}
-
-export async function updateExecutiveTransparency(id, payload) {
-    const response = await apiClient.put(`/api/executive/transparency/${id}`, payload);
-    clearApiCache('public_transparency');
-    clearApiCache('executive_dashboard');
-    return response.data;
-}
-
-export async function deleteExecutiveTransparency(id) {
-    const response = await apiClient.delete(`/api/executive/transparency/${id}`);
-    clearApiCache('public_transparency');
-    clearApiCache('executive_dashboard');
-    return response.data;
-}
-
-// =========================================================================
-// Media & Public Communications (M&PC) Portal APIs
-// =========================================================================
-
-export async function getMpcDashboard(forceFresh = false) {
-    const cacheKey = 'mpc_dashboard';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/mpc/dashboard');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getMpcPublishArticle(forceFresh = false) {
-    const cacheKey = 'mpc_publish_article';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/mpc/publish-article');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function publishMpcArticleRelease(id, coverId = null) {
-    clearApiCache('mpc_');
-    clearApiCache('eic_');
-    clearApiCache('exec_');
-    const payload = coverId ? { cover_id: coverId } : {};
-    const response = await apiClient.post(`/api/mpc/articles/${id}/publish`, payload);
-    return response.data;
-}
-
-export async function unpublishMpcArticleRelease(id) {
-    clearApiCache('mpc_');
-    clearApiCache('eic_');
-    clearApiCache('exec_');
-    const response = await apiClient.post(`/api/mpc/articles/${id}/unpublish`);
-    return response.data;
-}
-
-export async function assignMpcArticleCover(id, coverId) {
-    clearApiCache('mpc_');
-    const response = await apiClient.post(`/api/mpc/articles/${id}/assign-cover`, { cover_id: coverId });
-    return response.data;
-}
-
-export async function returnMpcArticleForRevision(id, remarks) {
-    clearApiCache('mpc_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/mpc/articles/${id}/revision`, { remarks });
-    return response.data;
-}
-
-export async function getMpcMediaDesk(forceFresh = false) {
-    const cacheKey = 'mpc_media_desk';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/mpc/media-desk');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function endorseMpcMedia(id) {
-    clearApiCache('mpc_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/mpc/media/${id}/endorse`);
-    return response.data;
-}
-
-export async function returnMpcMediaForRevision(id, remarks) {
-    clearApiCache('mpc_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/mpc/media/${id}/revision`, { remarks });
-    return response.data;
-}
-
-export async function resubmitMpcMedia(id, formData) {
-    clearApiCache('mpc_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/mpc/media/${id}/resubmit`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-    });
-    return response.data;
-}
-
-export async function deleteMpcMedia(id) {
-    clearApiCache('mpc_');
-    clearApiCache('eic_');
-    const response = await apiClient.delete(`/api/mpc/media/${id}`);
-    return response.data;
-}
-
-export async function submitMpcMedia(formData) {
-    clearApiCache('mpc_');
-    const response = await apiClient.post('/api/mpc/submit-media', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-    });
-    return response.data;
-}
-
-export async function getMpcManageMedia(forceFresh = false) {
-    const cacheKey = 'mpc_manage_media';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/mpc/manage-media');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getMpcMyArticles(forceFresh = false) {
-    const cacheKey = 'mpc_my_articles';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/mpc/manage-my-articles');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getMpcSubmitData(params = {}, forceFresh = false) {
-    const cacheKey = `mpc_submit_data_${params.draft_id || ''}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/mpc/submit-article', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function storeMpcArticle(payload) {
-    clearApiCache('mpc_');
-    clearApiCache('writer_');
-    const response = await apiClient.post('/api/mpc/submit-article', payload);
-    return response.data;
-}
-
-export async function deleteMpcDraft(id) {
-    clearApiCache('mpc_');
-    const response = await apiClient.delete(`/api/mpc/drafts/${id}`);
-    return response.data;
-}
-
-export async function getMpcActivityLogs(params = {}, forceFresh = false) {
-    const cacheKey = `mpc_logs_${params.search || ''}_${params.date_filter || 'all'}_${params.date || ''}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/mpc/activity-logs', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getMpcTransparency() {
-    const response = await apiClient.get('/api/mpc/transparency');
-    return response.data;
-}
-
-export async function getMpcProfileSettings() {
-    const response = await apiClient.get('/api/mpc/profile-settings');
-    return response.data;
-}
-
-// ==========================================
-// MEDIA & COMMUNICATION PORTAL ENDPOINTS
-// ==========================================
-
-export async function getMediaDashboard(forceFresh = false) {
-    const cacheKey = 'media_dashboard';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/media/dashboard');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getMediaManageMedia(forceFresh = false) {
-    const cacheKey = 'media_manage_media';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/media/manage-media');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function submitMediaPhoto(formData) {
-    clearApiCache('media_');
-    clearApiCache('mpc_');
-    clearApiCache('eic_');
-    const response = await apiClient.post('/api/media/submit-media', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-    });
-    clearApiCache('media_');
-    clearApiCache('mpc_');
-    clearApiCache('eic_');
-    return response.data;
-}
-
-export async function endorseMediaPhoto(id) {
-    clearApiCache('media_');
-    clearApiCache('mpc_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/media/${id}/endorse`);
-    return response.data;
-}
-
-export async function returnMediaPhotoForRevision(id, remarks) {
-    clearApiCache('media_');
-    clearApiCache('mpc_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/media/${id}/revision`, { remarks });
-    return response.data;
-}
-
-export async function resubmitMediaPhoto(id, formData) {
-    clearApiCache('media_');
-    clearApiCache('mpc_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/media/${id}/resubmit`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-    });
-    return response.data;
-}
-
-export async function getMediaMyArticles(forceFresh = false) {
-    const cacheKey = 'media_my_articles';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/media/manage-articles');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getMediaSubmitData(params = {}, forceFresh = false) {
-    const cacheKey = `media_submit_data_${params.draft_id || ''}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/media/submit-article', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function storeMediaArticle(payload) {
-    clearApiCache('media_');
-    clearApiCache('writer_');
-    const response = await apiClient.post('/api/media/submit-article', payload);
-    return response.data;
-}
-
-export async function deleteMediaDraft(id) {
-    clearApiCache('media_');
-    const response = await apiClient.delete(`/api/media/drafts/${id}`);
-    return response.data;
-}
-
-export async function getMediaProfileSettings() {
-    const response = await apiClient.get('/api/media/profile-settings');
-    return response.data;
-}
-
-// ==========================================
-// CARTOONIST PORTAL ENDPOINTS
-// ==========================================
-
-export async function getCartoonistDashboard(forceFresh = false) {
-    const cacheKey = 'cartoonist_dashboard';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/cartoonist/dashboard');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getCartoonistManageCartoons(forceFresh = false) {
-    const cacheKey = 'cartoonist_manage_cartoons';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/cartoonist/manage-cartoons');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function submitCartoonIllustration(formData) {
-    clearApiCache('cartoonist_');
-    clearApiCache('eic_');
-    const response = await apiClient.post('/api/cartoonist/submit-cartoon', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-    });
-    return response.data;
-}
-
-export async function getCartoonistDesk(forceFresh = false) {
-    const cacheKey = 'cartoonist_desk';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/cartoonist/cartoon-desk');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function endorseCartoonIllustration(id) {
-    clearApiCache('cartoonist_');
-    clearApiCache('eic_');
-    clearApiCache('mpc_');
-    const response = await apiClient.post(`/api/cartoonist/cartoons/${id}/endorse`);
-    return response.data;
-}
-
-export async function returnCartoonIllustrationForRevision(id, remarks) {
-    clearApiCache('cartoonist_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/cartoonist/cartoons/${id}/revision`, { remarks });
-    return response.data;
-}
-
-export async function resubmitCartoonIllustration(id, formData) {
-    clearApiCache('cartoonist_');
-    clearApiCache('eic_');
-    const response = await apiClient.post(`/api/cartoonist/cartoons/${id}/resubmit`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-    });
-    return response.data;
-}
-
-export async function getCartoonistMyArticles(forceFresh = false) {
-    const cacheKey = 'cartoonist_my_articles';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/cartoonist/manage-articles');
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function getCartoonistSubmitData(params = {}, forceFresh = false) {
-    const cacheKey = `cartoonist_submit_data_${params.draft_id || ''}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/cartoonist/submit-article', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
-}
-
-export async function storeCartoonistArticle(payload) {
-    clearApiCache('cartoonist_');
-    clearApiCache('writer_');
-    const response = await apiClient.post('/api/cartoonist/submit-article', payload);
-    return response.data;
-}
-
-export async function deleteCartoonistDraft(id) {
-    clearApiCache('cartoonist_');
-    const response = await apiClient.delete(`/api/cartoonist/drafts/${id}`);
-    return response.data;
-}
-
-export async function getCartoonistProfileSettings() {
-    const response = await apiClient.get('/api/cartoonist/profile-settings');
-    return response.data;
-}
-
 // ============================================================================
 // Public Reader Website API Endpoints
 // ============================================================================
 
 export async function getPublicHome(forceFresh = false) {
-    const cacheKey = 'public_home';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey, 60000);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/public/home');
-    setCache(cacheKey, response.data);
-    return response.data;
+    return cachedGet('public_home', () => apiClient.get('/api/public/home'), { ttlMs: 60000, forceFresh });
 }
 
 export async function getPublicCategory(slug, page = 1, forceFresh = false) {
-    const cacheKey = `public_category_${slug}_${page}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey, 60000);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get(`/api/public/category/${slug}`, { params: { page } });
-    setCache(cacheKey, response.data);
-    return response.data;
+    return cachedGet(
+        `public_category_${slug}_${page}`,
+        () => apiClient.get(`/api/public/category/${slug}`, { params: { page } }),
+        { ttlMs: 60000, forceFresh }
+    );
 }
 
 export async function getPublicArticle(slug, forceFresh = false) {
-    const cacheKey = `public_article_${slug}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey, 30000);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get(`/api/public/article/${slug}`);
-    setCache(cacheKey, response.data);
-    return response.data;
+    return cachedGet(
+        `public_article_${slug}`,
+        () => apiClient.get(`/api/public/article/${slug}`),
+        { ttlMs: 45000, forceFresh }
+    );
 }
 
 export async function likeArticle(id, liked = true) {
@@ -1309,14 +357,7 @@ export async function shareArticle(id) {
 
 export async function getPublicSearch(params = {}, forceFresh = false) {
     const queryStr = new URLSearchParams(params).toString();
-    const cacheKey = `public_search_${queryStr}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey, 20000);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/public/search', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
+    return cachedGet(`public_search_${queryStr}`, () => apiClient.get('/api/public/search', { params }), { ttlMs: 30000, forceFresh });
 }
 
 export async function getPublicFavorites(ids = []) {
@@ -1326,65 +367,268 @@ export async function getPublicFavorites(ids = []) {
 
 export async function getPublicArchives(params = {}, forceFresh = false) {
     const queryStr = new URLSearchParams(params).toString();
-    const cacheKey = `public_archives_${queryStr}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey, 30000);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/public/archives', { params });
-    setCache(cacheKey, response.data);
-    return response.data;
+    return cachedGet(`public_archives_${queryStr}`, () => apiClient.get('/api/public/archive', { params }), { ttlMs: 45000, forceFresh });
 }
 
 export async function getPublicAuthor(id, forceFresh = false) {
-    const cacheKey = `public_author_${id}`;
-    if (!forceFresh) {
-        const cached = getCache(cacheKey, 60000);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get(`/api/public/author/${id}`);
-    setCache(cacheKey, response.data);
-    return response.data;
+    return cachedGet(`public_author_${id}`, () => apiClient.get(`/api/public/author/${id}`), { ttlMs: 60000, forceFresh });
 }
 
 export async function getPublicOfficers(forceFresh = false) {
-    const cacheKey = 'public_officers_list';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey, 60000);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/public/officers');
-    setCache(cacheKey, response.data);
-    return response.data;
+    return cachedGet('public_officers_list', () => apiClient.get('/api/public/officers'), { ttlMs: 60000, forceFresh });
 }
 
 export async function getPublicMembers(forceFresh = false) {
-    const cacheKey = 'public_members_directory';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey, 60000);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/public/members');
-    setCache(cacheKey, response.data);
-    return response.data;
+    return cachedGet('public_members_directory', () => apiClient.get('/api/public/members'), { ttlMs: 60000, forceFresh });
 }
 
 export async function getPublicTransparency(forceFresh = false) {
-    const cacheKey = 'public_transparency';
-    if (!forceFresh) {
-        const cached = getCache(cacheKey, 60000);
-        if (cached) return cached;
-    }
-    const response = await apiClient.get('/api/public/transparency');
-    setCache(cacheKey, response.data);
-    return response.data;
+    return cachedGet('public_transparency', () => apiClient.get('/api/public/transparency'), { ttlMs: 60000, forceFresh });
 }
 
 export async function submitPublicFeedback(payload) {
     const response = await apiClient.post('/api/public/feedback', payload);
     clearApiCache('eic_feedback');
     clearApiCache('executive_feedback');
+    clearApiCache('officer_feedback');
     return response.data;
+}
+
+// ============================================================================
+// PHASE 1 UNIFIED OFFICER & STAFFER API
+// ============================================================================
+
+function toArticlePayload(payload) {
+    if (payload instanceof FormData) return payload;
+    const hasFile = payload?.cover_image instanceof File || payload?.cover_image instanceof Blob;
+    if (!hasFile) return payload;
+
+    const fd = new FormData();
+    Object.entries(payload || {}).forEach(([k, v]) => {
+        if (v !== undefined && v !== null) {
+            fd.append(k, v);
+        }
+    });
+    return fd;
+}
+
+export async function getOfficerDashboard(forceFresh = false) {
+    return cachedGet('officer_dashboard', () => apiClient.get('/api/officer/dashboard'), { ttlMs: 45000, forceFresh });
+}
+
+export async function getOfficerWriteArticle(draftId = null, forceFresh = false) {
+    const params = draftId ? { draft_id: draftId } : {};
+    const cacheKey = draftId ? `officer_write_article_${draftId}` : 'officer_write_article';
+    return cachedGet(
+        cacheKey,
+        () => apiClient.get('/api/officer/write-article', { params }),
+        { ttlMs: 45000, forceFresh }
+    );
+}
+
+export async function saveOfficerArticle(payload) {
+    const body = toArticlePayload(payload);
+    const response = await apiClient.post('/api/officer/write-article', body);
+    clearApiCache('officer_');
+    clearApiCache('public_');
+    return response.data;
+}
+
+export async function deleteOfficerDraft(id) {
+    const response = await apiClient.delete(`/api/officer/drafts/${id}`);
+    clearApiCache('officer_');
+    return response.data;
+}
+
+export async function getOfficerManageArticles(tab = 'all', forceFresh = false) {
+    return cachedGet(
+        `officer_manage_articles_${tab}`,
+        () => apiClient.get('/api/officer/manage-articles', { params: { tab } }),
+        { ttlMs: 45000, forceFresh }
+    );
+}
+
+export async function publishOfficerArticle(id) {
+    const response = await apiClient.post(`/api/officer/manage-articles/${id}/publish`);
+    clearApiCache('officer_');
+    clearApiCache('public_');
+    return response.data;
+}
+
+export async function unpublishOfficerArticle(id) {
+    const response = await apiClient.post(`/api/officer/manage-articles/${id}/unpublish`);
+    clearApiCache('officer_');
+    clearApiCache('public_');
+    return response.data;
+}
+
+export async function archiveOfficerArticle(id) {
+    const response = await apiClient.post(`/api/officer/manage-articles/${id}/archive`);
+    clearApiCache('officer_');
+    clearApiCache('public_');
+    return response.data;
+}
+
+export async function unarchiveOfficerArticle(id) {
+    const response = await apiClient.post(`/api/officer/manage-articles/${id}/unarchive`);
+    clearApiCache('officer_');
+    clearApiCache('public_');
+    return response.data;
+}
+
+export async function featureOfficerArticle(id, featured = true) {
+    const response = await apiClient.post(`/api/officer/manage-articles/${id}/feature`, { featured });
+    clearApiCache('officer_');
+    clearApiCache('public_');
+    return response.data;
+}
+
+export async function updateOfficerArticle(id, payload) {
+    const body = toArticlePayload(payload);
+    const response = await apiClient.post(`/api/officer/manage-articles/${id}`, body);
+    clearApiCache('officer_');
+    clearApiCache('public_');
+    return response.data;
+}
+
+export async function destroyOfficerArticle(id) {
+    const response = await apiClient.delete(`/api/officer/manage-articles/${id}`);
+    clearApiCache('officer_');
+    clearApiCache('public_');
+    return response.data;
+}
+
+export async function getOfficerStafferSubmissions(params = {}, forceFresh = false) {
+    const queryStr = new URLSearchParams(params).toString();
+    return cachedGet(
+        `officer_staffer_submissions_${queryStr}`,
+        () => apiClient.get('/api/officer/staffer-submissions', { params }),
+        { ttlMs: 45000, forceFresh }
+    );
+}
+
+export async function updateOfficerStafferSubmission(id, payload) {
+    const body = toArticlePayload(payload);
+    const response = await apiClient.post(`/api/officer/staffer-submissions/${id}`, body);
+    clearApiCache('officer_');
+    return response.data;
+}
+
+export async function publishOfficerStafferSubmission(id, payload = {}) {
+    const body = toArticlePayload(payload);
+    const response = await apiClient.post(`/api/officer/staffer-submissions/${id}/publish`, body);
+    clearApiCache('officer_');
+    clearApiCache('public_');
+    return response.data;
+}
+
+export async function returnOfficerSubmissionToDraft(id, remarks = '') {
+    const response = await apiClient.post(`/api/officer/staffer-submissions/${id}/draft`, { remarks });
+    clearApiCache('officer_');
+    return response.data;
+}
+
+export async function deleteOfficerStafferSubmission(id) {
+    const response = await apiClient.delete(`/api/officer/staffer-submissions/${id}`);
+    clearApiCache('officer_');
+    return response.data;
+}
+
+export async function getOfficerActivityLogs(forceFresh = false) {
+    return cachedGet('officer_activity_logs', () => apiClient.get('/api/officer/activity-logs'), { ttlMs: 30000, forceFresh });
+}
+
+export async function getOfficerAccounts(forceFresh = false) {
+    return cachedGet('officer_accounts', () => apiClient.get('/api/officer/manage-accounts'), { ttlMs: 45000, forceFresh });
+}
+
+export async function createOfficerAccount(payload) {
+    const response = await apiClient.post('/api/officer/manage-accounts', payload);
+    clearApiCache('officer_accounts');
+    clearApiCache('public_');
+    return response.data;
+}
+
+export async function updateOfficerAccountRole(id, roleId) {
+    const response = await apiClient.put(`/api/officer/manage-accounts/${id}/role`, { role_id: roleId });
+    clearApiCache('officer_accounts');
+    clearApiCache('public_');
+    return response.data;
+}
+
+export async function toggleOfficerAccountStatus(id, status = null) {
+    const response = await apiClient.patch(`/api/officer/manage-accounts/${id}/status`, status ? { status } : {});
+    clearApiCache('officer_accounts');
+    clearApiCache('public_');
+    return response.data;
+}
+
+export async function getOfficerTransparency(forceFresh = false) {
+    return cachedGet('officer_transparency', () => apiClient.get('/api/officer/transparency'), { ttlMs: 45000, forceFresh });
+}
+
+export async function createOfficerTransparency(payload) {
+    const response = await apiClient.post('/api/officer/transparency', payload);
+    clearApiCache('officer_transparency');
+    clearApiCache('public_transparency');
+    return response.data;
+}
+
+export async function updateOfficerTransparency(id, payload) {
+    const response = await apiClient.put(`/api/officer/transparency/${id}`, payload);
+    clearApiCache('officer_transparency');
+    clearApiCache('public_transparency');
+    return response.data;
+}
+
+export async function deleteOfficerTransparency(id) {
+    const response = await apiClient.delete(`/api/officer/transparency/${id}`);
+    clearApiCache('officer_transparency');
+    clearApiCache('public_transparency');
+    return response.data;
+}
+
+export async function getOfficerFeedback(forceFresh = false) {
+    return cachedGet('officer_feedback', () => apiClient.get('/api/officer/feedback-inbox'), { ttlMs: 30000, forceFresh });
+}
+
+export async function markOfficerFeedbackRead(id) {
+    const response = await apiClient.patch(`/api/officer/feedback-inbox/${id}/read`);
+    clearApiCache('officer_feedback');
+    return response.data;
+}
+
+// Staffer API
+export async function getStafferDashboard(forceFresh = false) {
+    return cachedGet('staffer_dashboard', () => apiClient.get('/api/staffer/dashboard'), { ttlMs: 45000, forceFresh });
+}
+
+export async function getStafferSubmitArticle(draftId = null, forceFresh = false) {
+    const params = draftId ? { draft_id: draftId } : {};
+    const cacheKey = draftId ? `staffer_submit_article_${draftId}` : 'staffer_submit_article';
+    return cachedGet(
+        cacheKey,
+        () => apiClient.get('/api/staffer/submit-article', { params }),
+        { ttlMs: 45000, forceFresh }
+    );
+}
+
+export async function saveStafferArticle(payload) {
+    const body = toArticlePayload(payload);
+    const response = await apiClient.post('/api/staffer/submit-article', body);
+    clearApiCache('staffer_');
+    clearApiCache('officer_');
+    return response.data;
+}
+
+export async function deleteStafferDraft(id) {
+    const response = await apiClient.delete(`/api/staffer/drafts/${id}`);
+    clearApiCache('staffer_');
+    return response.data;
+}
+
+export async function getStafferSubmissions(forceFresh = false) {
+    return cachedGet('staffer_submissions', () => apiClient.get('/api/staffer/my-submissions'), { ttlMs: 45000, forceFresh });
 }
 
 export default apiClient;

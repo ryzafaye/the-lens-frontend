@@ -99,17 +99,12 @@ onMounted(async () => {
                 </div>
             </transition>
 
-            <!-- Compact Header -->
+            <!-- Header -->
             <section class="mb-6 pb-4 border-b border-stone-200 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div>
-                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine flex items-center gap-2.5">
-                        <i class="fa-solid fa-heart text-[#700f2b] text-xl sm:text-2xl" aria-hidden="true"></i>
-                        <span>Saved Favorites</span>
-                    </h1>
-                    <p class="mt-1 text-stone-600 text-xs sm:text-sm max-w-2xl">
-                        Your personal reading list saved automatically on this browser—no account required.
-                    </p>
-                </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine flex items-center gap-2.5">
+                    <i class="fa-solid fa-heart text-[#700f2b] text-xl sm:text-2xl" aria-hidden="true"></i>
+                    <span>Saved Favorites</span>
+                </h1>
 
                 <div v-if="favoriteCount > 0" class="flex flex-wrap items-center gap-3 shrink-0">
                     <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fbf3f6] border border-[#e5cfd7] text-xs font-bold text-[#700f2b]">

@@ -301,13 +301,6 @@ async function handleSubmit() {
                                 <h1 class="font-display text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight">
                                     Forgot Password
                                 </h1>
-                                <p class="mt-1.5 text-sm text-stone-500 leading-relaxed">
-                                    {{
-                                        needsEmail
-                                            ? 'Register an email address to receive your reset link.'
-                                            : 'Enter your student number and we will send a password reset link to your registered email.'
-                                    }}
-                                </p>
                             </div>
 
                             <div

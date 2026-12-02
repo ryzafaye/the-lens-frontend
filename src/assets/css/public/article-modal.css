@@ -115,7 +115,41 @@
 }
 .modal-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 9px; padding-bottom: 10px; border-bottom: 1px solid #eee6e9; color: #84767c; font-size: 10px; font-style: italic; }
 .modal-caption span { color: #a09298; font-size: 9px; font-style: normal; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
-.modal-body { color: #382d32; font-size: 15px; line-height: 1.95; overflow-wrap: anywhere; max-width: 100%; }
+.modal-body {
+    color: #382d32;
+    font-family: var(--font-body, 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif) !important;
+    font-size: 16px;
+    line-height: 1.9;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+}
+.modal-body *,
+.modal-body p,
+.modal-body span,
+.modal-body font,
+.modal-body div,
+.modal-body li {
+    font-family: inherit !important;
+    color: inherit !important;
+    background-color: transparent !important;
+}
+.modal-body p,
+.modal-body span,
+.modal-body font,
+.modal-body li {
+    font-size: inherit !important;
+    line-height: inherit !important;
+}
+.modal-body h2,
+.modal-body h3,
+.modal-body h4 {
+    font-family: var(--heading-font, var(--font-heading, 'Merriweather', Georgia, serif)) !important;
+    color: #24161c !important;
+}
+.modal-body a {
+    color: var(--wine, #571525) !important;
+    text-decoration: underline;
+}
 .modal-body img { max-width: 100%; height: auto; border-radius: 8px; }
 .modal-body table { display: block; max-width: 100%; overflow-x: auto; }
 .modal-body p { margin: 0 0 1.35rem; }

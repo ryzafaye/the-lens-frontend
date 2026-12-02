@@ -47,14 +47,11 @@ onMounted(() => {
         <PublicGoBackBar to="/about#leadership" />
 
         <main class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
-            <!-- Compact Header -->
+            <!-- Header -->
             <header class="pb-5 mb-8 border-b border-stone-200">
                 <h1 id="members-page-title" class="font-display text-2xl sm:text-3xl font-extrabold text-stone-900">
                     The Lens Members
                 </h1>
-                <p class="text-xs sm:text-sm text-stone-600 mt-1 max-w-2xl">
-                    Officers, section heads, writers, cartoonists, and media staff of The Lens Publication.
-                </p>
             </header>
 
             <!-- Loading Skeleton -->

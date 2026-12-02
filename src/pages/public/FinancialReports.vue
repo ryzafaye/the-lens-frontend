@@ -95,14 +95,9 @@ onUnmounted(() => {
 
             <!-- Title Row with Search Bar & School Year Dropdown on the Right -->
             <header class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 mb-8 pb-5 border-b border-stone-200">
-                <div>
-                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-stone-900">
-                        Financial Reports
-                    </h1>
-                    <p class="text-xs sm:text-sm text-stone-600 mt-1">
-                        Official financial transparency reports of The Lens Publication, organized by school year.
-                    </p>
-                </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-stone-900">
+                    Financial Reports
+                </h1>
 
                 <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
                     <div class="relative w-full sm:w-64">

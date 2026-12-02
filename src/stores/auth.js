@@ -1,6 +1,7 @@
 import { reactive } from 'vue';
 import { defineStore } from 'pinia';
 import { getUser as fetchUserApi, logout as logoutApi } from '../services/api.js';
+import { getRolePermissions, normalizeRoleName } from '../utils/permissions.js';
 
 function safeGetStorage(key, fallback = null) {
     try {
@@ -30,11 +31,22 @@ function safeRemoveStorage(key) {
 /**
  * Shared reactive user object for backwards compatibility with existing components.
  */
+function safeGetJson(key) {
+    try {
+        const raw = safeGetStorage(key);
+        return raw ? JSON.parse(raw) : null;
+    } catch {
+        return null;
+    }
+}
+
 export const currentUser = reactive({
     id: safeGetStorage('userId'),
-    full_name: safeGetStorage('userName') || safeGetStorage('writerName') || safeGetStorage('sectionHeadName') || 'Writer',
+    full_name: safeGetStorage('userName') || 'Member',
     email: safeGetStorage('userEmail') || '',
-    role: safeGetStorage('userRole') || safeGetStorage('writerRole') || safeGetStorage('sectionHeadRole') || 'Writer',
+    role: safeGetStorage('userRole') || 'Staffer',
+    portal: safeGetStorage('userPortal') || 'staffer',
+    permissions: safeGetJson('userPermissions') || getRolePermissions(safeGetStorage('userRole') || 'Staffer'),
     avatar_url: safeGetStorage('userAvatar') || '/images/member-placeholder.svg',
     profile_picture_url: safeGetStorage('userAvatar') || '/images/member-placeholder.svg',
     avatar: safeGetStorage('userAvatar') || '/images/member-placeholder.svg',
@@ -45,7 +57,7 @@ export const currentUser = reactive({
  * Updates the global reactive user state, localStorage, and dispatches a window event
  * so all headers, sidebars, and avatar elements reflect changes immediately without page refresh.
  */
-export function setAuthUser(userData) {
+export function setAuthUser(userData, { emitEvent = true } = {}) {
     if (!userData) return;
 
     if (userData.full_name || userData.name) {
@@ -57,14 +69,16 @@ export function setAuthUser(userData) {
     }
 
     if (userData.role) {
-        const role = typeof userData.role === 'string'
-            ? userData.role
-            : (userData.role?.role_name || currentUser.role);
+        const role = normalizeRoleName(userData.role) || currentUser.role;
         currentUser.role = role;
         safeSetStorage('userRole', role);
-        safeSetStorage('writerRole', role);
-        safeSetStorage('sectionHeadRole', role);
     }
+
+    const resolvedPerms = getRolePermissions(currentUser.role, userData.permissions || null);
+    currentUser.permissions = resolvedPerms;
+    currentUser.portal = userData.portal || (resolvedPerms.isOfficer ? 'officer' : 'staffer');
+    safeSetStorage('userPortal', currentUser.portal);
+    safeSetStorage('userPermissions', JSON.stringify(resolvedPerms));
 
     const rawAvatar = userData.avatar_url || userData.avatarUrl || userData.profile_picture_url || userData.avatar;
     if (rawAvatar && rawAvatar !== 'null' && rawAvatar !== 'undefined') {
@@ -96,7 +110,7 @@ export function setAuthUser(userData) {
     }
 
     // Dispatch global event for instant updates across any component or layout
-    if (typeof window !== 'undefined') {
+    if (emitEvent && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('profile-updated', {
             detail: {
                 id: currentUser.id,
@@ -117,14 +131,18 @@ export function setAuthUser(userData) {
  */
 export function clearAuthUser() {
     currentUser.id = null;
-    currentUser.full_name = 'Writer';
-    currentUser.role = 'Writer';
+    currentUser.full_name = 'Member';
+    currentUser.role = 'Staffer';
+    currentUser.portal = 'staffer';
+    currentUser.permissions = getRolePermissions('Staffer');
     currentUser.avatar_url = '/images/member-placeholder.svg';
     currentUser.profile_picture_url = '/images/member-placeholder.svg';
     currentUser.avatar = '/images/member-placeholder.svg';
     currentUser.student_number = '';
 
     safeRemoveStorage('userRole');
+    safeRemoveStorage('userPortal');
+    safeRemoveStorage('userPermissions');
     safeRemoveStorage('userName');
     safeRemoveStorage('writerName');
     safeRemoveStorage('sectionHeadName');
@@ -153,6 +171,7 @@ export const useAuthStore = defineStore('auth', {
         user: currentUser.id ? { ...currentUser } : null,
         loading: false,
         initialized: !!currentUser.id,
+        sessionVerified: false,
     }),
 
     getters: {
@@ -178,7 +197,7 @@ export const useAuthStore = defineStore('auth', {
          * Concurrent calls within the same page load will share the exact same network request.
          */
         async fetchUser(forceFresh = false) {
-            if (!forceFresh && this.initialized && this.user) {
+            if (!forceFresh && this.sessionVerified && this.user) {
                 return this.user;
             }
 
@@ -190,24 +209,30 @@ export const useAuthStore = defineStore('auth', {
             inFlightFetchPromise = (async () => {
                 try {
                     const data = await fetchUserApi(forceFresh);
-                    const rawUser = data?.user || data;
+                    const rawUser = data?.user || null;
                     if (rawUser && (rawUser.id || rawUser.student_number)) {
                         setAuthUser(rawUser);
                         this.user = {
                             id: currentUser.id,
                             full_name: currentUser.full_name,
+                            email: currentUser.email,
                             role: currentUser.role,
+                            portal: currentUser.portal,
+                            permissions: currentUser.permissions,
                             avatar_url: currentUser.avatar_url,
                             profile_picture_url: currentUser.profile_picture_url,
                             avatar: currentUser.avatar,
                             student_number: currentUser.student_number,
                         };
                         this.initialized = true;
+                        this.sessionVerified = true;
                         return this.user;
                     }
+                    // Server reports no active session: wipe any stale localStorage user data
+                    this.clearUser();
                     return null;
                 } catch (err) {
-                    if (err.response?.status === 401) {
+                    if (err.response?.status === 401 || err.response?.status === 403) {
                         this.clearUser();
                     }
                     throw err;
@@ -220,18 +245,22 @@ export const useAuthStore = defineStore('auth', {
             return inFlightFetchPromise;
         },
 
-        setUser(userData) {
-            setAuthUser(userData);
+        setUser(userData, emitEvent = true) {
+            setAuthUser(userData, { emitEvent });
             this.user = {
                 id: currentUser.id,
                 full_name: currentUser.full_name,
+                email: currentUser.email,
                 role: currentUser.role,
+                portal: currentUser.portal,
+                permissions: currentUser.permissions,
                 avatar_url: currentUser.avatar_url,
                 profile_picture_url: currentUser.profile_picture_url,
                 avatar: currentUser.avatar,
                 student_number: currentUser.student_number,
             };
             this.initialized = true;
+            this.sessionVerified = true;
         },
 
         async logout() {
@@ -248,6 +277,7 @@ export const useAuthStore = defineStore('auth', {
             clearAuthUser();
             this.user = null;
             this.initialized = false;
+            this.sessionVerified = false;
             inFlightFetchPromise = null;
         },
     },

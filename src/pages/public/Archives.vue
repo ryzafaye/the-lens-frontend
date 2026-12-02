@@ -5,6 +5,7 @@ import PublicLayout from '../../layouts/PublicLayout.vue';
 import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicArchives, shareArticle } from '../../services/api.js';
+import { optimizeCloudinaryUrl } from '../../utils/image.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -13,11 +14,13 @@ const loading = ref(true);
 const error = ref(null);
 const articles = ref([]);
 const categories = ref([]);
+const years = ref([]);
 const pagination = ref([]);
 const total = ref(0);
 
 const searchQuery = ref(route.query.q || '');
 const selectedCategory = ref(route.query.category || 'All');
+const selectedYear = ref(route.query.year || 'all');
 const sortBy = ref(route.query.sort || 'newest');
 const dateType = ref(route.query.dateType || 'any');
 const dateValue = ref(route.query.dateValue || '');
@@ -30,6 +33,7 @@ const hasActiveFilters = computed(() => {
     return Boolean(
         (route.query.q && String(route.query.q).trim()) ||
         (selectedCategory.value && selectedCategory.value !== 'All') ||
+        (selectedYear.value && selectedYear.value !== 'all') ||
         (sortBy.value && sortBy.value !== 'newest') ||
         (dateType.value && dateType.value !== 'any')
     );
@@ -91,6 +95,7 @@ async function fetchArchives(page = 1) {
             page,
             q: route.query.q || '',
             category: selectedCategory.value || 'All',
+            year: selectedYear.value || 'all',
             sort: sortBy.value || 'newest',
             dateType: dateType.value || 'any',
             dateValue: dateType.value === 'choose' ? (dateValue.value || '') : '',
@@ -99,6 +104,7 @@ async function fetchArchives(page = 1) {
         const data = res?.props || res || {};
         articles.value = data.articles || [];
         categories.value = data.categories || [];
+        years.value = data.years || [];
         pagination.value = data.pagination || [];
         total.value = data.total || 0;
     } catch (err) {
@@ -113,16 +119,18 @@ function applyArchiveFilters() {
     const query = {};
     if (searchQuery.value && searchQuery.value.trim()) query.q = searchQuery.value.trim();
     if (selectedCategory.value && selectedCategory.value !== 'All') query.category = selectedCategory.value;
+    if (selectedYear.value && selectedYear.value !== 'all') query.year = selectedYear.value;
     if (sortBy.value && sortBy.value !== 'newest') query.sort = sortBy.value;
     if (dateType.value && dateType.value !== 'any') query.dateType = dateType.value;
     if (dateType.value === 'choose' && dateValue.value) query.dateValue = dateValue.value;
     closeFilterDropdown();
-    router.push({ path: '/archives', query });
+    router.push({ path: '/archive', query });
 }
 
 function clearFilterControls() {
     sortBy.value = 'newest';
     selectedCategory.value = 'All';
+    selectedYear.value = 'all';
     dateType.value = 'any';
     dateValue.value = '';
 }
@@ -130,13 +138,14 @@ function clearFilterControls() {
 function goToPage(page) {
     if (!page) return;
     const query = { ...route.query, page };
-    router.push({ path: '/archives', query });
+    router.push({ path: '/archive', query });
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 watch(() => route.query, (q) => {
     searchQuery.value = q.q || '';
     selectedCategory.value = q.category || 'All';
+    selectedYear.value = q.year || 'all';
     sortBy.value = q.sort || 'newest';
     dateType.value = q.dateType || 'any';
     dateValue.value = q.dateValue || '';
@@ -171,14 +180,11 @@ onUnmounted(() => {
                 </div>
             </transition>
 
-            <!-- Compact Page introduction + Single-Line Subtitle -->
+            <!-- Page Title -->
             <section class="mb-5 pb-3">
                 <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine">
                     Article Archives
                 </h1>
-                <p class="mt-1 text-stone-600 text-xs sm:text-sm whitespace-normal lg:whitespace-nowrap">
-                    Stories moved to archives by publication officers and past dispatches published four or more years ago.
-                </p>
             </section>
 
             <!-- Results Section Header with Matching Compact Search + Sort & Filter Popover -->
@@ -240,6 +246,15 @@ onUnmounted(() => {
                                             <option value="All">All categories</option>
                                             <option v-for="cat in categories" :key="cat.id" :value="cat.name">
                                                 {{ cat.name }}
+                                            </option>
+                                        </select>
+                                    </div>
+                                    <div class="filter-field">
+                                        <label for="archive-year-select">Year</label>
+                                        <select id="archive-year-select" v-model="selectedYear" class="archive-select">
+                                            <option value="all">All years</option>
+                                            <option v-for="yr in years" :key="yr" :value="yr">
+                                                {{ yr }}
                                             </option>
                                         </select>
                                     </div>
@@ -308,7 +323,7 @@ onUnmounted(() => {
                         <article v-for="article in articles" :key="article.id" class="archive-item flex flex-col sm:flex-row gap-5 p-4 rounded-xl border border-stone-100 hover:border-stone-200 hover:shadow-sm transition-all bg-white" :data-article-id="article.id">
                             <router-link :to="'/article/' + (article.slug || article.id)" class="archive-image-trigger w-full sm:w-44 h-36 flex-shrink-0 rounded-lg overflow-hidden bg-stone-100" :aria-label="'Read article: ' + article.title">
                                 <div class="article-image archive-image w-full h-full">
-                                    <img :src="article.imageUrl || '/images/maroon.jpg'" :alt="article.title" class="w-full h-full object-cover hover:scale-105 transition-transform duration-300" loading="lazy">
+                                    <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 600 }) || '/images/maroon.jpg'" :alt="article.title" class="w-full h-full object-cover hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async">
                                 </div>
                             </router-link>
                             <div class="archive-item-copy flex flex-col justify-between flex-grow min-w-0">

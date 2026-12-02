@@ -386,6 +386,65 @@
     margin: 0.75rem 0 0.35rem 0 !important;
 }
 
+/* Uniform Editorial Typography across Rich Editors & Article Readers */
+.rich-editor-content,
+.edit-rich-body,
+.viewer-html-body,
+.article-content,
+.manuscript-body-text {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    color: #1f2937 !important;
+}
+
+.rich-editor-content *,
+.rich-editor-content p,
+.rich-editor-content div,
+.rich-editor-content span,
+.edit-rich-body *,
+.viewer-html-body *,
+.article-content *,
+.manuscript-body-text * {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    background-color: transparent !important;
+}
+
+.rich-editor-content :is(p, div, span, font, li, strong, b, em, i, u, s, del, strike, sub, sup, blockquote),
+.edit-rich-body :is(p, div, span, font, li, strong, b, em, i, u, s, del, strike, sub, sup, blockquote),
+.viewer-html-body :is(p, div, span, font, li, strong, b, em, i, u, s, del, strike, sub, sup, blockquote),
+.article-content :is(p, div, span, font, li, strong, b, em, i, u, s, del, strike, sub, sup, blockquote),
+.manuscript-body-text :is(p, div, span, font, li, strong, b, em, i, u, s, del, strike, sub, sup, blockquote) {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-size: inherit !important;
+    line-height: inherit !important;
+    color: #1f2937 !important;
+    background-color: transparent !important;
+}
+
+.rich-editor-content :is(h1, h2, h3, h4),
+.rich-editor-content :is(h1, h2, h3, h4) *,
+.edit-rich-body :is(h1, h2, h3, h4),
+.edit-rich-body :is(h1, h2, h3, h4) *,
+.viewer-html-body :is(h1, h2, h3, h4),
+.viewer-html-body :is(h1, h2, h3, h4) *,
+.article-content :is(h1, h2, h3, h4),
+.article-content :is(h1, h2, h3, h4) *,
+.manuscript-body-text :is(h1, h2, h3, h4),
+.manuscript-body-text :is(h1, h2, h3, h4) * {
+    font-family: 'Merriweather', Georgia, serif !important;
+    color: #101828 !important;
+    background-color: transparent !important;
+}
+
+.rich-editor-content a,
+.edit-rich-body a,
+.viewer-html-body a,
+.article-content a,
+.manuscript-body-text a {
+    font-family: inherit !important;
+    color: var(--sidebar-maroon, #5c0a18) !important;
+    text-decoration: underline !important;
+}
+
 /* ==========================================================================
    UNIVERSAL SEMI-FULLSCREEN RESPONSIVE MEDIA & CARTOON INSPECTOR
    ========================================================================== */

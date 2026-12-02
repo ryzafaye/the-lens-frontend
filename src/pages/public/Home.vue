@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import PublicLayout from '../../layouts/PublicLayout.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicHome, shareArticle } from '../../services/api.js';
+import { optimizeCloudinaryUrl } from '../../utils/image.js';
 const maroonImg = '/images/maroon.jpg';
 
 const router = useRouter();
@@ -106,7 +107,7 @@ onMounted(() => {
                         <article v-if="featuredArticle" class="featured-story" :data-article-id="featuredArticle.id">
                             <router-link :to="'/article/' + (featuredArticle.slug || featuredArticle.id || '')" class="featured-image-trigger article-clickable" :aria-label="'Read article: ' + (featuredArticle.title || 'Featured Article')">
                                 <div class="article-image featured-image">
-                                    <img :src="featuredArticle.imageUrl || maroonImg" :alt="featuredArticle.title || 'Featured Article'" loading="lazy">
+                                    <img :src="optimizeCloudinaryUrl(featuredArticle.imageUrl, { width: 1200 }) || maroonImg" :alt="featuredArticle.title || 'Featured Article'" loading="lazy" decoding="async">
                                 </div>
                             </router-link>
                             <div class="article-meta">
@@ -197,7 +198,7 @@ onMounted(() => {
                                 </div>
                                 <router-link :to="'/article/' + (latest.slug || latest.id)" class="latest-image-trigger article-clickable" :aria-label="'Read article: ' + latest.title">
                                     <div class="article-image latest-image">
-                                        <img :src="latest.imageUrl || maroonImg" :alt="latest.title" loading="lazy">
+                                        <img :src="optimizeCloudinaryUrl(latest.imageUrl, { width: 500 }) || maroonImg" :alt="latest.title" loading="lazy" decoding="async">
                                     </div>
                                 </router-link>
                             </article>
@@ -216,7 +217,7 @@ onMounted(() => {
                         <article v-for="story in moreStories" :key="story.id" class="story-card" :data-article-id="story.id">
                             <router-link :to="'/article/' + (story.slug || story.id)" class="story-card-image-trigger article-clickable" :aria-label="'Read article: ' + story.title">
                                 <div class="article-image story-card-image">
-                                    <img :src="story.imageUrl || maroonImg" :alt="story.title" loading="lazy">
+                                    <img :src="optimizeCloudinaryUrl(story.imageUrl, { width: 700 }) || maroonImg" :alt="story.title" loading="lazy" decoding="async">
                                 </div>
                             </router-link>
                             <div class="flex items-center justify-between gap-2 mt-3">
@@ -270,7 +271,7 @@ onMounted(() => {
                         <article v-for="catArticle in section.articles" :key="catArticle.id" class="category-card" :data-article-id="catArticle.id">
                             <router-link :to="'/article/' + (catArticle.slug || catArticle.id)" class="category-image-trigger article-clickable" :aria-label="'Read article: ' + catArticle.title">
                                 <div class="article-image small-image">
-                                    <img :src="catArticle.imageUrl || maroonImg" :alt="catArticle.title" loading="lazy">
+                                    <img :src="optimizeCloudinaryUrl(catArticle.imageUrl, { width: 700 }) || maroonImg" :alt="catArticle.title" loading="lazy" decoding="async">
                                 </div>
                             </router-link>
                             <div class="category-card-copy">

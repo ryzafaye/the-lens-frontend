@@ -5,6 +5,7 @@ import PublicLayout from '../../layouts/PublicLayout.vue';
 import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicSearch, shareArticle } from '../../services/api.js';
+import { optimizeCloudinaryUrl } from '../../utils/image.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -120,21 +121,11 @@ onMounted(() => {
                 </div>
             </transition>
 
-            <!-- Compact Search Results Heading -->
+            <!-- Search Results Heading -->
             <section class="mb-6 pb-4 border-b border-stone-200 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div>
-                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine">
-                        Search Results
-                    </h1>
-                    <p class="mt-1 text-stone-600 text-xs sm:text-sm max-w-2xl">
-                        <template v-if="activeSummaryParts.length">
-                            Showing active dispatches matching {{ activeSummaryParts.join(' · ') }}
-                        </template>
-                        <template v-else>
-                            Searching across all active sections on The Lens. Looking for older or archived dispatches? Visit the <router-link to="/archives" class="text-wine font-bold underline">Archives</router-link>.
-                        </template>
-                    </p>
-                </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine">
+                    Search Results
+                </h1>
 
                 <div class="flex items-center gap-3 shrink-0">
                     <span class="text-xs font-bold text-stone-500">
@@ -178,13 +169,19 @@ onMounted(() => {
                     >
                         <router-link :to="'/article/' + (article.slug || article.id)" class="category-list-image article-clickable" :aria-label="'Read article: ' + article.title">
                             <div class="article-image category-list-thumb">
-                                <img :src="article.imageUrl || '/images/maroon.jpg'" :alt="article.title" loading="lazy">
+                                <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 }) || '/images/maroon.jpg'" :alt="article.title" loading="lazy" decoding="async">
                             </div>
                         </router-link>
                         <div class="category-list-copy">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="article-meta">
                                     <span class="article-category-label">{{ article.category || 'The Lens' }}</span>
+                                    <span
+                                        v-if="article.isArchived"
+                                        class="ml-1.5 px-2 py-0.5 rounded bg-stone-100 text-stone-600 border border-stone-200 text-[10px] font-bold uppercase tracking-wide"
+                                    >
+                                        Archived
+                                    </span>
                                     <span class="article-meta-separator" aria-hidden="true">·</span>
                                     <time>{{ article.publishedAt }}</time>
                                 </div>

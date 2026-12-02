@@ -6,6 +6,7 @@ import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import { useSavedArticles } from '../../composables/useSavedArticles.js';
 import { shareArticle } from '../../services/api.js';
+import { optimizeCloudinaryUrl } from '../../utils/image.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -123,17 +124,12 @@ onMounted(async () => {
                 </div>
             </transition>
 
-            <!-- Compact Saved Header -->
+            <!-- Saved Header -->
             <section class="mb-5 pb-4 border-b border-stone-200 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div>
-                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine flex items-center gap-2">
-                        <i class="fa-solid fa-bookmark text-[#700f2b] text-xl" aria-hidden="true"></i>
-                        <span>Saved</span>
-                    </h1>
-                    <p class="mt-1 text-stone-600 text-xs sm:text-sm max-w-2xl">
-                        Your liked stories and bookmarked favorites stored cleanly on this browser without signing in.
-                    </p>
-                </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine flex items-center gap-2">
+                    <i class="fa-solid fa-bookmark text-[#700f2b] text-xl" aria-hidden="true"></i>
+                    <span>Saved</span>
+                </h1>
 
                 <!-- Clear control with Maroon Remove confirmation -->
                 <div v-if="activeList.length > 0" class="flex flex-wrap items-center gap-2 shrink-0">
@@ -278,7 +274,7 @@ onMounted(async () => {
                     >
                         <router-link :to="'/article/' + (article.slug || article.id)" class="category-list-image article-clickable" :aria-label="'Read article: ' + article.title">
                             <div class="article-image category-list-thumb">
-                                <img :src="article.imageUrl || '/images/maroon.jpg'" :alt="article.title" loading="lazy">
+                                <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 }) || '/images/maroon.jpg'" :alt="article.title" loading="lazy" decoding="async">
                             </div>
                         </router-link>
                         <div class="category-list-copy">
