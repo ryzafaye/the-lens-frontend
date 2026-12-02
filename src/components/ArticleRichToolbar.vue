@@ -75,6 +75,10 @@ function execFormat(command, value = null) {
         targetEl.focus();
     }
 
+    try {
+        document.execCommand('defaultParagraphSeparator', false, 'p');
+    } catch {}
+
     if (command === 'createLink') {
         const url = prompt('Enter link URL (e.g., https://thelens.example.com):', 'https://');
         if (url && url.trim().length > 0) {
@@ -89,7 +93,7 @@ function execFormat(command, value = null) {
         const targetTag = String(value || '').replace(/<|>/g, '').toLowerCase();
 
         if (currentTag === targetTag) {
-            document.execCommand('formatBlock', false, '<div>');
+            document.execCommand('formatBlock', false, '<p>');
         } else {
             document.execCommand('formatBlock', false, value);
         }

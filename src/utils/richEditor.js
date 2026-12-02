@@ -3,8 +3,20 @@
  * and plain-text form fields.
  */
 
+export function ensureParagraphSeparator() {
+    try {
+        if (typeof document !== 'undefined' && typeof document.execCommand === 'function') {
+            document.execCommand('defaultParagraphSeparator', false, 'p');
+        }
+    } catch {
+        // Ignore browsers without defaultParagraphSeparator support
+    }
+}
+
 export function handleRichEditorKeydown(e, targetEl, onSync = null, onSave = null) {
     if (!targetEl) return;
+
+    ensureParagraphSeparator();
 
     if (e.key === 'Tab') {
         e.preventDefault();
@@ -111,17 +123,31 @@ function buildParagraphHtmlFromPlainText(text) {
         .replace(/[\u00A0\u200B\uFEFF]/g, ' ')
         .replace(/\r\n/g, '\n')
         .replace(/\r/g, '\n');
-    const lines = normalized.split('\n');
-    if (lines.length === 1) {
-        return escapePlainHtml(lines[0]);
+    const rawLines = normalized.split('\n');
+    if (rawLines.length === 1) {
+        return escapePlainHtml(rawLines[0]);
     }
 
-    return lines
-        .map((line) => {
-            const trimmed = line.trim();
-            return trimmed ? `<p>${escapePlainHtml(line)}</p>` : '<p><br></p>';
-        })
-        .join('');
+    // Collapse multiple consecutive blank lines to a single paragraph spacer and trim edge blanks
+    const compact = [];
+    let lastWasBlank = true;
+    for (const line of rawLines) {
+        const isBlank = !line.trim();
+        if (isBlank) {
+            if (!lastWasBlank) {
+                compact.push('<p><br></p>');
+                lastWasBlank = true;
+            }
+        } else {
+            compact.push(`<p>${escapePlainHtml(line)}</p>`);
+            lastWasBlank = false;
+        }
+    }
+    if (compact.length > 0 && compact[compact.length - 1] === '<p><br></p>') {
+        compact.pop();
+    }
+
+    return compact.join('');
 }
 
 const ALLOWED_PASTE_TAGS = new Set([
@@ -370,12 +396,18 @@ export function stripForeignStylesInEditor(editorEl) {
     });
 
     // 3. Remove style, class, face, size, color, bgcolor, id, and other external attributes from all descendants
+    // Preserve ONLY safe editorial block alignment (text-align) and indentation (margin-left) for toolbar controls.
     const FOREIGN_ATTRS = ['style', 'class', 'face', 'size', 'color', 'bgcolor', 'id', 'lang', 'dir', 'align'];
     editorEl.querySelectorAll('*').forEach((el) => {
         if (el.tagName === 'BR' || el.tagName === 'HR') {
             Array.from(el.attributes).forEach((attr) => el.removeAttribute(attr.name));
             return;
         }
+
+        const rawAlign = (el.style?.textAlign || el.getAttribute('align') || '').toLowerCase().trim();
+        const rawIndent = (el.style?.marginLeft || '').trim();
+        const isBlock = ['P', 'DIV', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'LI'].includes(el.tagName);
+
         FOREIGN_ATTRS.forEach((attr) => {
             if (el.hasAttribute(attr)) {
                 el.removeAttribute(attr);
@@ -387,6 +419,19 @@ export function stripForeignStylesInEditor(editorEl) {
                 el.removeAttribute(attr.name);
             }
         });
+
+        if (isBlock) {
+            const kept = [];
+            if (['left', 'center', 'right', 'justify'].includes(rawAlign)) {
+                kept.push(`text-align: ${rawAlign};`);
+            }
+            if (/^[0-9.]+(?:px|em|rem|%)$/i.test(rawIndent)) {
+                kept.push(`margin-left: ${rawIndent};`);
+            }
+            if (kept.length > 0) {
+                el.setAttribute('style', kept.join(' '));
+            }
+        }
     });
 
     // 4. Unwrap any remaining <font>, attribute-less <span>, or non-semantic styling wrappers
@@ -429,6 +474,7 @@ function insertHtmlFallback(targetEl, html) {
 
 export function handleRichEditorPaste(e, onSync = null, editorEl = null) {
     e.preventDefault();
+    ensureParagraphSeparator();
     const targetEl =
         editorEl ||
         e.currentTarget ||

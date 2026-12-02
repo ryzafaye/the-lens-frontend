@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
 import PortalLayout from '../../layouts/PortalLayout.vue';
 import ArticleRichToolbar from '../../components/ArticleRichToolbar.vue';
+import LensDropdown from '../../components/LensDropdown.vue';
 import {
     getOfficerManageArticles,
     publishOfficerArticle,
@@ -40,9 +41,12 @@ const activeArticle = ref(null);
 
 // Edit modal
 const isEditOpen = ref(false);
+const editHeadlineRef = ref(null);
+const editExcerptRef = ref(null);
 const editBodyRef = ref(null);
 const editCoverInputRef = ref(null);
 const isSavingEdit = ref(false);
+const editSnapshot = ref(null);
 const editForm = ref({
     id: null,
     title: '',
@@ -52,12 +56,14 @@ const editForm = ref({
     coverPreview: '',
     coverFile: null,
     removeCover: false,
-    isFeatured: false,
     tab: '',
     isArchived: false,
 });
 
 const categoriesList = ['All', 'News', 'Feature', 'Opinion', 'Science & Technology', 'Literature'];
+const editCategoryOptions = computed(() =>
+    categoriesList.filter((c) => c !== 'All').map((c) => ({ value: c, label: c }))
+);
 
 const tabCounts = computed(() => ({
     published: articles.value.filter(a => a.tab === 'published').length,
@@ -119,6 +125,28 @@ function closeViewer() {
     activeArticle.value = null;
 }
 
+function autoResizeEditField(el, minHeight = 44) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(minHeight, el.scrollHeight)}px`;
+}
+
+function captureEditSnapshot() {
+    return JSON.stringify({
+        title: editForm.value.title.trim(),
+        category: String(editForm.value.category || ''),
+        excerpt: editForm.value.excerpt.trim(),
+        content: String(editBodyRef.value?.innerHTML ?? editForm.value.content ?? '').trim(),
+        removeCover: Boolean(editForm.value.removeCover),
+        hasNewCoverFile: Boolean(editForm.value.coverFile),
+    });
+}
+
+function hasUnsavedEditChanges() {
+    if (!editSnapshot.value) return false;
+    return captureEditSnapshot() !== editSnapshot.value;
+}
+
 function openEditModal(article) {
     closeViewer();
     editForm.value = {
@@ -130,7 +158,6 @@ function openEditModal(article) {
         coverPreview: article.image || '',
         coverFile: null,
         removeCover: false,
-        isFeatured: Boolean(article.isFeatured),
         tab: article.tab || '',
         isArchived: Boolean(article.isArchived),
     };
@@ -139,12 +166,39 @@ function openEditModal(article) {
         if (editBodyRef.value) {
             editBodyRef.value.innerHTML = editForm.value.content;
         }
+        autoResizeEditField(editHeadlineRef.value, 46);
+        autoResizeEditField(editExcerptRef.value, 54);
+        editSnapshot.value = captureEditSnapshot();
     });
 }
 
-function closeEditModal() {
+function closeEditModal(force = true) {
+    if (!force) {
+        requestCloseEditModal();
+        return;
+    }
     isEditOpen.value = false;
     editForm.value.coverFile = null;
+    editSnapshot.value = null;
+}
+
+async function requestCloseEditModal() {
+    if (isSavingEdit.value) return;
+    syncEditBody();
+    if (hasUnsavedEditChanges()) {
+        const wantsSave = await confirmAction({
+            title: 'Save Unsaved Changes?',
+            message: 'You have unsaved edits to this article. Do you want to save them before closing?',
+            confirmText: 'Save & Close',
+            cancelText: 'Discard Changes',
+            type: 'maroon',
+        });
+        if (wantsSave) {
+            await saveEdit();
+            return;
+        }
+    }
+    closeEditModal(true);
 }
 
 function syncEditBody() {
@@ -194,13 +248,10 @@ async function saveEdit() {
         } else if (editForm.value.removeCover) {
             fd.append('remove_cover', '1');
         }
-        if (editForm.value.tab === 'published' && !editForm.value.isArchived) {
-            fd.append('is_featured', editForm.value.isFeatured ? '1' : '0');
-        }
 
         await updateOfficerArticle(editForm.value.id, fd);
         showToast('Article updated.', 'success');
-        closeEditModal();
+        closeEditModal(true);
         await loadArticles(true);
     } catch (err) {
         showToast(err?.response?.data?.message || 'Failed to save changes.', 'error');
@@ -351,12 +402,12 @@ onUnmounted(() => {
             </div>
 
             <div v-else class="manage-articles-list">
-                <article v-for="art in filteredArticles" :key="art.id" class="manage-article-card">
+                <article v-for="art in filteredArticles" :key="art.id" class="manage-article-card" :class="{ 'has-top-tools': art.tab === 'published' }">
                     <!-- Upper-Right Top Headline Star Toggle (Published only) -->
                     <button
                         v-if="art.tab === 'published'"
                         type="button"
-                        class="btn-star-top"
+                        class="btn-star-top btn-star-corner"
                         :class="{ featured: art.isFeatured }"
                         :title="art.isFeatured ? 'Unpin Top Headline' : 'Pin as Top Headline'"
                         :aria-label="art.isFeatured ? 'Unpin Top Headline' : 'Pin as Top Headline'"
@@ -402,9 +453,9 @@ onUnmounted(() => {
                     </div>
 
                     <div class="card-actions" @click.stop>
-                        <!-- Published tab: Maroon Unpublish + 3-dots menu (Edit, Archive, Permanently Delete) -->
+                        <!-- Published tab: Maroon Unpublish + 3-dots side-by-side -->
                         <template v-if="art.tab === 'published'">
-                            <button type="button" class="btn-act primary" @click="runLifecycleAction(art, 'unpublish')">
+                            <button type="button" class="btn-act primary btn-unpublish" @click="runLifecycleAction(art, 'unpublish')">
                                 Unpublish
                             </button>
                             <div class="more-menu-wrap">
@@ -515,8 +566,8 @@ onUnmounted(() => {
                         </button>
                     </div>
                     <div class="modal-scroll-body viewer-scroll-body">
-                        <img v-if="activeArticle.image" :src="activeArticle.image" :alt="activeArticle.title" class="viewer-cover-img">
                         <p v-if="activeArticle.excerpt" class="viewer-excerpt">{{ activeArticle.excerpt }}</p>
+                        <img v-if="activeArticle.image" :src="activeArticle.image" :alt="activeArticle.title" class="viewer-cover-img">
                         <div class="viewer-html-body" v-html="formatCleanArticleContent(activeArticle.content)"></div>
                     </div>
                     <div class="modal-foot">
@@ -529,72 +580,101 @@ onUnmounted(() => {
             </div>
 
             <!-- Edit Modal -->
-            <div v-if="isEditOpen" class="modal-overlay active" @click.self="closeEditModal">
+            <div v-if="isEditOpen" class="modal-overlay active" @click.self="requestCloseEditModal">
                 <div class="modal-card-wide edit-modal-card">
                     <div class="modal-head edit-modal-head">
                         <h2 class="edit-modal-title">Edit Article</h2>
-                        <button type="button" class="logout-modal-close-btn" aria-label="Close editor" @click="closeEditModal">
+                        <button type="button" class="logout-modal-close-btn" aria-label="Close editor" @click="requestCloseEditModal">
                             <i class="fa-solid fa-xmark"></i>
                         </button>
                     </div>
                     <div class="modal-scroll-body edit-scroll-body">
-                        <div class="edit-field">
-                            <label>Headline</label>
-                            <input v-model="editForm.title" type="text" class="edit-input edit-headline-input" placeholder="Article headline...">
-                        </div>
-                        <div class="edit-two-col">
+                        <div class="edit-composer-shell">
+                            <!-- Headline (Auto-resizing textarea) -->
                             <div class="edit-field">
-                                <label>Category</label>
-                                <select v-model="editForm.category" class="edit-input">
-                                    <option v-for="c in categoriesList.filter(x => x !== 'All')" :key="c" :value="c">{{ c }}</option>
-                                </select>
+                                <label for="edit-article-headline">Headline</label>
+                                <textarea
+                                    id="edit-article-headline"
+                                    ref="editHeadlineRef"
+                                    v-model="editForm.title"
+                                    rows="1"
+                                    maxlength="255"
+                                    class="edit-input edit-headline-input edit-autoresize"
+                                    placeholder="Write your headline here..."
+                                    @input="editForm.title = editForm.title.replace(/[\r\n]+/g, ' '); autoResizeEditField(editHeadlineRef, 46)"
+                                ></textarea>
                             </div>
+
+                            <!-- Section Category Dropdown -->
                             <div class="edit-field">
-                                <label>Excerpt</label>
-                                <input v-model="editForm.excerpt" type="text" class="edit-input" placeholder="Short article summary...">
-                            </div>
-                        </div>
-                        <div class="edit-field">
-                            <label>Cover Photo (Optional)</label>
-                            <div class="edit-cover-box">
-                                <img v-if="editForm.coverPreview" :src="editForm.coverPreview" alt="Cover preview" class="edit-cover-thumb">
-                                <div class="edit-cover-actions">
-                                    <input ref="editCoverInputRef" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;" @change="onEditCoverChange">
-                                    <button type="button" class="btn-act" @click="editCoverInputRef?.click()">
-                                        <i class="fa-regular fa-image"></i>
-                                        {{ editForm.coverPreview ? 'Replace Cover' : 'Upload Cover' }}
-                                    </button>
-                                    <button v-if="editForm.coverPreview" type="button" class="btn-act danger" @click="clearEditCover">
-                                        <i class="fa-regular fa-trash-can"></i>
-                                        Remove Cover
-                                    </button>
+                                <label>Section Category</label>
+                                <div class="edit-category-dropdown-wrap">
+                                    <LensDropdown
+                                        v-model="editForm.category"
+                                        :options="editCategoryOptions"
+                                        placeholder="Select category"
+                                        :searchable="false"
+                                        aria-label="Article section category"
+                                    />
                                 </div>
                             </div>
-                        </div>
-                        <label v-if="editForm.tab === 'published' && !editForm.isArchived" class="edit-feature-toggle">
-                            <input v-model="editForm.isFeatured" type="checkbox">
-                            <span>
-                                <strong>Feature as Homepage Top Headline</strong>
-                                <small>Pin this article as the homepage hero story (automatically unpins the previous Top Headline).</small>
-                            </span>
-                        </label>
-                        <div class="edit-field">
-                            <label>Body</label>
-                            <div class="edit-editor-box">
-                                <ArticleRichToolbar :target="editBodyRef" sticky-top="0px" @change="syncEditBody" />
-                                <div
-                                    ref="editBodyRef"
-                                    class="edit-rich-body"
-                                    contenteditable="true"
-                                    @input="syncEditBody"
-                                    @keydown="(e) => handleRichEditorKeydown(e, editBodyRef, syncEditBody)"
-                                    @paste="(e) => handleRichEditorPaste(e, syncEditBody, editBodyRef)"
-                                ></div>
+
+                            <!-- Excerpt (Directly under Category, auto-resizing) -->
+                            <div class="edit-field">
+                                <label for="edit-article-excerpt">Excerpt</label>
+                                <textarea
+                                    id="edit-article-excerpt"
+                                    ref="editExcerptRef"
+                                    v-model="editForm.excerpt"
+                                    rows="2"
+                                    maxlength="255"
+                                    class="edit-input edit-autoresize"
+                                    placeholder="Write a brief excerpt or teaser..."
+                                    @input="autoResizeEditField(editExcerptRef, 54)"
+                                ></textarea>
+                            </div>
+
+                            <!-- Cover Photo -->
+                            <div class="edit-field">
+                                <label>Cover Photo (Optional)</label>
+                                <div class="edit-cover-box">
+                                    <img v-if="editForm.coverPreview" :src="editForm.coverPreview" alt="Cover preview" class="edit-cover-thumb">
+                                    <div class="edit-cover-actions">
+                                        <input ref="editCoverInputRef" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;" @change="onEditCoverChange">
+                                        <button type="button" class="btn-act" @click="editCoverInputRef?.click()">
+                                            <i class="fa-regular fa-image"></i>
+                                            {{ editForm.coverPreview ? 'Replace Cover' : 'Upload Cover' }}
+                                        </button>
+                                        <button v-if="editForm.coverPreview" type="button" class="btn-act danger" @click="clearEditCover">
+                                            <i class="fa-regular fa-trash-can"></i>
+                                            Remove Cover
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Rich Body Editor (Matches Write / Publish Article) -->
+                            <div class="edit-field">
+                                <label>Article Body</label>
+                                <div class="edit-editor-box">
+                                    <ArticleRichToolbar :target="editBodyRef" sticky-top="0px" @change="syncEditBody" />
+                                    <div
+                                        ref="editBodyRef"
+                                        class="edit-rich-body"
+                                        contenteditable="true"
+                                        @input="syncEditBody"
+                                        @keyup="syncEditBody"
+                                        @cut="syncEditBody"
+                                        @blur="syncEditBody"
+                                        @keydown="(e) => handleRichEditorKeydown(e, editBodyRef, syncEditBody)"
+                                        @paste="(e) => handleRichEditorPaste(e, syncEditBody, editBodyRef)"
+                                    ></div>
+                                </div>
                             </div>
                         </div>
                     </div>
                     <div class="modal-foot">
-                        <button type="button" class="btn-act" @click="closeEditModal">Cancel</button>
+                        <button type="button" class="btn-act" @click="requestCloseEditModal">Cancel</button>
                         <button type="button" class="btn-act primary" :disabled="isSavingEdit" @click="saveEdit">
                             <i class="fa-regular fa-floppy-disk"></i>
                             {{ isSavingEdit ? 'Saving…' : 'Save Changes' }}
@@ -626,14 +706,17 @@ onUnmounted(() => {
 .manage-search-box input { width: 100%; border: none; outline: none; padding: 10px 0; font-size: 0.88rem; color: #101828; background: transparent; }
 .manage-select { background: #fff; border: 1.5px solid #d0d5dd; border-radius: 10px; padding: 9px 14px; font-size: 0.86rem; font-weight: 600; color: #344054; outline: none; cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .manage-select:focus { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
-.manage-empty-box { background: #fff; border: 1px solid #eaecf0; border-radius: 14px; padding: 64px 24px; text-align: center; color: #667085; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04); }
+.manage-empty-box { min-height: 540px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fff; border: 1px solid #eaecf0; border-radius: 14px; padding: 64px 24px; text-align: center; color: #667085; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04); box-sizing: border-box; }
 .manage-empty-box i { font-size: 2.2rem; color: #98a2b3; margin-bottom: 10px; display: block; }
 .manage-empty-box h3 { font-size: 1.05rem; font-weight: 700; color: #101828; margin: 0 0 4px; }
 .manage-empty-box p { font-size: 0.86rem; margin: 0; }
-.manage-articles-list { display: flex; flex-direction: column; gap: 16px; }
-.manage-article-card { position: relative; background: #fff; border: 1.5px solid #eaecf0; border-radius: 12px; padding: 22px 60px 22px 26px; display: flex; align-items: center; justify-content: space-between; gap: 22px; flex-wrap: wrap; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04); transition: border-color 0.16s ease, box-shadow 0.16s ease; }
+.manage-articles-list { min-height: 540px; display: flex; flex-direction: column; gap: 16px; }
+.manage-article-card { position: relative; background: #fff; border: 1.5px solid #eaecf0; border-radius: 12px; padding: 22px 26px; display: flex; align-items: center; justify-content: space-between; gap: 22px; flex-wrap: wrap; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04); transition: border-color 0.16s ease, box-shadow 0.16s ease; }
+.manage-article-card.has-top-tools { padding-top: 22px; padding-right: 68px; }
+.manage-article-card.has-top-tools .card-actions { align-self: center; margin-top: 0; }
 .manage-article-card:hover { border-color: #5c0a18; box-shadow: 0 6px 18px rgba(92, 10, 24, 0.09); }
-.btn-star-top { position: absolute; top: 16px; right: 16px; width: 34px; height: 34px; border-radius: 8px; border: 1px solid #d0d5dd; background: #fff; color: #667085; display: inline-flex; align-items: center; justify-content: center; font-size: 1rem; cursor: pointer; transition: all 0.15s ease; }
+.btn-star-corner { position: absolute; top: 14px; right: 14px; z-index: 5; }
+.btn-star-top { width: 34px; height: 34px; border-radius: 8px; border: 1px solid #d0d5dd; background: #fff; color: #667085; display: inline-flex; align-items: center; justify-content: center; font-size: 1rem; cursor: pointer; transition: all 0.15s ease; }
 .btn-star-top:hover { border-color: #5c0a18; color: #5c0a18; background: #fdf2f4; }
 .btn-star-top.featured { border-color: #5c0a18; background: #5c0a18; color: #ffffff; box-shadow: 0 2px 8px rgba(92, 10, 24, 0.25); }
 .btn-star-top.featured:hover { background: #780c1a; border-color: #780c1a; }
@@ -662,6 +745,7 @@ onUnmounted(() => {
 .btn-act.primary:hover { background: #780c1a; border-color: #780c1a; color: #fff; transform: translateY(-1px); box-shadow: 0 4px 10px rgba(92, 10, 24, 0.30); }
 .btn-act.danger { color: #b42318; border-color: #fecaca; background: #fef2f2; }
 .btn-act.danger:hover { background: #fee2e2; border-color: #d92d20; color: #991b1b; }
+.btn-unpublish { min-width: 108px; height: 34px; padding: 0 14px; justify-content: center; }
 .btn-icon-only { width: 34px; height: 34px; padding: 0; justify-content: center; }
 .btn-more-dots { width: 34px; height: 34px; padding: 0; justify-content: center; }
 .more-menu-wrap { position: relative; }
@@ -677,9 +761,9 @@ onUnmounted(() => {
 .edit-feature-toggle span { display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; color: #101828; }
 .edit-feature-toggle small { font-size: 0.76rem; color: #667085; }
 
-.modal-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1200; display: flex; align-items: center; justify-content: center; padding: 20px; }
-.modal-card-wide { position: relative; background: #fff; border: 1px solid #5c0a18; border-radius: 14px; width: 100%; max-width: 820px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22); }
-.edit-modal-card { max-width: 960px; max-height: 92vh; }
+.modal-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1200; display: flex; align-items: center; justify-content: center; padding: 14px; }
+.modal-card-wide { position: relative; background: #fff; border: 1px solid #5c0a18; border-radius: 14px; width: 96%; max-width: 1040px; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22); }
+.edit-modal-card { width: 96vw !important; max-width: 1400px !important; min-height: 82vh; max-height: 94vh; }
 .modal-head { position: relative; padding: 22px 58px 18px 28px; border-bottom: 1px solid #eaecf0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: #fff; }
 .modal-head :deep(.logout-modal-close-btn),
 .modal-head .logout-modal-close-btn { transition: transform 0.2s ease, background-color 0.15s ease, color 0.15s ease !important; }
@@ -688,28 +772,66 @@ onUnmounted(() => {
 .viewer-headline { margin: 0; font-family: var(--font-heading, 'Merriweather', Georgia, serif); font-size: 1.55rem; font-weight: 800; line-height: 1.3; color: #101828; }
 .modal-scroll-body { padding: 26px 32px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; }
 .modal-foot { padding: 16px 32px; border-top: 1px solid #eaecf0; display: flex; justify-content: flex-end; gap: 10px; background: #fafbfc; }
-.viewer-cover-img { width: 100%; max-height: 360px; object-fit: cover; border-radius: 10px; border: 1px solid #eaecf0; }
+.viewer-cover-img { width: auto; max-width: 100%; max-height: 460px; height: auto; object-fit: contain; display: block; margin: 0 auto; border-radius: 10px; background: transparent; border: none; }
 .viewer-excerpt { font-style: italic; color: #475467; margin: 0; padding: 14px 18px; border-left: 3px solid #5c0a18; background: #fdfafb; border-radius: 0 8px 8px 0; font-size: 0.96rem; line-height: 1.65; }
-.viewer-html-body { font-family: 'DM Sans', sans-serif !important; font-size: 1.02rem; line-height: 1.85; color: #1d2939 !important; max-width: 72ch; }
-.viewer-html-body :deep(p) { margin: 0 0 1.15em; }
+.viewer-html-body { font-family: 'DM Sans', sans-serif !important; font-size: 1.05rem !important; line-height: 1.75 !important; color: #1f2937 !important; max-width: 72ch; text-align: justify; text-justify: inter-word; }
+.viewer-html-body :deep(p),
+.viewer-html-body :deep(div) { margin: 0 !important; padding: 0 !important; line-height: inherit !important; min-height: 1.75em; text-align: justify; text-justify: inter-word; }
 .viewer-html-body :deep(h2),
 .viewer-html-body :deep(h3) { margin: 1.4em 0 0.6em; }
-.edit-two-col { display: grid; grid-template-columns: 220px 1fr; gap: 16px; }
-@media (max-width: 640px) { .edit-two-col { grid-template-columns: 1fr; } }
+.edit-composer-shell { display: flex; flex-direction: column; gap: 18px; background: #fff; border: 1px solid #5c0a18; border-radius: 12px; padding: 24px 28px; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04); }
+.edit-category-dropdown-wrap { max-width: 280px; }
 .edit-field { display: flex; flex-direction: column; gap: 8px; }
 .edit-field label { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #475467; }
-.edit-input { padding: 11px 14px; border: 1.5px solid #d0d5dd; border-radius: 10px; font-size: 0.92rem; font-family: 'DM Sans', sans-serif; color: #101828; outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.edit-input { width: 100%; box-sizing: border-box; padding: 11px 14px; border: 1.5px solid #d0d5dd; border-radius: 10px; font-size: 0.92rem; font-family: 'DM Sans', sans-serif; color: #101828; outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.edit-autoresize { resize: none; overflow: hidden; line-height: 1.45; }
 .edit-input:hover { border-color: #98a2b3; }
 .edit-input:focus { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
-.edit-headline-input { font-family: var(--font-heading, 'Merriweather', Georgia, serif); font-weight: 700; font-size: 1.2rem; padding: 14px 16px; }
+.edit-headline-input { font-family: var(--font-heading, 'Merriweather', Georgia, serif); font-weight: 700; font-size: 1.25rem; line-height: 1.35; padding: 14px 16px; }
 .edit-cover-box { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border: 1.5px dashed #d0d5dd; border-radius: 10px; padding: 14px 16px; background: #fafbfc; }
 .edit-cover-thumb { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid #eaecf0; }
 .edit-cover-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .edit-editor-box { border: 1.5px solid #d0d5dd; border-radius: 10px; overflow: visible; background: #fff; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .edit-editor-box:hover { border-color: #98a2b3; }
 .edit-editor-box:focus-within { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
-.edit-rich-body { min-height: 360px; padding: 18px 20px; outline: none; font-family: 'DM Sans', sans-serif !important; font-size: 1.02rem !important; line-height: 1.8 !important; color: #1f2937 !important; }
-.edit-rich-body :deep(p) { margin: 0 0 1em; }
+.edit-rich-body { min-height: 440px; padding: 18px 20px; outline: none; font-family: 'DM Sans', sans-serif !important; font-size: 1.05rem !important; line-height: 1.75 !important; color: #1f2937 !important; text-align: justify; text-justify: inter-word; }
+.edit-rich-body :deep(p),
+.edit-rich-body :deep(div) { margin: 0 !important; padding: 0 !important; line-height: inherit !important; min-height: 1.75em; text-align: justify; text-justify: inter-word; }
+.edit-rich-body :deep(h2),
+.viewer-html-body :deep(h2) { font-size: 1.4rem !important; font-weight: 700 !important; line-height: 1.3 !important; margin: 1.2em 0 0.5em !important; }
+.edit-rich-body :deep(h3),
+.viewer-html-body :deep(h3) { font-size: 1.2rem !important; font-weight: 700 !important; line-height: 1.35 !important; margin: 1em 0 0.45em !important; }
+.edit-rich-body :deep(blockquote),
+.viewer-html-body :deep(blockquote) { border-left: 3px solid #5c0a18 !important; padding: 10px 16px !important; font-style: italic !important; color: #475467 !important; margin: 14px 0 !important; background-color: #fafbfc !important; border-radius: 0 6px 6px 0 !important; }
+.edit-rich-body :deep(ul),
+.viewer-html-body :deep(ul) { list-style-type: disc !important; padding-left: 28px !important; margin: 10px 0 14px !important; }
+.edit-rich-body :deep(ol),
+.viewer-html-body :deep(ol) { list-style-type: decimal !important; padding-left: 28px !important; margin: 10px 0 14px !important; }
+.edit-rich-body :deep(li),
+.viewer-html-body :deep(li) { margin-bottom: 5px !important; }
+.edit-rich-body :deep(strong),
+.edit-rich-body :deep(b),
+.viewer-html-body :deep(strong),
+.viewer-html-body :deep(b) { font-weight: 700 !important; }
+.edit-rich-body :deep(em),
+.edit-rich-body :deep(i),
+.viewer-html-body :deep(em),
+.viewer-html-body :deep(i) { font-style: italic !important; }
+.edit-rich-body :deep(u),
+.viewer-html-body :deep(u) { text-decoration: underline !important; }
+.edit-rich-body :deep(s),
+.edit-rich-body :deep(del),
+.edit-rich-body :deep(strike),
+.viewer-html-body :deep(s),
+.viewer-html-body :deep(del) { text-decoration: line-through !important; }
+.edit-rich-body :deep(sub),
+.viewer-html-body :deep(sub) { vertical-align: sub !important; font-size: 0.78em !important; }
+.edit-rich-body :deep(sup),
+.viewer-html-body :deep(sup) { vertical-align: super !important; font-size: 0.78em !important; }
+.edit-rich-body :deep(hr),
+.viewer-html-body :deep(hr) { border: none !important; border-top: 1px solid #d0d5dd !important; margin: 16px 0 !important; }
+.edit-rich-body :deep(a),
+.viewer-html-body :deep(a) { color: #5c0a18 !important; text-decoration: underline !important; }
 .edit-rich-body :deep(*),
 .viewer-html-body :deep(*) { font-family: 'DM Sans', sans-serif !important; color: inherit !important; background-color: transparent !important; }
 .edit-rich-body :deep(:is(h1, h2, h3, h4)),

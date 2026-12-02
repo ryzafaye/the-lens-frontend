@@ -386,14 +386,29 @@
     margin: 0.75rem 0 0.35rem 0 !important;
 }
 
-/* Uniform Editorial Typography across Rich Editors & Article Readers */
+/* Uniform Editorial Typography & Consistent Cursor-Height Paragraph Spacing across Rich Editors & Article Readers */
 .rich-editor-content,
 .edit-rich-body,
 .viewer-html-body,
 .article-content,
 .manuscript-body-text {
     font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-size: 1.05rem !important;
+    line-height: 1.75 !important;
     color: #1f2937 !important;
+}
+
+.rich-editor-content :is(p, div),
+.edit-rich-body :is(p, div),
+.viewer-html-body :is(p, div),
+.article-content :is(p, div),
+.manuscript-body-text :is(p, div) {
+    margin: 0 !important;
+    padding: 0 !important;
+    line-height: inherit !important;
+    min-height: 1.75em;
+    text-align: justify;
+    text-justify: inter-word;
 }
 
 .rich-editor-content *,

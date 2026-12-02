@@ -355,7 +355,9 @@ onMounted(() => {
 .edit-field label { font-size: 0.82rem; font-weight: 700; color: #344054; }
 .edit-input { padding: 9px 12px; border: 1px solid #d0d5dd; border-radius: 8px; font-size: 0.9rem; font-family: 'DM Sans', sans-serif; color: #101828; }
 .edit-editor-box { border: 1px solid #d0d5dd; border-radius: 8px; overflow: hidden; }
-.edit-rich-body { min-height: 220px; padding: 14px; outline: none; font-family: 'DM Sans', sans-serif !important; font-size: 0.96rem !important; line-height: 1.75 !important; color: #1f2937 !important; }
+.edit-rich-body { min-height: 220px; padding: 14px; outline: none; font-family: 'DM Sans', sans-serif !important; font-size: 1.05rem !important; line-height: 1.75 !important; color: #1f2937 !important; text-align: justify; text-justify: inter-word; }
+.edit-rich-body :deep(p),
+.edit-rich-body :deep(div) { margin: 0 !important; padding: 0 !important; line-height: inherit !important; min-height: 1.75em; text-align: justify; text-justify: inter-word; }
 .edit-rich-body :deep(*) { font-family: 'DM Sans', sans-serif !important; color: inherit !important; background-color: transparent !important; }
 .edit-rich-body :deep(:is(h1, h2, h3, h4)),
 .edit-rich-body :deep(:is(h1, h2, h3, h4) *) { font-family: 'Merriweather', Georgia, serif !important; color: #101828 !important; }

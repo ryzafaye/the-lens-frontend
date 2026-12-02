@@ -254,7 +254,7 @@ onUnmounted(() => {
                     </figure>
 
                     <!-- Sanitized Article Body -->
-                    <div class="modal-body article-content prose prose-stone max-w-none" v-html="formatCleanArticleContent(article?.content)"></div>
+                    <div class="modal-body article-content" v-html="formatCleanArticleContent(article?.content)"></div>
 
                     <!-- Engagement & Sharing Row: Views -> Like -> Share -> Add to favorites? -->
                     <div class="modal-engagement-row flex flex-wrap items-center justify-between gap-4">

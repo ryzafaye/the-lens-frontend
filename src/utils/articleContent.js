@@ -109,15 +109,33 @@ export function formatCleanArticleContent(rawContent) {
     const hasHtmlTags = /<\/?(?:div|p|br|h[1-6]|blockquote|ul|ol|li|strong|b|em|i|u|s|del|strike|sub|sup|a|hr)[^>]*>/i.test(content);
 
     if (hasHtmlTags) {
-        // Convert any <div><br></div> spacers into <p><br></p> and convert bare text chunks split by \n into <p>
+        // Normalize empty block spacers consistently to <p><br></p>
         content = content
             .replace(/<div[^>]*>\s*(?:<br\s*\/?>|&nbsp;|\u00A0|\s)*<\/div>/gi, '<p><br></p>')
             .replace(/<p[^>]*>\s*(?:<br\s*\/?>|&nbsp;|\u00A0|\s)*<\/p>/gi, '<p><br></p>');
 
-        // Handle legacy mixed HTML + bare newline paragraphs (from Article::cleanArticleBodyText)
+        // Handle legacy mixed HTML + bare newline paragraph separators (from Article::cleanArticleBodyText)
         content = content.replace(/([^>\n])\n{2,}([^<\n])/g, '$1<p><br></p>$2');
         content = content.replace(/(<\/(?:div|p|h[1-6]|blockquote|ul|ol)>)\n{2,}/gi, '$1<p><br></p>');
         content = content.replace(/\n{2,}(<(?:div|p|h[1-6]|blockquote|ul|ol)\b)/gi, '<p><br></p>$1');
+
+        // Remove raw inter-block formatting newlines so DOM spacing stays pure
+        content = content.replace(/>\n+</g, '><');
+
+        // Ensure leading bare text before the first block element is wrapped in <p>
+        const leadMatch = content.match(/^([^<]+)(<(?:p|div|h[1-6]|blockquote|ul|ol|hr)\b[\s\S]*)$/i);
+        if (leadMatch && leadMatch[1].trim()) {
+            content = `<p>${leadMatch[1].trim()}</p>${leadMatch[2]}`;
+        }
+
+        // Ensure trailing bare text after the last closing block element is wrapped in <p>
+        const trailMatch = content.match(/^([\s\S]*<\/(?:p|div|h[1-6]|blockquote|ul|ol|hr)>)([^<]+)$/i);
+        if (trailMatch && trailMatch[2].trim()) {
+            content = `${trailMatch[1]}<p>${trailMatch[2].trim()}</p>`;
+        }
+
+        // Collapse multiple consecutive blank spacers to a single cursor-height paragraph gap
+        content = content.replace(/(?:<p><br><\/p>\s*){2,}/gi, '<p><br></p>');
 
         // Clean leading and trailing empty lines only (preserve internal paragraph spacing)
         content = content
@@ -267,6 +285,18 @@ export function sanitizeRichArticleHtml(rawHtml) {
             html = `<p>${leadingText}</p>` + html.slice(firstBlockMatch[1].length);
         } else {
             html = html.slice(firstBlockMatch[1].length);
+        }
+    } else if (!/<(?:p|div|h[1-6]|blockquote|ul|ol|hr)\b/i.test(html) && html.trim()) {
+        // Wrap single-block plain/inline HTML into <p> so paragraphs always start cleanly
+        html = `<p>${html.replace(/^(?:<br\s*\/?>|\s)+|(?:<br\s*\/?>|\s)+$/gi, '').trim()}</p>`;
+    }
+
+    // Wrap trailing bare text after final closing block tag into <p>
+    const trailingBlockMatch = html.match(/^([\s\S]*<\/(?:p|div|h[1-6]|blockquote|ul|ol|hr)>)([\s\S]+)$/i);
+    if (trailingBlockMatch && trailingBlockMatch[2].trim() && !/<(?:p|div|h[1-6]|blockquote|ul|ol|hr)\b/i.test(trailingBlockMatch[2])) {
+        const trailingText = trailingBlockMatch[2].replace(/^(?:<br\s*\/?>|\s)+|(?:<br\s*\/?>|\s)+$/gi, '').trim();
+        if (trailingText) {
+            html = `${trailingBlockMatch[1]}<p>${trailingText}</p>`;
         }
     }
 

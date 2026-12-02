@@ -140,8 +140,10 @@ apiClient.interceptors.response.use(
             !url.includes('/public/favorites')
         ) {
             clearApiCache();
-            if (url.includes('/staffer-submissions') || url.includes('/submit-article')) {
-                window.dispatchEvent(new CustomEvent('sidebar-counts-refresh'));
+            if (url.includes('/feedback-inbox')) {
+                window.dispatchEvent(new CustomEvent('sidebar-counts-refresh', { detail: { scope: 'feedback' } }));
+            } else if (url.includes('/staffer-submissions') || url.includes('/submit-article')) {
+                window.dispatchEvent(new CustomEvent('sidebar-counts-refresh', { detail: { scope: 'submissions' } }));
             }
         }
         return response;

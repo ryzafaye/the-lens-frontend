@@ -1,12 +1,17 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import PortalLayout from '../../layouts/PortalLayout.vue';
+import LensDropdown from '../../components/LensDropdown.vue';
 import { getOfficerFeedback, markOfficerFeedbackRead } from '../../services/api.js';
+import { setOfficerFeedbackUnreadCount } from '../../composables/useSidebarPendingCounts.js';
 import { currentUser } from '../../stores/auth.js';
 import { getRolePermissions } from '../../utils/permissions.js';
-import '../../assets/css/shared-feedback-inbox.css';
 
 const user = currentUser;
+const sortOptions = [
+    { value: 'newest', label: 'Newest' },
+    { value: 'oldest', label: 'Oldest' },
+];
 
 // RBAC: President, Executive Vice President, Editor-in-Chief, Associate Editor-in-Chief ONLY
 const canViewFeedback = computed(() => {
@@ -15,18 +20,17 @@ const canViewFeedback = computed(() => {
 
 // State
 const isLoading = ref(true);
+const isRefreshing = ref(false);
 const feedbackList = ref([]);
-const currentTab = ref('all'); // 'all' or 'unread'
-const currentSort = ref('newest'); // 'newest' or 'oldest'
+const currentTab = ref('all'); // 'all' | 'unread'
+const currentSort = ref('newest'); // 'newest' | 'oldest'
 const searchQuery = ref('');
-const activeMessageId = ref(null);
-const mobileViewingMessage = ref(false);
+const openedMessageId = ref(null);
 
 // Badges
 const countAll = computed(() => feedbackList.value.length);
 const countUnread = computed(() => feedbackList.value.filter(f => !f.isRead).length);
 
-// Helper for Initials
 function getInitials(name) {
     if (!name) return '';
     return name
@@ -38,11 +42,10 @@ function getInitials(name) {
         .toUpperCase();
 }
 
-// Filtered List
 const filteredList = computed(() => {
     const q = searchQuery.value.trim().toLowerCase();
 
-    let list = feedbackList.value.filter(item => {
+    const list = feedbackList.value.filter(item => {
         if (currentTab.value === 'unread' && item.isRead) return false;
 
         if (q) {
@@ -63,43 +66,63 @@ const filteredList = computed(() => {
     });
 });
 
-// Active Message
-const activeMessage = computed(() => {
-    if (!filteredList.value.length) return null;
-    return filteredList.value.find(f => f.id === activeMessageId.value) || filteredList.value[0];
+const openedIndex = computed(() => {
+    if (openedMessageId.value === null) return -1;
+    return filteredList.value.findIndex(f => String(f.id) === String(openedMessageId.value));
 });
 
-async function selectMessage(item) {
-    activeMessageId.value = item.id;
-    mobileViewingMessage.value = true;
-    if (!item.isRead) {
-        item.isRead = true;
-        try {
-            await markOfficerFeedbackRead(item.id);
-        } catch (err) {
-            console.warn('Failed to mark feedback as read:', err);
-        }
+const activeMessage = computed(() => {
+    if (openedIndex.value < 0) return null;
+    return filteredList.value[openedIndex.value] || null;
+});
+
+async function markAsRead(item) {
+    if (!item || item.isRead) return;
+    item.isRead = true;
+    setOfficerFeedbackUnreadCount(countUnread.value);
+    try {
+        await markOfficerFeedbackRead(item.id);
+    } catch (err) {
+        console.warn('Failed to mark feedback as read:', err);
     }
 }
 
-// Load Feedback
-async function loadFeedbacks() {
-    isLoading.value = true;
+async function openMessage(item) {
+    if (!item) return;
+    openedMessageId.value = item.id;
+    await markAsRead(item);
+}
+
+function closeMessage() {
+    openedMessageId.value = null;
+}
+
+function navigateThread(offset) {
+    const nextIdx = openedIndex.value + offset;
+    if (nextIdx >= 0 && nextIdx < filteredList.value.length) {
+        openMessage(filteredList.value[nextIdx]);
+    }
+}
+
+async function loadFeedbacks(forceFresh = false) {
+    if (feedbackList.value.length === 0) {
+        isLoading.value = true;
+    } else {
+        isRefreshing.value = true;
+    }
     try {
-        const res = await getOfficerFeedback(true);
+        const res = await getOfficerFeedback(forceFresh);
         if (res && Array.isArray(res.feedbacks)) {
             feedbackList.value = res.feedbacks;
         } else if (Array.isArray(res)) {
             feedbackList.value = res;
         }
-
-        if (feedbackList.value.length > 0 && !activeMessageId.value) {
-            activeMessageId.value = feedbackList.value[0].id;
-        }
+        setOfficerFeedbackUnreadCount(countUnread.value);
     } catch (err) {
         console.error('Failed to load feedback messages:', err);
     } finally {
         isLoading.value = false;
+        isRefreshing.value = false;
     }
 }
 
@@ -122,189 +145,228 @@ onMounted(() => {
                 </router-link>
             </div>
 
-            <div v-else class="feedback-inbox-container">
-                <!-- Page Header: Clean Title -->
-                <div class="feedback-header-row">
-                    <h1 class="feedback-page-title">Feedback Inbox</h1>
+            <div v-else class="gmail-inbox-shell">
+                <!-- Page Title -->
+                <div class="gmail-page-head">
+                    <h1 class="page-title">Feedback Inbox</h1>
                 </div>
 
-                <!-- Loading State -->
-                <div v-if="isLoading" class="loading-state-container" style="text-align: center; padding: 60px 0;">
-                    <i class="fa-solid fa-spinner fa-spin fa-2x" style="color: #5c0a18;"></i>
-                    <p style="margin-top: 12px; color: #667085; font-size: 0.95rem;">Loading feedback messages...</p>
+                <!-- Standard Portal Search & Sort Bar (Matches Manage Articles & Portal Pages) -->
+                <div class="manage-controls-bar">
+                    <div class="manage-search-box">
+                        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                        <input
+                            v-model="searchQuery"
+                            type="text"
+                            placeholder="Search by sender name, subject, or message content..."
+                            aria-label="Search feedback messages"
+                        >
+                        <button
+                            v-if="searchQuery"
+                            type="button"
+                            class="gmail-clear-btn"
+                            aria-label="Clear search"
+                            @click="searchQuery = ''"
+                        >
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+
+                    <div class="feedback-sort-dropdown-wrap">
+                        <LensDropdown
+                            v-model="currentSort"
+                            :options="sortOptions"
+                            placeholder="Sort"
+                            :searchable="false"
+                            aria-label="Sort feedback messages"
+                        />
+                    </div>
                 </div>
 
-                <!-- Clean Empty State when Inbox has no submissions -->
-                <div v-else-if="feedbackList.length === 0" class="feedback-empty-state" id="feedback-empty-state">
-                    <div class="feedback-empty-card">
-                        <div class="feedback-empty-icon-wrap">
+                <!-- Main Gmail Card Surface -->
+                <div class="gmail-surface-card">
+                    <!-- Gmail Category Tabs (Inbox / Unread) + Toolbar -->
+                    <div v-if="!activeMessage" class="gmail-top-bar">
+                        <div class="gmail-tabs" role="tablist">
+                            <button
+                                type="button"
+                                class="gmail-tab"
+                                :class="{ active: currentTab === 'all' }"
+                                role="tab"
+                                :aria-selected="currentTab === 'all'"
+                                @click="currentTab = 'all'"
+                            >
+                                <i class="fa-solid fa-inbox"></i>
+                                <span>Primary</span>
+                                <span class="gmail-tab-badge">{{ countAll }}</span>
+                            </button>
+                            <button
+                                type="button"
+                                class="gmail-tab"
+                                :class="{ active: currentTab === 'unread' }"
+                                role="tab"
+                                :aria-selected="currentTab === 'unread'"
+                                @click="currentTab = 'unread'"
+                            >
+                                <i class="fa-regular fa-envelope"></i>
+                                <span>Unread</span>
+                                <span v-if="countUnread > 0" class="gmail-tab-badge unread-pill">{{ countUnread }} new</span>
+                            </button>
+                        </div>
+
+                        <div class="gmail-toolbar-right">
+                            <span class="gmail-counter-text" v-if="filteredList.length > 0">
+                                1–{{ filteredList.length }} of {{ filteredList.length }}
+                            </span>
+                            <button
+                                type="button"
+                                class="gmail-icon-btn"
+                                title="Refresh inbox"
+                                aria-label="Refresh inbox"
+                                :disabled="isRefreshing"
+                                @click="loadFeedbacks(true)"
+                            >
+                                <i class="fa-solid fa-rotate-right" :class="{ 'fa-spin': isRefreshing }"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Loading State -->
+                    <div v-if="isLoading" class="gmail-state-box">
+                        <i class="fa-solid fa-spinner fa-spin fa-2x" style="color: #5c0a18;"></i>
+                        <p>Loading messages…</p>
+                    </div>
+
+                    <!-- Empty State -->
+                    <div v-else-if="filteredList.length === 0" class="gmail-state-box">
+                        <div class="gmail-empty-ico">
                             <i class="fa-regular fa-envelope-open"></i>
                         </div>
-                        <h2 class="feedback-empty-heading">No feedback messages yet</h2>
-                        <p class="feedback-empty-description">Reader responses and contact form submissions will appear here.</p>
+                        <h3>{{ feedbackList.length === 0 ? 'Your Feedback Inbox is empty' : 'No matching messages' }}</h3>
+                        <p>{{ feedbackList.length === 0 ? 'Reader submissions will appear here when received.' : 'Try clearing your search or switching back to Primary.' }}</p>
                     </div>
-                </div>
 
-                <!-- Inbox with Messages -->
-                <div v-else>
-                    <!-- Search, Filter, and Sort Controls Bar (Directly under Title) -->
-                    <div class="feedback-controls-bar" id="feedback-controls-bar">
-                        <div class="feedback-search-box">
-                            <i class="fa-solid fa-magnifying-glass feedback-search-icon"></i>
-                            <input
-                                v-model="searchQuery"
-                                type="text"
-                                id="feedback-search-input"
-                                class="feedback-search-input"
-                                placeholder="Search by sender name, subject, or message content..."
-                                aria-label="Search feedback messages"
-                            >
-                            <button
-                                v-if="searchQuery"
-                                type="button"
-                                id="feedback-search-clear"
-                                class="feedback-search-clear"
-                                aria-label="Clear search"
-                                @click="searchQuery = ''"
-                            >
-                                <i class="fa-solid fa-xmark"></i>
-                            </button>
-                        </div>
-
-                        <div class="feedback-filters-and-sort">
-                            <!-- Read Status Tabs -->
-                            <div class="feedback-filter-tabs" id="feedback-filter-tabs" role="tablist">
-                                <button
-                                    type="button"
-                                    class="tab-filter-btn"
-                                    :class="{ 'active': currentTab === 'all' }"
-                                    role="tab"
-                                    :aria-selected="currentTab === 'all'"
-                                    @click="currentTab = 'all'"
-                                >
-                                    <span>All</span>
-                                    <span class="tab-pill-count" id="count-tab-all">{{ countAll }}</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    class="tab-filter-btn"
-                                    :class="{ 'active': currentTab === 'unread' }"
-                                    role="tab"
-                                    :aria-selected="currentTab === 'unread'"
-                                    @click="currentTab = 'unread'"
-                                >
-                                    <span>Unread</span>
-                                    <span class="tab-pill-count" id="count-tab-unread">{{ countUnread }}</span>
-                                </button>
+                    <!-- Gmail Message List (Rows) -->
+                    <div v-else-if="!activeMessage" class="gmail-rows-list" role="listbox" aria-label="Feedback inbox list">
+                        <div
+                            v-for="item in filteredList"
+                            :key="item.id"
+                            class="gmail-row"
+                            :class="{ unread: !item.isRead, read: item.isRead }"
+                            role="option"
+                            tabindex="0"
+                            @click="openMessage(item)"
+                            @keydown.enter.prevent="openMessage(item)"
+                        >
+                            <div class="gmail-row-left">
+                                <span class="gmail-unread-dot" :class="{ visible: !item.isRead }" aria-hidden="true"></span>
+                                <div class="gmail-row-avatar" :class="{ anonymous: !item.name }">
+                                    <i v-if="!item.name" class="fa-regular fa-user"></i>
+                                    <span v-else>{{ getInitials(item.name) }}</span>
+                                </div>
+                                <span class="gmail-row-sender">
+                                    {{ item.name || 'Anonymous Reader' }}
+                                </span>
                             </div>
 
-                            <!-- Sort Dropdown (Newest / Oldest) -->
-                            <div class="feedback-sort-wrap">
-                                <label for="feedback-sort-select" class="feedback-sort-label">
-                                    <i class="fa-solid fa-arrow-down-short-wide"></i>
-                                    <span>Sort:</span>
-                                </label>
-                                <select id="feedback-sort-select" v-model="currentSort" class="feedback-sort-select" aria-label="Sort feedback messages">
-                                    <option value="newest">Newest</option>
-                                    <option value="oldest">Oldest</option>
-                                </select>
+                            <div class="gmail-row-mid">
+                                <span class="gmail-row-subject">{{ item.subject || 'Publication Feedback' }}</span>
+                                <span class="gmail-row-dash"> — </span>
+                                <span class="gmail-row-snippet">{{ item.message }}</span>
+                            </div>
+
+                            <div class="gmail-row-right">
+                                <button
+                                    v-if="!item.isRead"
+                                    type="button"
+                                    class="gmail-row-mark-btn"
+                                    title="Mark as read"
+                                    aria-label="Mark as read"
+                                    @click.stop="markAsRead(item)"
+                                >
+                                    <i class="fa-regular fa-envelope-open"></i>
+                                </button>
+                                <span class="gmail-row-date">{{ item.date || 'Recent' }}</span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Master-Detail Split Inbox Layout -->
-                    <div class="inbox-split-grid" id="inbox-split-grid" :class="{ 'mobile-viewing-message': mobileViewingMessage }">
-                        <!-- Left: Scrollable Message List -->
-                        <div class="inbox-list-pane">
-                            <div class="inbox-list-header">
-                                <span>All Submissions</span>
-                                <span class="inbox-list-count">{{ filteredList.length }} {{ filteredList.length === 1 ? 'message' : 'messages' }}</span>
-                            </div>
-                            <div v-if="filteredList.length === 0" class="inbox-empty-box">
-                                <i class="fa-regular fa-folder-open"></i>
-                                <p style="font-size: 0.85rem; font-weight: 600; color: #475467; margin: 0 0 4px 0;">No Messages Found</p>
-                                <p style="font-size: 0.76rem; color: #98a2b3; margin: 0;">Try adjusting your search query or filter tab.</p>
+                    <!-- Gmail Reading / Thread View -->
+                    <div v-else class="gmail-thread-view">
+                        <div class="gmail-thread-toolbar">
+                            <div class="gmail-thread-toolbar-left">
+                                <button type="button" class="gmail-back-btn" @click="closeMessage">
+                                    <i class="fa-solid fa-arrow-left"></i>
+                                    <span>Back to Inbox</span>
+                                </button>
+                                <span class="gmail-status-chip" :class="activeMessage.isRead ? 'is-read' : 'is-unread'">
+                                    <i :class="activeMessage.isRead ? 'fa-regular fa-envelope-open' : 'fa-solid fa-envelope'"></i>
+                                    {{ activeMessage.isRead ? 'Read' : 'Unread' }}
+                                </span>
                             </div>
 
-                            <div v-else class="inbox-scroll-list" id="inbox-scroll-list" role="listbox" aria-label="Feedback message list">
-                                <div
-                                    v-for="item in filteredList"
-                                    :key="item.id"
-                                    class="inbox-item-card"
-                                    :class="{ 'active': activeMessage?.id === item.id, 'unread': !item.isRead }"
-                                    @click="selectMessage(item)"
+                            <div class="gmail-thread-nav">
+                                <span class="gmail-counter-text">{{ openedIndex + 1 }} of {{ filteredList.length }}</span>
+                                <button
+                                    type="button"
+                                    class="gmail-icon-btn"
+                                    :disabled="openedIndex <= 0"
+                                    title="Newer / Previous message"
+                                    aria-label="Previous message"
+                                    @click="navigateThread(-1)"
                                 >
-                                    <div class="item-top-row">
-                                        <div class="item-sender-wrap">
-                                            <div class="item-sender-avatar" :class="{ anonymous: !item.name }">
-                                                <i v-if="!item.name" class="fa-regular fa-user"></i>
-                                                <span v-else>{{ getInitials(item.name) }}</span>
-                                            </div>
-                                            <span class="item-sender-name">{{ item.name || 'Anonymous Reader' }}</span>
-                                            <span v-if="!item.name" class="item-anon-badge">Anon</span>
-                                        </div>
-                                        <span class="item-time">{{ item.date || 'Recent' }}</span>
-                                    </div>
-                                    <div class="item-subject">{{ item.subject || 'Publication Feedback' }}</div>
-                                    <div class="item-snippet">{{ item.message }}</div>
-                                </div>
+                                    <i class="fa-solid fa-chevron-left"></i>
+                                </button>
+                                <button
+                                    type="button"
+                                    class="gmail-icon-btn"
+                                    :disabled="openedIndex >= filteredList.length - 1"
+                                    title="Older / Next message"
+                                    aria-label="Next message"
+                                    @click="navigateThread(1)"
+                                >
+                                    <i class="fa-solid fa-chevron-right"></i>
+                                </button>
                             </div>
                         </div>
 
-                        <!-- Right: Reading Detail Pane -->
-                        <div class="inbox-detail-pane" id="inbox-detail-pane" aria-live="polite">
-                            <button
-                                type="button"
-                                class="btn-back-to-list"
-                                @click="mobileViewingMessage = false"
-                            >
-                                <i class="fa-solid fa-arrow-left"></i>
-                                <span>Back to list</span>
-                            </button>
-
-                            <div v-if="!activeMessage" class="detail-placeholder">
-                                <i class="fa-regular fa-envelope-open"></i>
-                                <p style="font-size: 0.95rem; font-weight: 600; color: #475467; margin-bottom: 4px;">Select a message to view details</p>
-                                <p style="font-size: 0.82rem; color: #98a2b3; margin: 0;">Choose any feedback submission from the left list.</p>
+                        <div class="gmail-thread-content">
+                            <div class="gmail-thread-subject-row">
+                                <h2 class="gmail-thread-subject">{{ activeMessage.subject || 'Publication Feedback' }}</h2>
+                                <span class="gmail-label-pill">Inbox</span>
                             </div>
-                            <template v-else>
-                                <div class="detail-header">
-                                    <h2 class="detail-subject-title">{{ activeMessage.subject || 'Publication Feedback' }}</h2>
-                                    <div class="detail-sender-row">
-                                        <div class="detail-sender-info">
-                                            <div class="detail-avatar-large" :class="{ anonymous: !activeMessage.name }">
-                                                <i v-if="!activeMessage.name" class="fa-regular fa-user"></i>
-                                                <span v-else>{{ getInitials(activeMessage.name) }}</span>
-                                            </div>
-                                            <div class="detail-sender-names">
-                                                <div class="detail-name-text">
-                                                    {{ activeMessage.name || 'Anonymous Reader' }}
-                                                    <span v-if="!activeMessage.name" class="item-anon-badge" style="margin-left: 6px;">Anon</span>
-                                                </div>
-                                                <div class="detail-meta-text">
-                                                    <span v-if="activeMessage.email">{{ activeMessage.email }} &bull; </span>
-                                                    <span>{{ activeMessage.fullDate || activeMessage.date || 'Recent' }}</span>
-                                                </div>
-                                            </div>
+
+                            <div class="gmail-thread-sender-header">
+                                <div class="gmail-sender-block">
+                                    <div class="gmail-thread-avatar" :class="{ anonymous: !activeMessage.name }">
+                                        <i v-if="!activeMessage.name" class="fa-regular fa-user"></i>
+                                        <span v-else>{{ getInitials(activeMessage.name) }}</span>
+                                    </div>
+                                    <div class="gmail-sender-meta">
+                                        <div class="gmail-sender-line">
+                                            <strong>{{ activeMessage.name || 'Anonymous Reader' }}</strong>
+                                            <span v-if="activeMessage.email" class="gmail-sender-email">&lt;{{ activeMessage.email }}&gt;</span>
                                         </div>
-                                        <div class="detail-actions-group">
-                                            <span class="detail-read-status" :class="activeMessage.isRead ? 'status-read' : 'status-unread'">
-                                                <i :class="activeMessage.isRead ? 'fa-regular fa-envelope-open' : 'fa-solid fa-envelope'"></i>
-                                                {{ activeMessage.isRead ? 'Read' : 'New' }}
-                                            </span>
-                                        </div>
+                                        <div class="gmail-recipient-line">to The Lens Editorial Board</div>
                                     </div>
                                 </div>
 
-                                <div class="detail-message-body">
-                                    <p style="white-space: pre-wrap; font-family: inherit; margin: 0;">{{ activeMessage.message }}</p>
+                                <div class="gmail-thread-time-actions">
+                                    <span class="gmail-thread-date">{{ activeMessage.fullDate || activeMessage.date || 'Recent' }}</span>
+                                    <a
+                                        v-if="activeMessage.email"
+                                        :href="'mailto:' + activeMessage.email + '?subject=' + encodeURIComponent('Re: ' + (activeMessage.subject || 'Your Feedback to The Lens'))"
+                                        class="gmail-reply-btn"
+                                    >
+                                        <i class="fa-solid fa-reply"></i>
+                                        <span>Reply</span>
+                                    </a>
                                 </div>
+                            </div>
 
-                                <div class="detail-footer-note">
-                                    <span>Official Publication Feedback &bull; The Lens Portal</span>
-                                    <span v-if="activeMessage.email">Reply to: <a :href="'mailto:' + activeMessage.email" style="color: var(--sidebar-maroon, #5c0a18); text-decoration: underline;">{{ activeMessage.email }}</a></span>
-                                </div>
-                            </template>
+                            <div class="gmail-thread-body">
+                                <p>{{ activeMessage.message }}</p>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -312,3 +374,614 @@ onMounted(() => {
         </main>
     </PortalLayout>
 </template>
+
+<style scoped>
+.gmail-inbox-shell {
+    max-width: 1200px;
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.gmail-page-head {
+    margin: 0 0 14px 0;
+}
+
+.page-title {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif);
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: #101828;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    margin: 0;
+}
+
+/* Standard Portal Search & Sort Bar */
+.manage-controls-bar {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+    align-items: center;
+}
+
+.manage-search-box {
+    flex: 1;
+    min-width: 240px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #ffffff;
+    border: 1.5px solid #d0d5dd;
+    border-radius: 10px;
+    padding: 0 14px;
+    color: #667085;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.manage-search-box:focus-within {
+    border-color: #5c0a18;
+    box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12);
+}
+
+.manage-search-box input {
+    width: 100%;
+    border: none;
+    outline: none;
+    padding: 10px 0;
+    font-family: var(--font-sans, 'DM Sans', sans-serif);
+    font-size: 0.88rem;
+    color: #101828;
+    background: transparent;
+}
+
+.gmail-clear-btn {
+    border: none;
+    background: transparent;
+    color: #5f6368;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.gmail-clear-btn:hover {
+    background: #f2f4f7;
+    color: #101828;
+}
+
+.feedback-sort-dropdown-wrap {
+    min-width: 150px;
+}
+
+/* Main Surface Card */
+.gmail-surface-card {
+    background: #ffffff;
+    border: 1px solid #e0e3e7;
+    border-radius: 16px;
+    overflow: hidden;
+    min-height: 540px;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+}
+
+/* Gmail Category Tabs + Top Bar */
+.gmail-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #eceff3;
+    padding-right: 16px;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.gmail-tabs {
+    display: flex;
+    align-items: center;
+}
+
+.gmail-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 24px;
+    min-width: 150px;
+    background: transparent;
+    border: none;
+    font-family: var(--font-sans, 'DM Sans', sans-serif);
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #5f6368;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.gmail-tab:hover {
+    background: #f8f9fa;
+    color: #1f2937;
+}
+
+.gmail-tab.active {
+    color: #5c0a18;
+}
+
+.gmail-tab.active::after {
+    content: '';
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 0;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: #5c0a18;
+}
+
+.gmail-tab-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f1f3f4;
+    color: #475467;
+}
+
+.gmail-tab-badge.unread-pill {
+    background: #5c0a18;
+    color: #ffffff;
+}
+
+.gmail-toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.gmail-counter-text {
+    font-size: 0.78rem;
+    color: #5f6368;
+    font-weight: 500;
+}
+
+.gmail-icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: #444746;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.gmail-icon-btn:hover:not(:disabled) {
+    background: #f1f3f4;
+    color: #5c0a18;
+}
+
+.gmail-icon-btn:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
+}
+
+/* Loading & Empty States */
+.gmail-state-box {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 64px 24px;
+    text-align: center;
+    color: #5f6368;
+}
+
+.gmail-empty-ico {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: #fdf2f4;
+    color: #5c0a18;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    margin-bottom: 14px;
+}
+
+.gmail-state-box h3 {
+    margin: 0 0 6px;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #1f2937;
+}
+
+.gmail-state-box p {
+    margin: 0;
+    font-size: 0.86rem;
+}
+
+/* Gmail Rows */
+.gmail-rows-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.gmail-row {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 20px;
+    border-bottom: 1px solid #eceff3;
+    cursor: pointer;
+    transition: background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.gmail-row.unread {
+    background: #ffffff;
+}
+
+.gmail-row.read {
+    background: #f6f8fc;
+}
+
+.gmail-row:hover {
+    position: relative;
+    z-index: 2;
+    box-shadow: inset 1px 0 0 #dadce0, inset -1px 0 0 #dadce0, 0 2px 6px rgba(60, 64, 67, 0.12);
+}
+
+.gmail-row-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.gmail-unread-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: transparent;
+    flex-shrink: 0;
+}
+
+.gmail-unread-dot.visible {
+    background: #5c0a18;
+}
+
+.gmail-row-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #f8eef2;
+    color: #5c0a18;
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.gmail-row-avatar.anonymous {
+    background: #eef1f6;
+    color: #5f6368;
+}
+
+.gmail-row-sender {
+    font-size: 0.88rem;
+    color: #1f2937;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gmail-row.unread .gmail-row-sender {
+    font-weight: 700;
+    color: #101828;
+}
+
+.gmail-row-mid {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.88rem;
+    color: #5f6368;
+}
+
+.gmail-row-subject {
+    color: #1f2937;
+}
+
+.gmail-row.unread .gmail-row-subject {
+    font-weight: 700;
+    color: #101828;
+}
+
+.gmail-row-dash,
+.gmail-row-snippet {
+    color: #5f6368;
+    font-weight: 400;
+}
+
+.gmail-row-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.gmail-row-mark-btn {
+    opacity: 0;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: #444746;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: opacity 0.12s ease, background-color 0.12s ease;
+}
+
+.gmail-row:hover .gmail-row-mark-btn {
+    opacity: 1;
+}
+
+.gmail-row-mark-btn:hover {
+    background: #e8eaed;
+    color: #5c0a18;
+}
+
+.gmail-row-date {
+    font-size: 0.78rem;
+    color: #5f6368;
+    white-space: nowrap;
+}
+
+.gmail-row.unread .gmail-row-date {
+    font-weight: 700;
+    color: #1f2937;
+}
+
+/* Gmail Thread View */
+.gmail-thread-view {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+.gmail-thread-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    border-bottom: 1px solid #eceff3;
+    background: #ffffff;
+}
+
+.gmail-thread-toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.gmail-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border-radius: 9999px;
+    border: 1px solid #dadce0;
+    background: #ffffff;
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: #3c4043;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.gmail-back-btn:hover {
+    background: #fdf2f4;
+    border-color: #5c0a18;
+    color: #5c0a18;
+}
+
+.gmail-status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 9999px;
+}
+
+.gmail-status-chip.is-read {
+    background: #f1f3f4;
+    color: #475467;
+}
+
+.gmail-status-chip.is-unread {
+    background: #fdf2f4;
+    color: #5c0a18;
+}
+
+.gmail-thread-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.gmail-thread-content {
+    padding: 28px 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+}
+
+.gmail-thread-subject-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.gmail-thread-subject {
+    margin: 0;
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif);
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: #1f1f1f;
+    line-height: 1.3;
+}
+
+.gmail-label-pill {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: #f1f3f4;
+    color: #444746;
+}
+
+.gmail-thread-sender-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.gmail-sender-block {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.gmail-thread-avatar {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: #5c0a18;
+    color: #ffffff;
+    font-size: 0.92rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.gmail-thread-avatar.anonymous {
+    background: #eef1f6;
+    color: #5f6368;
+}
+
+.gmail-sender-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.gmail-sender-line {
+    font-size: 0.94rem;
+    color: #1f1f1f;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.gmail-sender-email {
+    font-size: 0.82rem;
+    color: #5f6368;
+    font-weight: 400;
+}
+
+.gmail-recipient-line {
+    font-size: 0.78rem;
+    color: #5f6368;
+}
+
+.gmail-thread-time-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.gmail-thread-date {
+    font-size: 0.80rem;
+    color: #5f6368;
+}
+
+.gmail-reply-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border-radius: 9999px;
+    background: #5c0a18;
+    color: #ffffff;
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.gmail-reply-btn:hover {
+    background: #780c1a;
+    transform: translateY(-1px);
+}
+
+.gmail-thread-body {
+    padding-left: 56px;
+    max-width: 76ch;
+    font-family: var(--font-sans, 'DM Sans', sans-serif);
+    font-size: 0.98rem;
+    line-height: 1.78;
+    color: #1f2937;
+}
+
+.gmail-thread-body p {
+    margin: 0;
+    white-space: pre-wrap;
+}
+
+@media (max-width: 768px) {
+    .gmail-row {
+        grid-template-columns: 1fr auto;
+        gap: 6px 12px;
+        padding: 12px 16px;
+    }
+
+    .gmail-row-mid {
+        grid-column: 1 / -1;
+        padding-left: 48px;
+    }
+
+    .gmail-thread-content {
+        padding: 20px 18px;
+    }
+
+    .gmail-thread-body {
+        padding-left: 0;
+    }
+}
+</style>

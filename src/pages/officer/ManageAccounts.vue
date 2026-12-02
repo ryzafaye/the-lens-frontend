@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import PortalLayout from '../../layouts/PortalLayout.vue';
+import LensDropdown from '../../components/LensDropdown.vue';
 import {
     getOfficerAccounts,
     createOfficerAccount,
@@ -76,6 +77,13 @@ const defaultRoles = [
 const displayRoles = computed(() => {
     return (roles.value && roles.value.length > 0) ? roles.value : defaultRoles;
 });
+
+const roleOptions = computed(() =>
+    displayRoles.value.map((r) => ({
+        value: r.id,
+        label: r.role_name,
+    }))
+);
 
 // Stats indicator
 const totalCount = computed(() => officers.value.length);
@@ -679,22 +687,16 @@ onMounted(() => {
 
                     <div class="form-field">
                         <label for="officer-input-role">Role *</label>
-                        <select
-                            id="officer-input-role"
-                            v-model="newRoleId"
-                            name="role_id"
-                            class="form-select"
-                            required
-                        >
-                            <option value="" disabled selected>Select role...</option>
-                            <option
-                                v-for="r in displayRoles"
-                                :key="r.id"
-                                :value="r.id"
-                            >
-                                {{ r.role_name }}
-                            </option>
-                        </select>
+                        <div id="officer-input-role" class="role-dropdown-wrap">
+                            <LensDropdown
+                                v-model="newRoleId"
+                                :options="roleOptions"
+                                placeholder="Select role..."
+                                :searchable="true"
+                                search-placeholder="Search role..."
+                                aria-label="Officer role"
+                            />
+                        </div>
                     </div>
 
                     <div class="form-field">
@@ -758,22 +760,16 @@ onMounted(() => {
 
                     <div class="form-field">
                         <label for="edit-role-select">Select New Role *</label>
-                        <select
-                            id="edit-role-select"
-                            v-model="editRoleId"
-                            name="role_id"
-                            class="form-select"
-                            required
-                        >
-                            <option value="" disabled selected>Select role...</option>
-                            <option
-                                v-for="r in displayRoles"
-                                :key="r.id"
-                                :value="r.id"
-                            >
-                                {{ r.role_name }}
-                            </option>
-                        </select>
+                        <div id="edit-role-select" class="role-dropdown-wrap">
+                            <LensDropdown
+                                v-model="editRoleId"
+                                :options="roleOptions"
+                                placeholder="Select role..."
+                                :searchable="true"
+                                search-placeholder="Search role..."
+                                aria-label="Select new officer role"
+                            />
+                        </div>
                     </div>
 
                     <div class="modal-single-btn-footer">

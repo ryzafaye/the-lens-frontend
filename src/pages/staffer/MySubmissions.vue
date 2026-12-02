@@ -163,7 +163,7 @@ onMounted(() => {
                     <div class="modal-scroll-body">
                         <img v-if="viewerArticle.image" :src="viewerArticle.image" alt="Cover" style="max-height: 240px; width: 100%; object-fit: cover; border-radius: 10px;">
                         <p v-if="viewerArticle.excerpt" style="font-style: italic; color: #475467; margin: 0;">{{ viewerArticle.excerpt }}</p>
-                        <div style="font-size: 0.96rem; line-height: 1.75; color: #1d2939;" v-html="formatCleanArticleContent(viewerArticle.content)"></div>
+                        <div class="viewer-html-body" v-html="formatCleanArticleContent(viewerArticle.content)"></div>
                     </div>
                 </div>
             </div>

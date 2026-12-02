@@ -22,9 +22,10 @@ const perms = computed(() => {
 });
 
 const isOfficer = computed(() => perms.value.isOfficer);
+const canViewFeedback = computed(() => perms.value.canViewFeedback);
 const profilePath = computed(() => (isOfficer.value ? '/officer/profile-settings' : '/staffer/profile-settings'));
 
-const { pendingCounts } = useSidebarPendingCounts(isOfficer);
+const { pendingCounts } = useSidebarPendingCounts(isOfficer, canViewFeedback);
 
 const navItems = computed(() => {
     if (!perms.value.isOfficer) {
@@ -68,6 +69,8 @@ const navItems = computed(() => {
             label: 'Feedback to the Editor',
             to: '/officer/feedback',
             icon: 'fa-regular fa-comments',
+            badge: pendingCounts.feedbackUnread > 0 ? pendingCounts.feedbackUnread : null,
+            badgeTitle: `${pendingCounts.feedbackUnread || 0} unread feedback message${pendingCounts.feedbackUnread === 1 ? '' : 's'}`,
         });
     }
 
@@ -229,7 +232,7 @@ onUnmounted(() => {
                             v-if="item.badge !== undefined && item.badge !== null"
                             class="sidebar-nav-badge"
                             :class="{ 'is-zero': item.badge === 0 }"
-                            :title="`${item.badge} pending staffer submission${item.badge === 1 ? '' : 's'}`"
+                            :title="item.badgeTitle || `${item.badge} pending staffer submission${item.badge === 1 ? '' : 's'}`"
                         >
                             {{ item.badge > 99 ? '99+' : item.badge }}
                         </span>

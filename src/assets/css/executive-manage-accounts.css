@@ -826,7 +826,42 @@
     font-weight: 600;
 }
 
-/* Wider Add Officer Modal Card & Side-by-Side Fields */
+/* Wider Add Officer Modal Card & Unclipped Searchable Role Dropdown */
+#add-officer-modal.modal-overlay,
+#edit-role-modal.modal-overlay {
+    overflow-y: auto !important;
+}
+
+.edit-modal-card,
+#add-officer-modal .edit-modal-form,
+#edit-role-modal .edit-modal-form {
+    overflow: visible !important;
+}
+
+.edit-modal-card .modal-header-simple {
+    border-radius: 14px 14px 0 0;
+}
+
+.role-dropdown-wrap {
+    width: 100%;
+}
+
+.role-dropdown-wrap .lens-dropdown-root {
+    width: 100%;
+    display: block;
+}
+
+.role-dropdown-wrap .lens-dropdown-trigger {
+    padding: 10px 14px !important;
+    border-radius: 10px !important;
+    font-size: 0.88rem !important;
+}
+
+.role-dropdown-wrap .lens-dropdown-menu {
+    width: 100%;
+    max-width: 100%;
+}
+
 .add-officer-modal-card {
     max-width: 640px !important;
     width: 100%;
