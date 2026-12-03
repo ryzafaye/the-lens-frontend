@@ -486,6 +486,21 @@ onMounted(() => {
 .gmail-tabs {
     display: flex;
     align-items: center;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+    min-width: 0;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.gmail-tabs::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
 }
 
 .gmail-tab {
@@ -495,6 +510,8 @@ onMounted(() => {
     gap: 10px;
     padding: 14px 24px;
     min-width: 150px;
+    flex-shrink: 0;
+    white-space: nowrap;
     background: transparent;
     border: none;
     font-family: var(--font-sans, 'DM Sans', sans-serif);

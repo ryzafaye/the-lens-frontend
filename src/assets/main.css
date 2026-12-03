@@ -64,14 +64,18 @@
 .tabs-container {
     display: flex !important;
     align-items: center !important;
-    flex-wrap: wrap !important;
+    flex-wrap: nowrap !important;
     gap: 4px 8px !important;
     border-bottom: 2px solid #eaecf0 !important;
     margin-top: 0 !important;
     margin-bottom: 22px !important;
-    overflow: visible !important;
-    overflow-x: visible !important;
-    white-space: normal !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
     scrollbar-width: none !important;
     -ms-overflow-style: none !important;
 }
@@ -80,7 +84,9 @@
 .review-tabs-container::-webkit-scrollbar,
 .cover-tabs-container::-webkit-scrollbar,
 .submit-tabs-nav::-webkit-scrollbar,
-.feedback-filter-tabs::-webkit-scrollbar {
+.feedback-filter-tabs::-webkit-scrollbar,
+.write-tabs-container::-webkit-scrollbar,
+.tabs-container::-webkit-scrollbar {
     display: none !important;
     width: 0 !important;
     height: 0 !important;
@@ -98,7 +104,7 @@
     background: transparent !important;
     border: none !important;
     border-bottom: 2.5px solid transparent !important;
-    margin-bottom: -2px !important;
+    margin-bottom: 0 !important;
     font-family: var(--font-sans, 'DM Sans', sans-serif) !important;
     font-size: 0.90rem !important;
     font-weight: 600 !important;

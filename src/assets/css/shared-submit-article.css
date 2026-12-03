@@ -41,10 +41,27 @@
 .submit-tabs-nav {
     display: flex;
     align-items: center;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     gap: 8px;
     border-bottom: 1px solid var(--border-subtle, #eaecf0);
     margin-bottom: 20px;
     margin-top: 0;
+}
+
+.manage-tabs-container::-webkit-scrollbar,
+.submit-tabs-nav::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
 }
 
 .manage-tab-btn,
@@ -62,7 +79,9 @@
     color: var(--text-muted, #667085);
     cursor: pointer;
     transition: all 0.2s ease;
-    margin-bottom: -1px;
+    flex-shrink: 0;
+    white-space: nowrap;
+    margin-bottom: 0;
 }
 
 .manage-tab-btn:hover,

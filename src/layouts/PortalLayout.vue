@@ -359,12 +359,12 @@ onUnmounted(() => {
                             {{ item.badge > 99 ? '99+' : item.badge }}
                         </span>
                     </router-link>
+                </div>
 
-                    <div class="mobile-nav-divider"></div>
-
+                <div class="mobile-nav-footer">
                     <router-link
                         :to="profilePath"
-                        class="mobile-nav-link"
+                        class="mobile-nav-link mobile-nav-footer-link"
                         :class="{ 'active': route.path.includes('/profile-settings') }"
                         @click="closeMobileNav"
                     >
@@ -372,14 +372,15 @@ onUnmounted(() => {
                         <span>Profile Settings</span>
                     </router-link>
 
-                    <a href="/" class="mobile-nav-link" @click="openPublicSite">
+                    <a href="/" class="mobile-nav-link mobile-nav-footer-link" @click="openPublicSite">
                         <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         <span>View public site</span>
                     </a>
 
                     <button
                         type="button"
-                        class="mobile-nav-link mobile-logout"
+                        id="mobile-logout-btn"
+                        class="mobile-nav-link mobile-nav-footer-link mobile-logout logout-btn"
                         style="width: 100%; border: none; background: transparent; cursor: pointer; text-align: left;"
                         @click="promptLogout"
                     >

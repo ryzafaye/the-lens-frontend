@@ -727,8 +727,9 @@ onUnmounted(() => {
 .page-title { font-family: var(--font-heading, 'Merriweather', Georgia, serif); font-size: 1.75rem; font-weight: 700; color: #101828; line-height: 1.2; letter-spacing: -0.01em; margin: 0; padding: 0; }
 .btn-write-cta { background: #5c0a18; color: #fff; text-decoration: none; border-radius: 8px; padding: 10px 18px; font-weight: 600; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 2px 6px rgba(92, 10, 24, 0.25); transition: background-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease; }
 .btn-write-cta:hover { background: #780c1a; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(92, 10, 24, 0.34); }
-.manage-tabs-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid #eaecf0; margin-bottom: 20px; margin-top: 0; }
-.manage-tab-btn { border: none; border-bottom: 2px solid transparent; background: transparent; padding: 10px 18px 12px; font-weight: 600; font-size: 0.92rem; color: #667085; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; margin-bottom: -1px; transition: color 0.18s ease, border-color 0.18s ease; }
+.manage-tabs-bar { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; white-space: nowrap; -webkit-overflow-scrolling: touch; width: 100%; max-width: 100%; min-width: 0; border-bottom: 1px solid #eaecf0; margin-bottom: 20px; margin-top: 0; scrollbar-width: none; -ms-overflow-style: none; }
+.manage-tabs-bar::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.manage-tab-btn { border: none; border-bottom: 2px solid transparent; background: transparent; padding: 10px 18px 12px; font-weight: 600; font-size: 0.92rem; color: #667085; cursor: pointer; display: inline-flex; align-items: center; gap: 10px; margin-bottom: 0; flex-shrink: 0; white-space: nowrap; transition: color 0.18s ease, border-color 0.18s ease; }
 .manage-tab-btn:hover { color: #5c0a18; }
 .manage-tab-btn.active { color: #5c0a18; border-bottom-color: #5c0a18; }
 .tab-count { background: #f2f4f7; color: #344054; border-radius: 9999px; padding: 2px 8px; font-size: 0.72rem; font-weight: 700; }

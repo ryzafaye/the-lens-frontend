@@ -1252,24 +1252,34 @@ onUnmounted(() => {
 
 @media (max-width: 640px) {
     .manage-tabs-container {
-        overflow-x: auto;
-        white-space: nowrap;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        white-space: nowrap !important;
         -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-        gap: 4px;
-        padding-bottom: 2px;
-        margin-bottom: 14px;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        scrollbar-width: none !important;
+        -ms-overflow-style: none !important;
+        gap: 4px !important;
+        padding-bottom: 0 !important;
+        margin-bottom: 14px !important;
     }
 
     .manage-tabs-container::-webkit-scrollbar {
-        display: none;
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
     }
 
     .manage-tab-btn {
-        padding: 8px 12px;
-        font-size: 0.82rem;
-        gap: 6px;
-        flex-shrink: 0;
+        padding: 8px 12px !important;
+        font-size: 0.82rem !important;
+        gap: 6px !important;
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+        margin-bottom: 0 !important;
     }
 
     .manage-toolbar {
