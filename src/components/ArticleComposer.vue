@@ -47,6 +47,7 @@ const drafts = ref([]);
 
 // Manuscript state
 const editingDraftId = ref(null);
+const editingDraftRemarks = ref('');
 const title = ref('');
 const categoryId = ref('');
 const excerpt = ref('');
@@ -117,7 +118,7 @@ function triggerFieldShake(keys) {
 }
 
 const primaryTabLabel = computed(() => (isOfficer.value ? 'Publish' : 'Write Article'));
-const primaryActionLabel = computed(() => (isOfficer.value ? 'Publish Article' : 'Submit Article'));
+const primaryActionLabel = computed(() => (isOfficer.value ? 'Publish Article' : 'Submit for Review'));
 const pageHeading = computed(() => (isOfficer.value ? 'Write / Publish Article' : 'Submit Article'));
 
 const defaultUserId = computed(() => {
@@ -410,13 +411,20 @@ async function populateFromDraft(draft) {
     }
 
     editingDraftId.value = fullDraft.id;
+    editingDraftRemarks.value = fullDraft.remarks || '';
     title.value = fullDraft.title || '';
     categoryId.value = fullDraft.category_id || '';
     excerpt.value = fullDraft.excerpt || '';
     bodyHtml.value = formatContentForEditor(fullDraft.content || '');
 
     if (Array.isArray(fullDraft.authorIds) && fullDraft.authorIds.length > 0) {
-        selectedAuthorIds.value = fullDraft.authorIds.map((id) => Number(id));
+        const mappedIds = fullDraft.authorIds.map((id) => Number(id));
+        if (!isOfficer.value && defaultUserId.value) {
+            const coAuthors = mappedIds.filter((id) => id !== Number(defaultUserId.value));
+            selectedAuthorIds.value = [Number(defaultUserId.value), ...coAuthors];
+        } else {
+            selectedAuthorIds.value = mappedIds;
+        }
     } else if (defaultUserId.value) {
         selectedAuthorIds.value = [defaultUserId.value];
     }
@@ -448,6 +456,7 @@ async function populateFromDraft(draft) {
 
 function resetComposer() {
     editingDraftId.value = null;
+    editingDraftRemarks.value = '';
     draftSnapshot.value = null;
     title.value = '';
     categoryId.value = categories.value[0]?.id || '';
@@ -505,7 +514,23 @@ async function loadWorkspace(draftId = null) {
         }
     } catch (err) {
         console.error('Failed to load article composer:', err);
-        showToast('Could not load categories and drafts.', 'error');
+        const msg = err?.response?.data?.message || 'Could not load categories and drafts.';
+        showToast(msg, 'error');
+        const status = err?.response?.status;
+        if (!draftId && (route.query.draft_id || route.query.id) && (status === 403 || status === 404)) {
+            router.replace({ path: route.path, query: {} }).catch(() => {});
+            const fallbackData = isOfficer.value
+                ? await getOfficerWriteArticle(null).catch(() => null)
+                : await getStafferSubmitArticle(null).catch(() => null);
+            if (fallbackData) {
+                categories.value = Array.isArray(fallbackData.categories) ? fallbackData.categories : [];
+                usersList.value = Array.isArray(fallbackData.users) ? fallbackData.users : [];
+                drafts.value = Array.isArray(fallbackData.drafts) ? fallbackData.drafts : [];
+                if (!categoryId.value && categories.value.length > 0) {
+                    categoryId.value = categories.value[0].id;
+                }
+            }
+        }
     } finally {
         isLoading.value = false;
         nextTick(() => {
@@ -745,6 +770,13 @@ onUnmounted(() => {
                         role="tabpanel"
                     >
                         <div class="writing-canvas-container">
+                            <div v-if="editingDraftRemarks" class="draft-remarks-banner" role="status">
+                                <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
+                                <div>
+                                    <strong>Officer Revision Remarks:</strong>
+                                    <span>{{ editingDraftRemarks }}</span>
+                                </div>
+                            </div>
                             <!-- Headline Box -->
                             <div ref="headlineBoxRef" class="field-error-group">
                                 <div
@@ -1182,5 +1214,30 @@ onUnmounted(() => {
 :deep(.rich-editor-content :is(h1, h2, h3, h4)),
 :deep(.rich-editor-content :is(h1, h2, h3, h4) *) {
     font-family: 'Merriweather', Georgia, serif !important;
+}
+
+.draft-remarks-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    border-radius: 12px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #78350f;
+    font-size: 0.88rem;
+    line-height: 1.45;
+}
+
+.draft-remarks-banner i {
+    margin-top: 3px;
+    color: #b45309;
+    flex-shrink: 0;
+}
+
+.draft-remarks-banner strong {
+    margin-right: 6px;
+    color: #92400e;
 }
 </style>

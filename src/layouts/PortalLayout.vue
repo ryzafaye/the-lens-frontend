@@ -32,7 +32,7 @@ const navItems = computed(() => {
         return [
             { label: 'Dashboard', to: '/staffer/dashboard', icon: 'fa-solid fa-chart-pie', exact: true },
             { label: 'Submit Article', to: '/staffer/submit-article', icon: 'fa-solid fa-feather-pointed' },
-            { label: 'My Submissions', to: '/staffer/my-submissions', icon: 'fa-regular fa-file-lines' },
+            { label: 'Manage My Articles', to: '/staffer/my-submissions', icon: 'fa-regular fa-file-lines' },
         ];
     }
 

@@ -35,7 +35,7 @@ const studentNumber = ref('');
 const studentNumberError = ref('');
 const email = ref('');
 const emailError = ref('');
-const userRole = ref('Officer');
+const userRole = ref(localStorage.getItem('userRole') || 'Member');
 const avatarPreview = ref('/images/member-placeholder.svg');
 const avatarFile = ref(null);
 const avatarError = ref('');
@@ -451,7 +451,7 @@ async function loadProfile() {
             fullName.value = user.full_name || user.name || '';
             studentNumber.value = user.student_number || '';
             email.value = user.email || '';
-            userRole.value = user.role?.role_name || user.role || 'Executive Officer';
+            userRole.value = user.role?.role_name || user.role || 'Member';
             const userAvatar = user.profile_picture_url || user.avatar_url || user.avatar;
             if (userAvatar) {
                 avatarPreview.value = resolveAvatarUrl(userAvatar);
