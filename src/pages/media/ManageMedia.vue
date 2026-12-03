@@ -74,6 +74,7 @@ function normalizeStatus(status) {
     const s = (status || '').toLowerCase().trim();
     if (s.includes('published')) return 'published';
     if (s.includes('approved') || s.includes('approved_for_mpc')) return 'eic_approved';
+    if (s.includes('head revision') || s === 'revision_head') return 'pending';
     if (s.includes('revision') || s.includes('returned')) return 'returned';
     return 'pending';
 }

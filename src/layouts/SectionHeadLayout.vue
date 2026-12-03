@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { logout } from '../services/api.js';
 import { currentUser, setAuthUser, clearAuthUser, useAuthStore } from '../stores/auth.js';
@@ -13,10 +13,16 @@ import '../assets/css/section-head-dashboard.css';
 
 const router = useRouter();
 const route = useRoute();
+const authStore = useAuthStore();
 
 // Global reactive user state so any profile update immediately reflects across sidebar and header without refresh
 const user = currentUser;
-const { pendingCounts } = useSidebarPendingCounts('section-head');
+const canReviewArticles = computed(() => {
+    const roleName = user?.role?.role_name || user?.role?.name || user?.role || authStore.currentRole || '';
+    const norm = String(roleName).toLowerCase();
+    return !norm.includes('documentary') && !norm.includes('podcast') && !norm.includes('photojournalist');
+});
+const { pendingCounts } = useSidebarPendingCounts('section-head', canReviewArticles);
 
 // UI states
 const isMobileNavOpen = ref(false);
@@ -173,6 +179,7 @@ onUnmounted(() => {
                     </router-link>
 
                     <router-link
+                        v-if="canReviewArticles"
                         to="/section-head/review-articles"
                         class="sidebar-nav-item"
                         :class="{ active: route.path.startsWith('/section-head/review-articles') }"
@@ -335,6 +342,7 @@ onUnmounted(() => {
                     </router-link>
 
                     <router-link
+                        v-if="canReviewArticles"
                         to="/section-head/review-articles"
                         class="mobile-nav-link"
                         :class="{ active: route.path.startsWith('/section-head/review-articles') }"

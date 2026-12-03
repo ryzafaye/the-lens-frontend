@@ -10,7 +10,7 @@ const apiOrigin = (import.meta.env.DEV && (!rawApiBase || rawApiBase === 'http:/
 
 export const apiClient = axios.create({
     baseURL: apiOrigin,
-    timeout: 15000,
+    timeout: 30000,
     withCredentials: true,
     withXSRFToken: true,
     headers: {
@@ -61,7 +61,7 @@ export async function ensureCsrfToken(force = false) {
     if (csrfInitialized && !force) return;
 
     if (!csrfPromise || force) {
-        csrfPromise = apiClient.get('/api/ping', { timeout: 5000 })
+        csrfPromise = apiClient.get('/api/ping', { timeout: 12000 })
             .then((response) => {
                 if (response.data?.csrf_token) {
                     apiClient.defaults.headers.common['X-CSRF-TOKEN'] = response.data.csrf_token;
@@ -133,6 +133,30 @@ apiClient.interceptors.response.use(
                 return Promise.reject(retryErr);
             }
         }
+
+        // Resilient automatic retry on idempotent GET requests when server/DB just booted cold
+        const method = (originalRequest?.method || 'get').toUpperCase();
+        const status = error.response?.status;
+        const isTransientStartupError =
+            !error.response ||
+            error.code === 'ECONNABORTED' ||
+            error.code === 'ERR_NETWORK' ||
+            status === 502 ||
+            status === 503 ||
+            status === 504;
+
+        if (
+            originalRequest &&
+            method === 'GET' &&
+            isTransientStartupError &&
+            (originalRequest._startupRetryCount || 0) < 2
+        ) {
+            originalRequest._startupRetryCount = (originalRequest._startupRetryCount || 0) + 1;
+            const backoffMs = originalRequest._startupRetryCount * 700;
+            await new Promise((resolve) => setTimeout(resolve, backoffMs));
+            return apiClient(originalRequest);
+        }
+
         return Promise.reject(error);
     }
 );
@@ -704,6 +728,34 @@ export async function returnExecutiveArticleForRevision(articleId, remarks) {
     return response.data;
 }
 
+export async function getExecutiveMediaDesk(forceFresh = false) {
+    const cacheKey = 'executive_media_desk';
+    if (!forceFresh) {
+        const cached = getCache(cacheKey);
+        if (cached) return cached;
+    }
+    const response = await apiClient.get('/api/executive/media-desk');
+    setCache(cacheKey, response.data);
+    return response.data;
+}
+
+export async function approveExecutiveMedia(id) {
+    clearApiCache('executive_');
+    clearApiCache('exec_');
+    clearApiCache('eic_');
+    clearApiCache('mpc_');
+    const response = await apiClient.post(`/api/executive/media/${id}/approve`);
+    return response.data;
+}
+
+export async function returnExecutiveMediaForRevision(id, remarks) {
+    clearApiCache('executive_');
+    clearApiCache('exec_');
+    clearApiCache('eic_');
+    const response = await apiClient.post(`/api/executive/media/${id}/revision`, { remarks });
+    return response.data;
+}
+
 export async function getExecutiveSubmitData(draftId = null, forceFresh = false) {
     const cacheKey = `executive_submit_${draftId || 'new'}`;
     if (!forceFresh) {
@@ -797,6 +849,27 @@ export async function getExecutiveTransparency() {
     return response.data;
 }
 
+export async function createExecutiveTransparency(payload) {
+    const response = await apiClient.post('/api/executive/transparency', payload);
+    clearApiCache('public_transparency');
+    clearApiCache('executive_dashboard');
+    return response.data;
+}
+
+export async function updateExecutiveTransparency(id, payload) {
+    const response = await apiClient.put(`/api/executive/transparency/${id}`, payload);
+    clearApiCache('public_transparency');
+    clearApiCache('executive_dashboard');
+    return response.data;
+}
+
+export async function deleteExecutiveTransparency(id) {
+    const response = await apiClient.delete(`/api/executive/transparency/${id}`);
+    clearApiCache('public_transparency');
+    clearApiCache('executive_dashboard');
+    return response.data;
+}
+
 // =========================================================================
 // Media & Public Communications (M&PC) Portal APIs
 // =========================================================================
@@ -884,6 +957,13 @@ export async function resubmitMpcMedia(id, formData) {
     const response = await apiClient.post(`/api/mpc/media/${id}/resubmit`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
     });
+    return response.data;
+}
+
+export async function deleteMpcMedia(id) {
+    clearApiCache('mpc_');
+    clearApiCache('eic_');
+    const response = await apiClient.delete(`/api/mpc/media/${id}`);
     return response.data;
 }
 
@@ -1214,8 +1294,33 @@ export async function getPublicArticle(slug, forceFresh = false) {
     return response.data;
 }
 
+export async function likeArticle(id, liked = true) {
+    const response = await apiClient.post(`/api/public/article/${id}/like`, { liked });
+    clearApiCache('public_home');
+    clearApiCache('public_article');
+    return response.data;
+}
+
 export async function shareArticle(id) {
     const response = await apiClient.post(`/api/public/article/${id}/share`);
+    clearApiCache('public_home');
+    return response.data;
+}
+
+export async function getPublicSearch(params = {}, forceFresh = false) {
+    const queryStr = new URLSearchParams(params).toString();
+    const cacheKey = `public_search_${queryStr}`;
+    if (!forceFresh) {
+        const cached = getCache(cacheKey, 20000);
+        if (cached) return cached;
+    }
+    const response = await apiClient.get('/api/public/search', { params });
+    setCache(cacheKey, response.data);
+    return response.data;
+}
+
+export async function getPublicFavorites(ids = []) {
+    const response = await apiClient.post('/api/public/favorites', { ids });
     return response.data;
 }
 
@@ -1249,6 +1354,28 @@ export async function getPublicOfficers(forceFresh = false) {
         if (cached) return cached;
     }
     const response = await apiClient.get('/api/public/officers');
+    setCache(cacheKey, response.data);
+    return response.data;
+}
+
+export async function getPublicMembers(forceFresh = false) {
+    const cacheKey = 'public_members_directory';
+    if (!forceFresh) {
+        const cached = getCache(cacheKey, 60000);
+        if (cached) return cached;
+    }
+    const response = await apiClient.get('/api/public/members');
+    setCache(cacheKey, response.data);
+    return response.data;
+}
+
+export async function getPublicTransparency(forceFresh = false) {
+    const cacheKey = 'public_transparency';
+    if (!forceFresh) {
+        const cached = getCache(cacheKey, 60000);
+        if (cached) return cached;
+    }
+    const response = await apiClient.get('/api/public/transparency');
     setCache(cacheKey, response.data);
     return response.data;
 }

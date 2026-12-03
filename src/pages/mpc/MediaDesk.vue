@@ -44,11 +44,19 @@ function getItemType(item) {
 
 function isItemPending(item) {
     if (!item) return false;
-    const s = (item.status || '').toLowerCase();
+    const s = (item.status || '').toLowerCase().trim();
+    if (s === 'for head revision' || s === 'revision_head') {
+        return true;
+    }
     if (s.includes('approved') || s.includes('published') || s.includes('revision') || s.includes('returned') || s.includes('archived')) {
         return false;
     }
     return true;
+}
+
+function isHeadRevision(item) {
+    const s = (item?.status || '').toLowerCase().trim();
+    return s === 'for head revision' || s === 'revision_head';
 }
 
 function resolveImageUrl(itemOrUrl, width = 800) {
@@ -300,9 +308,9 @@ onMounted(() => {
 
                         <!-- Status Badge on Top-Right -->
                         <div class="cover-thumb-status-badge" style="position: absolute; top: 10px; right: 10px; z-index: 2;">
-                            <span class="media-status-pill pending-with-head">
-                                <i class="fa-regular fa-clock"></i>
-                                <span>PENDING APPROVAL</span>
+                            <span class="media-status-pill" :class="isHeadRevision(item) ? 'returned' : 'pending-with-head'">
+                                <i :class="isHeadRevision(item) ? 'fa-solid fa-rotate-left' : 'fa-regular fa-clock'"></i>
+                                <span>{{ isHeadRevision(item) ? 'FOR HEAD REVISION' : 'PENDING APPROVAL' }}</span>
                             </span>
                         </div>
                     </div>
@@ -356,9 +364,9 @@ onMounted(() => {
                                 <i :class="getItemType(activeInspectItem) === 'cartoon' ? 'fa-solid fa-palette' : 'fa-solid fa-camera'"></i>
                                 {{ getItemType(activeInspectItem).toUpperCase() }}
                             </span>
-                            <span class="media-status-pill pending-with-head">
-                                <i class="fa-regular fa-clock"></i>
-                                <span>PENDING APPROVAL</span>
+                            <span class="media-status-pill" :class="isHeadRevision(activeInspectItem) ? 'returned' : 'pending-with-head'">
+                                <i :class="isHeadRevision(activeInspectItem) ? 'fa-solid fa-rotate-left' : 'fa-regular fa-clock'"></i>
+                                <span>{{ isHeadRevision(activeInspectItem) ? 'FOR HEAD REVISION' : 'PENDING APPROVAL' }}</span>
                             </span>
                         </div>
                         <div class="cover-inspect-header-right">
@@ -374,6 +382,9 @@ onMounted(() => {
                         </div>
 
                         <div style="margin-top: 14px;">
+                            <div v-if="activeInspectItem?.remarks" style="background: #fdf2f4; border: 1px solid #fecdca; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.84rem; color: #7a1f2e;">
+                                <strong><i class="fa-solid fa-comment-dots"></i> Revision Remarks:</strong> {{ activeInspectItem.remarks }}
+                            </div>
                             <h3 v-if="cleanTitle(activeInspectItem)" style="font-size: 1.15rem; color: #1e293b; margin: 0 0 8px 0; font-family: 'DM Sans', sans-serif;">{{ cleanTitle(activeInspectItem) }}</h3>
                             <div style="display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: #64748b;">
                                 <span style="white-space: nowrap;"><i class="fa-regular fa-calendar" style="margin-right: 6px;"></i> {{ activeInspectItem?.date || activeInspectItem?.formattedDate || 'Recent' }}</span>

@@ -85,7 +85,8 @@
 .tab-filter-btn.active,
 .write-tab-btn.active,
 .tab-btn.active,
-[aria-selected="true"] {
+.media-tabs [aria-selected="true"],
+.mpc-media-tabs [aria-selected="true"] {
     color: var(--sidebar-maroon, #5c0a18) !important;
     border-bottom-color: var(--sidebar-maroon, #5c0a18) !important;
 }

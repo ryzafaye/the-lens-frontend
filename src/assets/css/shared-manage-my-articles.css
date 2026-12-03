@@ -150,7 +150,8 @@
 .write-tab-btn.active,
 .tab-btn.active,
 .mpc-view-tab-btn.active,
-[aria-selected="true"] {
+.manage-tabs-container [aria-selected="true"],
+.review-tabs-container [aria-selected="true"] {
     color: var(--sidebar-maroon, #5c0a18) !important;
     border-bottom-color: var(--sidebar-maroon, #5c0a18) !important;
 }

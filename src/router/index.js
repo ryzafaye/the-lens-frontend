@@ -25,6 +25,20 @@ const routes = [
         component: () => import('../pages/public/Archives.vue'),
     },
     {
+        path: '/search',
+        name: 'public-search',
+        component: () => import('../pages/public/Search.vue'),
+    },
+    {
+        path: '/saved',
+        name: 'public-saved',
+        component: () => import('../pages/public/Saved.vue'),
+    },
+    {
+        path: '/favorites',
+        redirect: '/saved?tab=favorites',
+    },
+    {
         path: '/author/:id',
         name: 'public-author',
         component: () => import('../pages/public/Author.vue'),
@@ -33,6 +47,11 @@ const routes = [
         path: '/about',
         name: 'public-about',
         component: () => import('../pages/public/About.vue'),
+    },
+    {
+        path: '/financial-reports',
+        name: 'public-financial-reports',
+        component: () => import('../pages/public/FinancialReports.vue'),
     },
     {
         path: '/members',
@@ -289,6 +308,12 @@ const routes = [
     {
         path: '/executive/review-article',
         redirect: '/executive/review-articles',
+    },
+    {
+        path: '/executive/media-desk',
+        name: 'executive-media-desk',
+        component: () => import('../pages/executive/MediaDesk.vue'),
+        meta: { requiresAuth: true, role: 'Executive' },
     },
     {
         path: '/executive/submit-article',
@@ -565,6 +590,25 @@ const routes = [
 const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     routes,
+    scrollBehavior(to, from, savedPosition) {
+        if (savedPosition) {
+            return savedPosition;
+        }
+        if (to.hash) {
+            return new Promise((resolve) => {
+                setTimeout(() => {
+                    resolve({ el: to.hash, behavior: 'smooth', top: 150 });
+                }, 90);
+            });
+        }
+        return { left: 0, top: 0, behavior: 'instant' };
+    },
+});
+
+router.afterEach((to) => {
+    if (!to.hash && typeof window !== 'undefined') {
+        window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+    }
 });
 
 // Deduplicated navigation guard utilizing Pinia authStore
@@ -621,6 +665,24 @@ router.beforeEach(async (to, from, next) => {
         const role = (typeof rawRole === 'string' ? rawRole : (rawRole?.role_name || rawRole?.name || '')).toLowerCase();
         if (!role.includes('auditor') && !role.includes('treasurer')) {
             return next('/executive/dashboard');
+        }
+    }
+
+    // RBAC Guard: Only President & VP can access Executive Media Desk
+    if (to.path === '/executive/media-desk' || to.name === 'executive-media-desk') {
+        const rawRole = authStore.currentRole || authStore.user?.role?.role_name || currentUser.role || '';
+        const role = (typeof rawRole === 'string' ? rawRole : (rawRole?.role_name || rawRole?.name || '')).toLowerCase();
+        if (!role.includes('president') && !role.includes('vp')) {
+            return next('/executive/dashboard');
+        }
+    }
+
+    // RBAC Guard: Documentary/Podcast Head and Photojournalist Head cannot review articles
+    if (to.path.startsWith('/section-head/review-article')) {
+        const rawRole = authStore.currentRole || authStore.user?.role?.role_name || currentUser.role || '';
+        const role = (typeof rawRole === 'string' ? rawRole : (rawRole?.role_name || rawRole?.name || '')).toLowerCase();
+        if (role.includes('documentary') || role.includes('podcast') || role.includes('photojournalist')) {
+            return next(role.includes('photojournalist') ? '/media/dashboard' : '/section-head/dashboard');
         }
     }
 

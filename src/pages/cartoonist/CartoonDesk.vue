@@ -256,9 +256,9 @@ onMounted(() => {
 
                         <!-- Status Badge on Top-Right -->
                         <div class="cover-thumb-status-badge" style="position: absolute; top: 10px; right: 10px; z-index: 2;">
-                            <span class="media-status-pill pending-with-head">
-                                <i class="fa-regular fa-clock"></i>
-                                <span>PENDING APPROVAL</span>
+                            <span class="media-status-pill" :class="((item.status || '').toLowerCase().includes('head revision') || item.status === 'revision_head') ? 'returned' : 'pending-with-head'">
+                                <i :class="((item.status || '').toLowerCase().includes('head revision') || item.status === 'revision_head') ? 'fa-solid fa-rotate-left' : 'fa-regular fa-clock'"></i>
+                                <span>{{ ((item.status || '').toLowerCase().includes('head revision') || item.status === 'revision_head') ? 'FOR HEAD REVISION' : 'PENDING APPROVAL' }}</span>
                             </span>
                         </div>
                     </div>
@@ -314,9 +314,9 @@ onMounted(() => {
                         <span class="cover-type-tag cartoon">
                             <i class="fa-solid fa-paintbrush"></i> CARTOON
                         </span>
-                        <span class="media-status-pill pending-with-head">
-                            <i class="fa-regular fa-clock"></i>
-                            <span>PENDING APPROVAL</span>
+                        <span class="media-status-pill" :class="((activeCartoon.status || '').toLowerCase().includes('head revision') || activeCartoon.status === 'revision_head') ? 'returned' : 'pending-with-head'">
+                            <i :class="((activeCartoon.status || '').toLowerCase().includes('head revision') || activeCartoon.status === 'revision_head') ? 'fa-solid fa-rotate-left' : 'fa-regular fa-clock'"></i>
+                            <span>{{ ((activeCartoon.status || '').toLowerCase().includes('head revision') || activeCartoon.status === 'revision_head') ? 'FOR HEAD REVISION' : 'PENDING APPROVAL' }}</span>
                         </span>
                     </div>
                     <div style="display: flex; align-items: center;">
@@ -337,6 +337,9 @@ onMounted(() => {
                     </div>
 
                     <div style="margin-top: 14px;">
+                        <div v-if="activeCartoon.remarks" style="background: #fdf2f4; border: 1px solid #fecdca; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.84rem; color: #7a1f2e;">
+                            <strong><i class="fa-solid fa-comment-dots"></i> Revision Remarks:</strong> {{ activeCartoon.remarks }}
+                        </div>
                         <h3 style="font-size: 1.12rem; font-weight: 700; color: #1e293b; margin: 0 0 8px 0; font-family: 'DM Sans', sans-serif; word-break: break-word;">
                             {{ cleanTitle(activeCartoon) }}
                         </h3>

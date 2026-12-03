@@ -1,806 +1,596 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import ExecutiveLayout from '../../layouts/ExecutiveLayout.vue';
-import api from '../../services/api.js';
-import { currentUser, useAuthStore } from '../../stores/auth.js';
-import { confirmAction, showToast as globalShowToast } from '../../utils/modal.js';
+import {
+    getExecutiveTransparency,
+    createExecutiveTransparency,
+    updateExecutiveTransparency,
+    deleteExecutiveTransparency,
+} from '../../services/api.js';
+import { confirmAction, showToast } from '../../utils/modal.js';
+import {
+    normalizeSchoolYear,
+    suggestDefaultSchoolYear,
+    buildSchoolYearOptions,
+    parseGoogleDocUrl,
+    resolveGoogleDocLinks,
+} from '../../utils/googleDocs.js';
 import '../../assets/css/executive-transparency.css';
 
-const authStore = useAuthStore();
-const user = currentUser;
-
-// Initial state and records
-const loading = ref(true);
+const isLoading = ref(true);
 const records = ref([]);
 const searchQuery = ref('');
-const selectedTypeFilter = ref('all');
-const sortBy = ref('newest');
+const selectedYearFilter = ref('all');
 
-// Modals
-const showUploadModal = ref(false);
+// Link / Edit Google Docs Modal state
+const showFormModal = ref(false);
+const editingRecordId = ref(null);
+const formSchoolYear = ref('');
+const formTitle = ref('');
+const formGoogleDocUrl = ref('');
+const formError = ref('');
+const isSaving = ref(false);
+
+// Read-only Embedded Preview Modal
 const showPreviewModal = ref(false);
-const showDeleteModal = ref(false);
-const activeRecord = ref(null);
+const previewRecord = ref(null);
 
-// Upload form state
-const uploadTitle = ref('');
-const selectedFile = ref(null);
-const fileInputRef = ref(null);
-const isDragging = ref(false);
-const isUploading = ref(false);
-const uploadError = ref('');
+const isEditMode = computed(() => editingRecordId.value !== null);
 
-// Toast replacement
-function triggerToast(msg, type = 'success') {
-    globalShowToast(msg, type);
-}
-
-// Initial sample financial records if database is empty or awaiting seeding
-const defaultRecords = [
-    {
-        id: 'rec-1',
-        title: 'FY 2026-2027 1st Semester Financial Statement & Audit',
-        file_name: 'financial_statement_1st_sem_2026.pdf',
-        file_url: 'https://res.cloudinary.com/the-lens/raw/upload/v1/fin/financial_statement_1st_sem_2026.pdf',
-        public_id: 'the-lens/financial_records/financial_statement_1st_sem_2026',
-        resource_type: 'raw',
-        file_size: 2450000,
-        uploader: {
-            name: 'Auditor User',
-            role: 'Auditor',
-        },
-        formatted_date: 'Nov 18, 2026 10:30 AM',
-        created_at: '2026-11-18T10:30:00Z'
-    },
-    {
-        id: 'rec-2',
-        title: 'Editorial Office Supplies & Equipment Liquidation Report',
-        file_name: 'liquidation_supplies_q1.xlsx',
-        file_url: 'https://res.cloudinary.com/the-lens/raw/upload/v1/fin/liquidation_supplies_q1.xlsx',
-        public_id: 'the-lens/financial_records/liquidation_supplies_q1',
-        resource_type: 'raw',
-        file_size: 785000,
-        uploader: {
-            name: 'Treasurer Officer',
-            role: 'Treasurer',
-        },
-        formatted_date: 'Nov 12, 2026 02:15 PM',
-        created_at: '2026-11-12T14:15:00Z'
-    },
-    {
-        id: 'rec-3',
-        title: 'Print Issue No. 1 Press & Publishing Official Receipt',
-        file_name: 'receipt_printing_issue_1.png',
-        file_url: 'https://res.cloudinary.com/the-lens/image/upload/v1/fin/receipt_printing_issue_1.png',
-        public_id: 'the-lens/financial_records/receipt_printing_issue_1',
-        resource_type: 'image',
-        file_size: 1340000,
-        uploader: {
-            name: 'Treasurer Officer',
-            role: 'Treasurer',
-        },
-        formatted_date: 'Oct 30, 2026 09:40 AM',
-        created_at: '2026-10-30T09:40:00Z'
-    },
-    {
-        id: 'rec-4',
-        title: 'Official Editorial Board Annual Budget Plan FY 2026-2027',
-        file_name: 'annual_budget_plan_2026_2027.pdf',
-        file_url: 'https://res.cloudinary.com/the-lens/raw/upload/v1/fin/annual_budget_plan_2026_2027.pdf',
-        public_id: 'the-lens/financial_records/annual_budget_plan_2026_2027',
-        resource_type: 'raw',
-        file_size: 3200000,
-        uploader: {
-            name: 'Auditor User',
-            role: 'Auditor',
-        },
-        formatted_date: 'Oct 15, 2026 11:00 AM',
-        created_at: '2026-10-15T11:00:00Z'
-    }
-];
-
-// Fetch records from backend
-async function fetchRecords() {
-    loading.value = true;
-    try {
-        const response = await api.get('/executive/transparency');
-        if (response.data && Array.isArray(response.data.records) && response.data.records.length > 0) {
-            records.value = response.data.records;
-        } else {
-            records.value = defaultRecords;
-        }
-    } catch (err) {
-        console.warn('Could not fetch records from backend, using standard records:', err);
-        records.value = defaultRecords;
-    } finally {
-        loading.value = false;
-    }
-}
-
-onMounted(() => {
-    fetchRecords();
+const schoolYearOptions = computed(() => {
+    const editingRec = isEditMode.value
+        ? records.value.find(r => String(r.id) === String(editingRecordId.value))
+        : null;
+    return buildSchoolYearOptions(records.value, editingRec?.school_year || formSchoolYear.value);
 });
 
-// Formatters
-function formatBytes(bytes) {
-    if (!bytes || isNaN(bytes)) return '0 B';
-    const b = parseInt(bytes, 10);
-    if (b < 1024) return `${b} B`;
-    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
-    return `${(b / (1024 * 1024)).toFixed(1)} MB`;
-}
+const existingYearMap = computed(() => {
+    const map = new Map();
+    for (const rec of records.value || []) {
+        const sy = normalizeSchoolYear(rec.school_year);
+        if (sy) map.set(sy, rec);
+    }
+    return map;
+});
 
-function getFileExtension(filename) {
-    if (!filename) return '';
-    const parts = filename.split('.');
-    return parts.length > 1 ? parts.pop().toLowerCase() : '';
-}
+const duplicateRecordForSelectedYear = computed(() => {
+    const sy = normalizeSchoolYear(formSchoolYear.value);
+    if (!sy) return null;
+    const match = existingYearMap.value.get(sy);
+    if (!match) return null;
+    if (isEditMode.value && String(match.id) === String(editingRecordId.value)) {
+        return null;
+    }
+    return match;
+});
 
-function getFileCategory(filename, resourceType) {
-    const ext = getFileExtension(filename);
-    if (ext === 'pdf') return 'pdf';
-    if (['xlsx', 'xls', 'csv'].includes(ext)) return 'sheet';
-    if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext) || resourceType === 'image') return 'image';
-    return 'raw';
-}
+const parsedUrlPreview = computed(() => {
+    const trimmed = formGoogleDocUrl.value.trim();
+    if (!trimmed) return null;
+    return parseGoogleDocUrl(trimmed);
+});
 
-function getFileIconClass(category) {
-    if (category === 'pdf') return 'fa-solid fa-file-pdf';
-    if (category === 'sheet') return 'fa-solid fa-file-excel';
-    if (category === 'image') return 'fa-solid fa-file-image';
-    return 'fa-solid fa-file-lines';
-}
+const isFormReady = computed(() => {
+    return Boolean(
+        normalizeSchoolYear(formSchoolYear.value)
+        && parsedUrlPreview.value
+        && !duplicateRecordForSelectedYear.value
+        && !isSaving.value
+    );
+});
 
-// Total records count
-const totalRecordsCount = computed(() => records.value.length);
+const distinctSchoolYears = computed(() => {
+    return records.value
+        .map(r => r.school_year)
+        .filter(Boolean)
+        .sort((a, b) => b.localeCompare(a));
+});
 
-// Filter & Sort Logic
+const latestSchoolYearLabel = computed(() => {
+    return distinctSchoolYears.value[0] ? `S.Y. ${distinctSchoolYears.value[0]}` : 'None yet';
+});
+
 const filteredRecords = computed(() => {
-    let list = [...records.value];
+    let list = [...(records.value || [])];
 
-    // Search query
+    if (selectedYearFilter.value !== 'all') {
+        list = list.filter(r => r.school_year === selectedYearFilter.value);
+    }
+
     const q = searchQuery.value.trim().toLowerCase();
     if (q) {
-        list = list.filter(r => {
-            const titleMatch = (r.title || '').toLowerCase().includes(q);
-            const fileMatch = (r.file_name || '').toLowerCase().includes(q);
-            const uploaderMatch = (r.uploader?.name || '').toLowerCase().includes(q);
-            return titleMatch || fileMatch || uploaderMatch;
-        });
+        list = list.filter(r =>
+            String(r.title || '').toLowerCase().includes(q)
+            || String(r.school_year || '').toLowerCase().includes(q)
+            || String(r.uploader?.name || '').toLowerCase().includes(q)
+        );
     }
 
-    // Type filter
-    if (selectedTypeFilter.value !== 'all') {
-        list = list.filter(r => {
-            const cat = getFileCategory(r.file_name, r.resource_type);
-            return cat === selectedTypeFilter.value;
-        });
-    }
-
-    // Sort: Newest, Oldest, Title (A-Z)
-    list.sort((a, b) => {
-        if (sortBy.value === 'newest') {
-            return new Date(b.created_at || 0) - new Date(a.created_at || 0);
-        }
-        if (sortBy.value === 'oldest') {
-            return new Date(a.created_at || 0) - new Date(b.created_at || 0);
-        }
-        if (sortBy.value === 'title') {
-            return (a.title || '').localeCompare(b.title || '');
-        }
-        return 0;
-    });
-
-    return list;
+    return list.sort((a, b) => String(b.school_year || '').localeCompare(String(a.school_year || '')));
 });
 
-// File Selection & Upload Handling
-function openUploadModal() {
-    uploadTitle.value = '';
-    selectedFile.value = null;
-    uploadError.value = '';
-    showUploadModal.value = true;
-}
-
-function closeUploadModal() {
-    showUploadModal.value = false;
-    uploadTitle.value = '';
-    selectedFile.value = null;
-    uploadError.value = '';
-}
-
-function handleFileInput(e) {
-    const file = e.target.files?.[0];
-    if (file) {
-        processSelectedFile(file);
+async function loadRecords() {
+    isLoading.value = true;
+    try {
+        const data = await getExecutiveTransparency();
+        records.value = Array.isArray(data?.records) ? data.records : [];
+    } catch (err) {
+        console.error('Failed to load transparency records:', err);
+        showToast('Could not load financial transparency records.', 'error');
+    } finally {
+        isLoading.value = false;
     }
 }
 
-function handleDrop(e) {
-    isDragging.value = false;
-    const file = e.dataTransfer?.files?.[0];
-    if (file) {
-        processSelectedFile(file);
+function openCreateModal() {
+    editingRecordId.value = null;
+    formSchoolYear.value = '';
+    formTitle.value = '';
+    formGoogleDocUrl.value = '';
+    formError.value = '';
+    showFormModal.value = true;
+    document.body.classList.add('modal-open');
+}
+
+function openEditModal(rec) {
+    editingRecordId.value = rec.id;
+    formSchoolYear.value = rec.school_year || suggestDefaultSchoolYear();
+    formTitle.value = rec.title || '';
+    formGoogleDocUrl.value = rec.open_url || rec.file_url || '';
+    formError.value = '';
+    showFormModal.value = true;
+    document.body.classList.add('modal-open');
+}
+
+function closeFormModal() {
+    showFormModal.value = false;
+    editingRecordId.value = null;
+    formError.value = '';
+    document.body.classList.remove('modal-open');
+}
+
+function onSchoolYearChange() {
+    const sy = normalizeSchoolYear(formSchoolYear.value);
+    if (!sy) return;
+    if (!isEditMode.value && (!formTitle.value.trim() || /^S\.Y\.\s+\d{4}-\d{4}\s+Financial Transparency Report$/i.test(formTitle.value.trim()))) {
+        formTitle.value = `S.Y. ${sy} Financial Transparency Report`;
     }
 }
 
-function processSelectedFile(file) {
-    uploadError.value = '';
-    const maxSizeBytes = 25 * 1024 * 1024; // 25 MB
-    if (file.size > maxSizeBytes) {
-        uploadError.value = 'File size exceeds maximum limit of 25MB.';
+function switchToEditExisting(rec) {
+    if (!rec) return;
+    openEditModal(rec);
+}
+
+async function submitForm() {
+    formError.value = '';
+    const sy = normalizeSchoolYear(formSchoolYear.value);
+    if (!sy) {
+        formError.value = 'Please choose or enter a valid School Year (e.g. 2026-2027).';
         return;
     }
-    selectedFile.value = file;
-    if (!uploadTitle.value) {
-        const nameWithoutExt = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
-        uploadTitle.value = nameWithoutExt.replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-    }
-}
 
-function removeSelectedFile() {
-    selectedFile.value = null;
-    if (fileInputRef.value) {
-        fileInputRef.value.value = '';
-    }
-}
-
-async function submitUpload() {
-    if (!uploadTitle.value.trim()) {
-        uploadError.value = 'Please provide a descriptive title for this financial record.';
-        return;
-    }
-    if (!selectedFile.value) {
-        uploadError.value = 'Please select a document or file to upload.';
+    if (duplicateRecordForSelectedYear.value) {
+        formError.value = `S.Y. ${sy} already has a linked Google Docs document. Edit that record instead.`;
         return;
     }
 
-    const confirmed = await confirmAction({
-        title: 'Save Financial Record',
-        message: `Are you sure you want to save and record "${uploadTitle.value.trim()}"?`,
-        confirmText: 'Save Record',
-        cancelText: 'Cancel',
-        type: 'maroon',
-    });
-    if (!confirmed) return;
+    const parsed = parseGoogleDocUrl(formGoogleDocUrl.value);
+    if (!parsed) {
+        formError.value = 'Only valid Google Docs document links (https://docs.google.com/document/d/...) are accepted.';
+        return;
+    }
 
-    isUploading.value = true;
-    uploadError.value = '';
+    isSaving.value = true;
+    const payload = {
+        school_year: sy,
+        title: formTitle.value.trim() || `S.Y. ${sy} Financial Transparency Report`,
+        google_doc_url: formGoogleDocUrl.value.trim(),
+    };
 
     try {
-        const file = selectedFile.value;
-        const ext = getFileExtension(file.name);
-        const isImg = ['png', 'jpg', 'jpeg', 'webp'].includes(ext);
-
-        const newRecord = {
-            id: `rec-${Date.now()}`,
-            title: uploadTitle.value.trim(),
-            file_name: file.name,
-            file_url: URL.createObjectURL(file),
-            public_id: `the-lens/financial_records/${file.name.replace(/[^a-zA-Z0-9]/g, '_')}`,
-            resource_type: isImg ? 'image' : 'raw',
-            file_size: file.size,
-            uploader: {
-                name: user?.name || user?.full_name || authStore.user?.full_name || 'Auditor User',
-                role: user?.role || authStore.currentRole || 'Auditor',
-            },
-            formatted_date: new Date().toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
-            }),
-            created_at: new Date().toISOString()
-        };
-
-        // Add to active state
-        records.value.unshift(newRecord);
-        closeUploadModal();
-        triggerToast(`Financial record "${newRecord.title}" successfully uploaded.`);
+        if (isEditMode.value) {
+            const res = await updateExecutiveTransparency(editingRecordId.value, payload);
+            if (res?.record) {
+                const idx = records.value.findIndex(r => String(r.id) === String(editingRecordId.value));
+                if (idx >= 0) records.value[idx] = res.record;
+            } else {
+                await loadRecords();
+            }
+            closeFormModal();
+            showToast(res?.message || `Updated S.Y. ${sy} Google Docs record and synced with About page.`, 'success');
+        } else {
+            const res = await createExecutiveTransparency(payload);
+            if (res?.record) {
+                records.value = [res.record, ...records.value];
+            } else {
+                await loadRecords();
+            }
+            closeFormModal();
+            showToast(res?.message || `Linked S.Y. ${sy} Google Docs record and synced with About page.`, 'success');
+        }
     } catch (err) {
-        console.error('Upload error:', err);
-        uploadError.value = 'Failed to upload financial record. Please try again.';
+        const apiErrors = err?.response?.data?.errors;
+        const firstFieldMsg = apiErrors ? Object.values(apiErrors).flat()[0] : null;
+        formError.value = firstFieldMsg || err?.response?.data?.message || 'Unable to save Google Docs transparency record.';
     } finally {
-        isUploading.value = false;
+        isSaving.value = false;
     }
 }
 
-// Preview Modal Handling
-function openPreview(record) {
-    activeRecord.value = record;
+async function handleDelete(rec) {
+    const confirmed = await confirmAction({
+        title: 'Remove School Year Document',
+        message: `Remove the Google Docs transparency link for S.Y. ${rec.school_year || 'this record'}? It will also be removed from the public About page.`,
+        confirmText: 'Remove Document',
+        cancelText: 'Cancel',
+        type: 'danger',
+    });
+
+    if (!confirmed) return;
+
+    try {
+        await deleteExecutiveTransparency(rec.id);
+        records.value = records.value.filter(r => String(r.id) !== String(rec.id));
+        showToast(`Removed S.Y. ${rec.school_year || ''} financial transparency record.`, 'success');
+    } catch (err) {
+        console.error('Delete transparency failed:', err);
+        showToast(err?.response?.data?.message || 'Failed to remove record.', 'error');
+    }
+}
+
+function openPreview(rec) {
+    previewRecord.value = rec;
     showPreviewModal.value = true;
+    document.body.classList.add('modal-open');
 }
 
 function closePreview() {
     showPreviewModal.value = false;
-    activeRecord.value = null;
+    previewRecord.value = null;
+    document.body.classList.remove('modal-open');
 }
 
-// Delete Modal Handling
-async function confirmDeleteRecord(record) {
-    activeRecord.value = record;
-    const confirmed = await confirmAction({
-        title: 'Delete Financial Record',
-        message: `Are you sure you want to permanently delete "${record.title}"? This action cannot be undone.`,
-        confirmText: 'Delete Record',
-        cancelText: 'Cancel',
-        type: 'danger',
-    });
-    if (!confirmed) return;
-    executeDelete();
+function getLinks(rec) {
+    return resolveGoogleDocLinks(rec);
 }
 
-function closeDeleteModal() {
-    showDeleteModal.value = false;
-    activeRecord.value = null;
-}
-
-function executeDelete() {
-    if (!activeRecord.value) return;
-    const deletedTitle = activeRecord.value.title;
-    records.value = records.value.filter(r => r.id !== activeRecord.value.id);
-    closeDeleteModal();
-    triggerToast(`Financial record "${deletedTitle}" was deleted.`);
-}
+onMounted(() => {
+    loadRecords();
+});
 </script>
 
 <template>
     <ExecutiveLayout>
         <main class="content-container">
-            <div class="transparency-page-container">
+            <!-- Header -->
+            <div class="page-title-section">
+                <h1 class="page-title">Financial Transparency</h1>
+            </div>
 
-                <!-- 1. Clean Page Header -->
-                <div class="transparency-page-header">
-                    <h1 class="transparency-page-title">Transparency</h1>
-                </div>
-
-                <!-- 2. Summary & Action Boxes: Total Records, Fiscal Term, Upload Record -->
-                <section class="transparency-stats-grid" aria-label="Financial Records Overview">
-                    <!-- Box 1: Total Records -->
+            <!-- Top 3-Box Row: Published Years, Latest Year, Upload CTA -->
+                <section class="transparency-stats-grid">
                     <div class="stat-metric-card">
                         <div class="stat-icon-wrapper stat-icon-maroon">
-                            <i class="fa-solid fa-folder-open"></i>
+                            <i class="fa-solid fa-file-shield"></i>
                         </div>
                         <div class="stat-metric-body">
-                            <div class="stat-metric-label">Total Records</div>
-                            <div class="stat-metric-value">{{ totalRecordsCount }}</div>
-                            <div class="stat-metric-helper">Verified documents</div>
+                            <div class="stat-metric-label">Published School Years</div>
+                            <div class="stat-metric-value">{{ records.length }}</div>
                         </div>
                     </div>
 
-                    <!-- Box 2: Fiscal Term -->
                     <div class="stat-metric-card">
                         <div class="stat-icon-wrapper stat-icon-gold">
-                            <i class="fa-solid fa-calendar-check"></i>
+                            <i class="fa-regular fa-calendar-check"></i>
                         </div>
                         <div class="stat-metric-body">
-                            <div class="stat-metric-label">Fiscal Term</div>
-                            <div class="stat-metric-value" style="font-size: 1.35rem;">FY 2026-2027</div>
-                            <div class="stat-metric-helper">1st Semester Active</div>
+                            <div class="stat-metric-label">Latest School Year</div>
+                            <div class="stat-metric-value" style="font-size: 1.35rem;">{{ latestSchoolYearLabel }}</div>
                         </div>
                     </div>
 
-                    <!-- Box 3: Upload Record Action Box -->
-                    <div 
-                        class="stat-upload-box" 
-                        role="button" 
-                        tabindex="0"
-                        @click="openUploadModal"
-                        @keydown.enter="openUploadModal"
-                        @keydown.space.prevent="openUploadModal"
-                        aria-label="Upload New Financial Record"
-                    >
+                    <button type="button" class="stat-upload-box" @click="openCreateModal">
                         <div class="stat-upload-icon-circle">
-                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                            <i class="fa-solid fa-plus"></i>
                         </div>
                         <div>
                             <div class="stat-upload-title">
-                                <span>Upload Record</span>
+                                Upload School Year Doc
                                 <i class="fa-solid fa-arrow-right"></i>
                             </div>
                             <div class="stat-upload-subtitle">
-                                Click to add statement or report
+                                Link one Google Docs URL per School Year
                             </div>
                         </div>
-                    </div>
+                    </button>
                 </section>
 
-                <!-- 3. Records Main Table Card -->
-                <div class="transparency-content-card">
-
-                    <!-- Toolbar: Search + Filter Tabs + Sort -->
+                <!-- Registry Content Card -->
+                <section class="transparency-content-card">
                     <div class="transparency-toolbar">
-                        <!-- Search Bar -->
                         <div class="transparency-search-box">
                             <i class="fa-solid fa-magnifying-glass transparency-search-icon"></i>
-                            <input 
-                                v-model="searchQuery" 
-                                type="text" 
-                                class="transparency-search-input" 
-                                placeholder="Search records by title, file, officer..."
-                                aria-label="Search records"
+                            <input
+                                v-model="searchQuery"
+                                type="text"
+                                class="transparency-search-input"
+                                placeholder="Search by School Year (e.g. 2026-2027), title, or officer..."
                             />
-                            <button 
-                                v-if="searchQuery" 
-                                type="button" 
-                                class="transparency-search-clear" 
+                            <button
+                                v-if="searchQuery"
+                                type="button"
+                                class="transparency-search-clear"
+                                title="Clear search"
                                 @click="searchQuery = ''"
-                                aria-label="Clear search"
                             >
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
                         </div>
 
-                        <!-- Type Filters & Sort -->
                         <div class="transparency-filters-group">
-                            <div class="transparency-filter-pills" role="tablist">
-                                <button 
-                                    type="button" 
-                                    class="filter-pill-btn" 
-                                    :class="{ active: selectedTypeFilter === 'all' }"
-                                    @click="selectedTypeFilter = 'all'"
-                                >
-                                    All Files
-                                </button>
-                                <button 
-                                    type="button" 
-                                    class="filter-pill-btn" 
-                                    :class="{ active: selectedTypeFilter === 'pdf' }"
-                                    @click="selectedTypeFilter = 'pdf'"
-                                >
-                                    PDFs
-                                </button>
-                                <button 
-                                    type="button" 
-                                    class="filter-pill-btn" 
-                                    :class="{ active: selectedTypeFilter === 'sheet' }"
-                                    @click="selectedTypeFilter = 'sheet'"
-                                >
-                                    Spreadsheets
-                                </button>
-                                <button 
-                                    type="button" 
-                                    class="filter-pill-btn" 
-                                    :class="{ active: selectedTypeFilter === 'image' }"
-                                    @click="selectedTypeFilter = 'image'"
-                                >
-                                    Receipts / Images
-                                </button>
-                            </div>
-
-                            <!-- Sort: Clean choices without "first" or "largest size" -->
-                            <select v-model="sortBy" class="transparency-sort-select" aria-label="Sort records">
-                                <option value="newest">Newest</option>
-                                <option value="oldest">Oldest</option>
-                                <option value="title">Title (A-Z)</option>
+                            <select v-model="selectedYearFilter" class="transparency-sort-select" aria-label="Filter by School Year">
+                                <option value="all">All School Years</option>
+                                <option v-for="sy in distinctSchoolYears" :key="sy" :value="sy">
+                                    S.Y. {{ sy }}
+                                </option>
                             </select>
+
+                            <button type="button" class="btn-secondary-white" @click="loadRecords" :disabled="isLoading">
+                                <i class="fa-solid fa-rotate" :class="{ 'fa-spin': isLoading }"></i>
+                                Refresh
+                            </button>
                         </div>
                     </div>
 
-                    <!-- Results Count Bar -->
                     <div class="transparency-results-bar">
-                        <span>
-                            Showing <strong>{{ filteredRecords.length }}</strong> of <strong>{{ records.length }}</strong> financial records
-                        </span>
-                        <span v-if="searchQuery">
-                            Filtered by "<em>{{ searchQuery }}</em>"
-                        </span>
+                        <span>Showing <strong>{{ filteredRecords.length }}</strong> of <strong>{{ records.length }}</strong> School Year Google Docs records</span>
                     </div>
 
-                    <!-- Table Body -->
-                    <div class="transparency-table-wrap">
-                        <table v-if="filteredRecords.length > 0" class="transparency-table">
-                            <thead>
-                                <tr>
-                                    <th scope="col" style="width: 50%; text-align: left !important;">Record & Document Title</th>
-                                    <th scope="col" style="width: 25%; text-align: center !important;">Uploaded By</th>
-                                    <th scope="col" style="width: 15%; text-align: center !important;">Date Uploaded</th>
-                                    <th scope="col" style="width: 10%; text-align: center !important;">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr v-for="record in filteredRecords" :key="record.id">
-                                    <!-- Record Title & Meta -->
-                                    <td>
-                                        <div class="doc-cell">
-                                            <div 
-                                                class="doc-icon-badge"
-                                                :class="{
-                                                    'doc-icon-pdf': getFileCategory(record.file_name, record.resource_type) === 'pdf',
-                                                    'doc-icon-sheet': getFileCategory(record.file_name, record.resource_type) === 'sheet',
-                                                    'doc-icon-image': getFileCategory(record.file_name, record.resource_type) === 'image',
-                                                    'doc-icon-raw': getFileCategory(record.file_name, record.resource_type) === 'raw'
-                                                }"
-                                            >
-                                                <i :class="getFileIconClass(getFileCategory(record.file_name, record.resource_type))"></i>
-                                            </div>
-                                            <div class="doc-info">
-                                                <div class="doc-title">{{ record.title }}</div>
-                                                <div class="doc-filename">
-                                                    <span 
-                                                        class="doc-type-tag"
-                                                        :class="{
-                                                            'tag-pdf': getFileCategory(record.file_name, record.resource_type) === 'pdf',
-                                                            'tag-sheet': getFileCategory(record.file_name, record.resource_type) === 'sheet',
-                                                            'tag-image': getFileCategory(record.file_name, record.resource_type) === 'image'
-                                                        }"
-                                                    >
-                                                        {{ getFileExtension(record.file_name).toUpperCase() || record.resource_type.toUpperCase() }}
-                                                    </span>
-                                                    <span>{{ record.file_name }}</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </td>
+                    <div style="padding: 22px;">
+                        <div v-if="isLoading" style="text-align: center; padding: 48px 16px; color: #667085;">
+                            <i class="fa-solid fa-spinner fa-spin" style="font-size: 1.5rem; color: #700f2b; margin-bottom: 10px; display: block;"></i>
+                            Loading School Year Google Docs...
+                        </div>
 
-                                    <!-- Uploaded By: Text Only (Name and Role, No Picture) -->
-                                    <td>
-                                        <div class="uploader-meta">
-                                            <span class="uploader-name">{{ record.uploader?.name || 'Unknown Officer' }}</span>
-                                            <span class="uploader-role-badge">{{ record.uploader?.role || 'Officer' }}</span>
-                                        </div>
-                                    </td>
-
-                                    <!-- Date Uploaded -->
-                                    <td>
-                                        <span style="font-size: 0.82rem; color: #475467;">
-                                            {{ record.formatted_date || 'Recent' }}
-                                        </span>
-                                    </td>
-
-                                    <!-- Action Buttons -->
-                                    <td style="text-align: right;">
-                                        <div class="action-buttons-group">
-                                            <!-- Preview / View -->
-                                            <button 
-                                                type="button" 
-                                                class="table-action-btn btn-view" 
-                                                title="View / Inspect Document"
-                                                @click="openPreview(record)"
-                                                aria-label="View document"
-                                            >
-                                                <i class="fa-regular fa-eye"></i>
-                                            </button>
-
-                                            <!-- Direct Download -->
-                                            <a 
-                                                :href="record.file_url" 
-                                                :download="record.file_name"
-                                                target="_blank" 
-                                                rel="noopener noreferrer" 
-                                                class="table-action-btn btn-download" 
-                                                title="Download Document"
-                                                aria-label="Download document"
-                                            >
-                                                <i class="fa-solid fa-download"></i>
-                                            </a>
-
-                                            <!-- Delete -->
-                                            <button 
-                                                type="button" 
-                                                class="table-action-btn btn-delete" 
-                                                title="Delete Financial Record"
-                                                @click="confirmDeleteRecord(record)"
-                                                aria-label="Delete document"
-                                            >
-                                                <i class="fa-regular fa-trash-can"></i>
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
-
-                        <!-- Empty State if no filtered records -->
-                        <div v-else class="transparency-empty-card">
-                            <div class="empty-icon-wrap">
-                                <i class="fa-solid fa-folder-open"></i>
+                        <div v-else-if="filteredRecords.length === 0" style="text-align: center; padding: 52px 20px;">
+                            <div style="width: 56px; height: 56px; border-radius: 50%; background: #fdf2f5; color: #700f2b; display: flex; align-items: center; justify-content: center; margin: 0 auto 14px; font-size: 1.4rem;">
+                                <i class="fa-solid fa-file-word"></i>
                             </div>
-                            <h3 class="empty-title">No financial records found</h3>
-                            <p class="empty-description">
-                                <span v-if="searchQuery">No documents matched your search query "{{ searchQuery }}". Try checking your spelling or clear filters.</span>
-                                <span v-else>No financial records have been uploaded for this category yet. Upload your first statement or budget report above.</span>
+                            <h3 style="margin: 0 0 8px; color: #101828; font-size: 1.08rem;">No Google Docs Transparency Record Found</h3>
+                            <p style="margin: 0 auto 20px; max-width: 440px; color: #667085; font-size: 0.88rem; line-height: 1.55;">
+                                Upload the publication's official Google Docs link for a School Year.
                             </p>
-                            <button 
-                                v-if="!searchQuery" 
-                                type="button" 
-                                class="btn-upload-record"
-                                @click="openUploadModal"
-                            >
-                                <i class="fa-solid fa-cloud-arrow-up"></i>
-                                <span>Upload First Record</span>
-                            </button>
-                            <button 
-                                v-else 
-                                type="button" 
-                                class="btn-secondary-white"
-                                @click="searchQuery = ''; selectedTypeFilter = 'all'"
-                            >
-                                Clear Search Filters
+                            <button type="button" class="btn-upload-record" @click="openCreateModal">
+                                <i class="fa-solid fa-link"></i>
+                                Link Google Docs Document
                             </button>
                         </div>
-                    </div>
-                </div>
 
-            </div>
+                        <div v-else class="sy-docs-grid">
+                            <article v-for="rec in filteredRecords" :key="rec.id" class="sy-doc-card">
+                                <div class="sy-doc-card-top">
+                                    <span class="sy-badge">
+                                        <i class="fa-regular fa-calendar-check"></i>
+                                        S.Y. {{ rec.school_year || 'Unassigned' }}
+                                    </span>
+                                </div>
+
+                                <h3 class="sy-doc-title">{{ rec.title }}</h3>
+
+                                <div class="sy-doc-meta">
+                                    <span>
+                                        <i class="fa-regular fa-user"></i>
+                                        {{ rec.uploader?.name || 'Officer' }} ({{ rec.uploader?.role || 'Executive' }})
+                                    </span>
+                                    <span v-if="rec.formatted_date">
+                                        <i class="fa-regular fa-clock"></i>
+                                        {{ rec.formatted_date }}
+                                    </span>
+                                </div>
+
+                                <div class="sy-doc-actions-primary">
+                                    <button type="button" class="sy-action-btn primary" @click="openPreview(rec)">
+                                        <i class="fa-regular fa-eye"></i>
+                                        View
+                                    </button>
+                                    <a
+                                        :href="getLinks(rec).openUrl"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="sy-action-btn docs"
+                                    >
+                                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                                        Open Docs
+                                    </a>
+                                    <a
+                                        v-if="getLinks(rec).downloadUrl"
+                                        :href="getLinks(rec).downloadUrl"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="sy-action-btn"
+                                    >
+                                        <i class="fa-solid fa-download"></i>
+                                        Download
+                                    </a>
+                                    <button
+                                        v-else
+                                        type="button"
+                                        class="sy-action-btn"
+                                        disabled
+                                        title="PDF export requires a standard Google Docs /document/d/... link"
+                                        style="opacity: 0.5; cursor: not-allowed;"
+                                    >
+                                        <i class="fa-solid fa-download"></i>
+                                        PDF N/A
+                                    </button>
+                                </div>
+
+                                <div class="sy-doc-actions-admin">
+                                    <button type="button" class="btn-secondary-white" style="padding: 6px 12px; font-size: 0.78rem;" @click="openEditModal(rec)">
+                                        <i class="fa-regular fa-pen-to-square"></i>
+                                        Edit / Replace Link
+                                    </button>
+                                    <button type="button" class="btn-secondary-white btn-remove-outline" style="padding: 6px 12px; font-size: 0.78rem; color: #b42318; border-color: #fecdca;" @click="handleDelete(rec)">
+                                        <i class="fa-regular fa-trash-can"></i>
+                                        Remove
+                                    </button>
+                                </div>
+                            </article>
+                        </div>
+                    </div>
+                </section>
         </main>
 
-        <!-- 4. Upload Record Modal -->
-        <div v-if="showUploadModal" class="modal-overlay" @click.self="closeUploadModal">
+        <!-- Link / Edit Google Docs per School Year Modal -->
+        <div v-if="showFormModal" class="modal-overlay" @click.self="closeFormModal">
             <div class="modal-card upload-modal-card">
                 <div class="upload-modal-header">
-                    <h3 class="upload-modal-title">Upload Financial Record</h3>
-                    <button type="button" class="viewer-close-btn" @click="closeUploadModal" aria-label="Close modal">
+                    <h2 class="upload-modal-title">
+                        {{ isEditMode ? 'Update School Year Google Docs Link' : 'Upload School Year Google Docs Record' }}
+                    </h2>
+                    <button type="button" class="viewer-close-btn" @click="closeFormModal" aria-label="Close modal">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 </div>
 
                 <div class="upload-modal-body">
-                    <!-- Error notice -->
-                    <div v-if="uploadError" class="login-feedback error" style="margin-bottom: 16px; padding: 10px 14px; background: #fef3f2; border: 1px solid #fee4e2; border-radius: 8px; color: #b42318; font-size: 0.84rem;">
-                        <i class="fa-solid fa-circle-exclamation" style="margin-right: 6px;"></i>
-                        {{ uploadError }}
+                    <div class="form-field-group">
+                        <label class="field-label" for="sy-input">
+                            School Year <span class="required-dot">*</span>
+                        </label>
+                        <input
+                            id="sy-input"
+                            v-model="formSchoolYear"
+                            type="text"
+                            class="field-input"
+                            placeholder="e.g. 2026-2027"
+                            maxlength="20"
+                            @input="onSchoolYearChange"
+                        />
+
+                        <div v-if="formSchoolYear.trim() && !normalizeSchoolYear(formSchoolYear)" class="gdoc-validation-banner invalid">
+                            <i class="fa-solid fa-triangle-exclamation" style="margin-top: 2px;"></i>
+                            <div>Please enter a valid consecutive School Year starting from 2024 (e.g. <code>2024-2025</code> or <code>2026-2027</code>).</div>
+                        </div>
+
+                        <div v-else-if="duplicateRecordForSelectedYear" class="gdoc-validation-banner invalid">
+                            <i class="fa-solid fa-circle-exclamation" style="margin-top: 2px;"></i>
+                            <div>
+                                Only <strong>one Google Docs document per School Year</strong> is allowed.
+                                S.Y. {{ duplicateRecordForSelectedYear.school_year }} already exists.
+                                <button
+                                    type="button"
+                                    @click="switchToEditExisting(duplicateRecordForSelectedYear)"
+                                    style="background: none; border: none; padding: 0; color: #700f2b; font-weight: 700; text-decoration: underline; cursor: pointer; margin-left: 4px;"
+                                >
+                                    Edit existing record instead
+                                </button>
+                            </div>
+                        </div>
                     </div>
 
-                    <!-- Document Title Input -->
                     <div class="form-field-group">
-                        <label class="field-label" for="record-title-input">
-                            Record Title <span class="required-dot">*</span>
+                        <label class="field-label" for="sy-doc-title">
+                            Document Title
                         </label>
-                        <input 
-                            id="record-title-input"
-                            v-model="uploadTitle" 
-                            type="text" 
-                            class="field-input" 
-                            placeholder="e.g. FY 2026-2027 1st Sem Liquidation Report" 
-                            maxlength="255"
+                        <input
+                            id="sy-doc-title"
+                            v-model="formTitle"
+                            type="text"
+                            class="field-input"
+                            placeholder="e.g. S.Y. 2026-2027 Financial Transparency Report"
                         />
                     </div>
 
-                    <!-- Drag & Drop Zone -->
                     <div class="form-field-group">
-                        <label class="field-label">
-                            Financial Document / Receipt <span class="required-dot">*</span>
+                        <label class="field-label" for="sy-gdoc-url">
+                            Google Docs URL (Google Docs Only) <span class="required-dot">*</span>
                         </label>
+                        <input
+                            id="sy-gdoc-url"
+                            v-model="formGoogleDocUrl"
+                            type="url"
+                            class="field-input"
+                            placeholder="https://docs.google.com/document/d/.../edit?usp=sharing"
+                        />
 
-                        <div 
-                            v-if="!selectedFile"
-                            class="file-dropzone" 
-                            :class="{ 'drag-active': isDragging }"
-                            @dragover.prevent="isDragging = true"
-                            @dragleave.prevent="isDragging = false"
-                            @drop.prevent="handleDrop"
-                            @click="fileInputRef && fileInputRef.click()"
-                        >
-                            <input 
-                                ref="fileInputRef"
-                                type="file" 
-                                class="hidden-file-input" 
-                                accept=".pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.webp"
-                                @change="handleFileInput"
-                            />
-                            <div class="dropzone-icon-circle">
-                                <i class="fa-solid fa-cloud-arrow-up"></i>
-                            </div>
-                            <div class="dropzone-prompt">
-                                <strong>Click to choose file</strong> or drag & drop here
-                            </div>
-                            <div class="dropzone-hint">
-                                Supports PDF, Excel (.xlsx, .xls), CSV, or Images (JPG, PNG) up to 25MB
+                        <div v-if="formGoogleDocUrl.trim() && parsedUrlPreview" class="gdoc-validation-banner valid">
+                            <i class="fa-solid fa-circle-check" style="margin-top: 2px;"></i>
+                            <div>
+                                Valid Google Docs link verified.
                             </div>
                         </div>
 
-                        <!-- Selected File View -->
-                        <div v-else class="selected-file-card">
-                            <div class="selected-file-left">
-                                <div 
-                                    class="doc-icon-badge"
-                                    :class="{
-                                        'doc-icon-pdf': getFileCategory(selectedFile.name) === 'pdf',
-                                        'doc-icon-sheet': getFileCategory(selectedFile.name) === 'sheet',
-                                        'doc-icon-image': getFileCategory(selectedFile.name) === 'image',
-                                        'doc-icon-raw': getFileCategory(selectedFile.name) === 'raw'
-                                    }"
-                                >
-                                    <i :class="getFileIconClass(getFileCategory(selectedFile.name))"></i>
-                                </div>
-                                <div class="selected-file-details">
-                                    <span class="selected-file-name">{{ selectedFile.name }}</span>
-                                    <span class="selected-file-size">{{ formatBytes(selectedFile.size) }}</span>
-                                </div>
+                        <div v-else-if="formGoogleDocUrl.trim() && !parsedUrlPreview" class="gdoc-validation-banner invalid">
+                            <i class="fa-solid fa-triangle-exclamation" style="margin-top: 2px;"></i>
+                            <div>
+                                Invalid URL. Only <strong>Google Docs</strong> links (<code>https://docs.google.com/document/d/...</code>) are accepted.
                             </div>
-                            <button 
-                                type="button" 
-                                class="btn-remove-selected-file" 
-                                title="Remove file"
-                                @click="removeSelectedFile"
-                            >
-                                <i class="fa-solid fa-xmark"></i>
-                            </button>
                         </div>
                     </div>
+
+                    <p v-if="formError" style="color: #b42318; font-size: 0.84rem; font-weight: 600; margin: 14px 0 0;">
+                        {{ formError }}
+                    </p>
                 </div>
 
                 <div class="modal-footer-actions">
-                    <button type="button" class="btn-secondary-white" @click="closeUploadModal" :disabled="isUploading">
+                    <button type="button" class="btn-secondary-white" @click="closeFormModal" :disabled="isSaving">
                         Cancel
                     </button>
-                    <button type="button" class="btn-upload-record" @click="submitUpload" :disabled="isUploading">
-                        <i v-if="isUploading" class="fa-solid fa-spinner fa-spin"></i>
+                    <button type="button" class="btn-upload-record" :disabled="!isFormReady" @click="submitForm">
+                        <i v-if="isSaving" class="fa-solid fa-spinner fa-spin"></i>
                         <i v-else class="fa-solid fa-check"></i>
-                        <span>{{ isUploading ? 'Uploading...' : 'Save & Record' }}</span>
+                        {{ isEditMode ? 'Save & Sync Changes' : 'Save School Year Doc' }}
                     </button>
                 </div>
             </div>
         </div>
 
-        <!-- 5. Document Preview Modal -->
-        <div v-if="showPreviewModal && activeRecord" class="modal-overlay" @click.self="closePreview">
-            <div class="modal-card preview-modal-card">
-                <div class="viewer-modal-header">
-                    <div class="viewer-meta-row">
-                        <span class="viewer-category-tag">
-                            {{ getFileCategory(activeRecord.file_name, activeRecord.resource_type).toUpperCase() }}
+        <!-- View Google Docs Preview Modal -->
+        <div v-if="showPreviewModal && previewRecord" class="modal-overlay" @click.self="closePreview">
+            <div class="modal-card preview-modal-card" style="max-width: 960px !important; width: 95%;">
+                <div class="upload-modal-header" style="gap: 16px; flex-wrap: wrap;">
+                    <div style="min-width: 0; flex: 1;">
+                        <span class="sy-badge" style="margin-bottom: 6px;">
+                            S.Y. {{ previewRecord.school_year }}
                         </span>
-                        <span class="viewer-dot">•</span>
-                        <span class="viewer-date">{{ activeRecord.formatted_date }}</span>
+                        <h2 class="upload-modal-title">{{ previewRecord.title }}</h2>
                     </div>
-                    <div class="viewer-header-right">
-                        <a 
-                            :href="activeRecord.file_url" 
-                            target="_blank" 
-                            rel="noopener noreferrer" 
-                            class="btn-secondary-white" 
-                            style="padding: 6px 12px; font-size: 0.82rem;"
+
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0;">
+                        <a
+                            :href="getLinks(previewRecord).openUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="sy-action-btn docs"
                         >
                             <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                            <span>Open in New Tab</span>
+                            Open with Docs
                         </a>
-                        <button type="button" class="viewer-close-btn" @click="closePreview" aria-label="Close modal">
+                        <a
+                            v-if="getLinks(previewRecord).downloadUrl"
+                            :href="getLinks(previewRecord).downloadUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="sy-action-btn primary"
+                        >
+                            <i class="fa-solid fa-download"></i>
+                            Download
+                        </a>
+                        <button type="button" class="viewer-close-btn" style="margin-left: 6px;" @click="closePreview" aria-label="Close preview">
                             <i class="fa-solid fa-xmark"></i>
                         </button>
                     </div>
                 </div>
 
-                <div class="preview-modal-body">
-                    <h3 style="margin: 0 0 16px 0; font-size: 1.25rem; font-weight: 700; color: #101828;">
-                        {{ activeRecord.title }}
-                    </h3>
-
-                    <!-- Image Preview -->
-                    <div v-if="getFileCategory(activeRecord.file_name, activeRecord.resource_type) === 'image'" class="preview-image-wrap">
-                        <img :src="activeRecord.file_url" :alt="activeRecord.title" />
-                    </div>
-
-                    <!-- PDF Preview -->
-                    <div v-else-if="getFileCategory(activeRecord.file_name, activeRecord.resource_type) === 'pdf'">
-                        <iframe 
-                            :src="activeRecord.file_url" 
-                            class="preview-embed-frame"
-                            title="PDF Document Viewer"
-                        ></iframe>
-                    </div>
-
-                    <!-- Raw / Spreadsheet Preview Card -->
-                    <div v-else class="preview-raw-card">
-                        <div class="doc-icon-badge doc-icon-sheet" style="width: 54px; height: 54px; margin: 0 auto 16px auto; font-size: 1.5rem;">
-                            <i class="fa-solid fa-file-excel"></i>
-                        </div>
-                        <h4 style="margin: 0 0 6px 0; font-size: 1.1rem; color: #101828;">{{ activeRecord.file_name }}</h4>
-                        <p style="margin: 0 0 20px 0; font-size: 0.88rem; color: #475467;">
-                            Spreadsheet documents (.xlsx, .csv) can be downloaded or opened directly in your spreadsheet software.
-                        </p>
-                        <a 
-                            :href="activeRecord.file_url" 
-                            :download="activeRecord.file_name"
-                            target="_blank" 
-                            class="btn-upload-record"
-                        >
-                            <i class="fa-solid fa-download"></i>
-                            <span>Download Spreadsheet</span>
-                        </a>
-                    </div>
+                <div class="preview-modal-body" style="padding: 16px 20px;">
+                    <iframe
+                        :src="getLinks(previewRecord).previewUrl"
+                        class="preview-embed-frame"
+                        title="Google Docs View"
+                    ></iframe>
                 </div>
             </div>
         </div>

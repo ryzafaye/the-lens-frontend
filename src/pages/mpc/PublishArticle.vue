@@ -6,7 +6,7 @@ import {
     publishMpcArticleRelease,
     unpublishMpcArticleRelease,
     assignMpcArticleCover,
-    returnMpcArticleForRevision,
+    deleteMpcMedia,
 } from '../../services/api.js';
 import { formatCleanArticleContent } from '../../utils/articleContent.js';
 import { resolveMediaUrl, getCustomTitle } from '../../utils/image.js';
@@ -44,13 +44,7 @@ const coverModalFilter = ref('all'); // 'all' | 'photo' | 'cartoon'
 const isReaderOpen = ref(false);
 const activeManuscript = ref(null);
 
-// 3. Return to EIC Modal
-const isReturnOpen = ref(false);
-const returnTargetArticle = ref(null);
-const returnRemarks = ref('');
-const returnError = ref('');
-
-// 4. Inspect Artwork Modal
+// 3. Inspect Artwork Modal
 const isInspectOpen = ref(false);
 const activeInspectCover = ref(null);
 
@@ -257,22 +251,6 @@ function closeAssignCoverModal() {
     document.body.classList.remove('modal-open');
 }
 
-function openReturnModal(article) {
-    returnTargetArticle.value = article;
-    returnRemarks.value = '';
-    returnError.value = '';
-    isReturnOpen.value = true;
-    document.body.classList.add('modal-open');
-}
-
-function closeReturnModal() {
-    isReturnOpen.value = false;
-    returnTargetArticle.value = null;
-    returnRemarks.value = '';
-    returnError.value = '';
-    document.body.classList.remove('modal-open');
-}
-
 function openInspectModal(cover) {
     activeInspectCover.value = cover;
     isInspectOpen.value = true;
@@ -336,6 +314,12 @@ async function handleConfirmAssignCover() {
 
 async function handlePublishArticle(article) {
     if (isSubmitting.value) return;
+
+    const assignedCover = getCoverForArticle(article);
+    if (!assignedCover) {
+        showToast('An article cover must be assigned before publishing to the website.', 'warning');
+        return;
+    }
 
     const confirmed = await confirmAction({
         title: 'Publish Article Release',
@@ -403,32 +387,32 @@ async function handleUnpublishArticle(article) {
     }
 }
 
-async function handleConfirmReturn() {
-    if (!returnTargetArticle.value || isSubmitting.value) return;
+async function handleDeleteApprovedCover(cover) {
+    if (!cover || isSubmitting.value) return;
 
-    if (!returnRemarks.value.trim()) {
-        returnError.value = 'Please provide revision remarks before returning.';
-        return;
-    }
-
+    const coverTitle = getCustomTitle(cover, resolveCoverType(cover) === 'cartoon' ? 'Editorial Cartoon' : 'Editorial Photo');
     const confirmed = await confirmAction({
-        title: 'Return to EIC for Revision',
-        message: 'Are you sure you want to return this article to the Editor-in-Chief with revision remarks?',
-        confirmText: 'Return Article',
+        title: 'Permanently Delete Cover',
+        message: `Are you sure you want to permanently delete "${coverTitle}"? This will permanently erase it from the Approved Covers Library and Cloudinary storage.`,
+        confirmText: 'Delete Permanently',
         cancelText: 'Cancel',
-        type: 'maroon',
+        type: 'danger',
     });
     if (!confirmed) return;
 
     isSubmitting.value = true;
     try {
-        const res = await returnMpcArticleForRevision(returnTargetArticle.value.id, returnRemarks.value.trim());
-        articles.value = articles.value.filter(a => a.id !== returnTargetArticle.value.id);
-        closeReturnModal();
-        closeReaderModal();
-        showToast(res?.message || 'Article returned to Editor-in-Chief for revision.', 'success');
+        const res = await deleteMpcMedia(cover.id);
+        approvedCovers.value = approvedCovers.value.filter(c => String(c.id) !== String(cover.id));
+        if (String(selectedCoverId.value) === String(cover.id)) {
+            selectedCoverId.value = null;
+        }
+        if (activeInspectCover.value && String(activeInspectCover.value.id) === String(cover.id)) {
+            closeInspectModal();
+        }
+        showToast(res?.message || 'Cover artwork permanently deleted from Cloudinary.', 'success');
     } catch (err) {
-        showToast(err.response?.data?.message || 'Failed to return article.', 'error');
+        showToast(err.response?.data?.message || 'Failed to delete cover artwork.', 'error');
     } finally {
         isSubmitting.value = false;
     }
@@ -838,27 +822,132 @@ onMounted(() => {
                                 <span>{{ resolveCoverType(cover).toUpperCase() }}</span>
                             </span>
                         </div>
-                        <div class="mpc-gallery-item-body" style="padding: 10px 12px; display: flex; flex-direction: column; gap: 4px;">
-                            <div style="font-weight: 600; font-size: 0.84rem; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                {{ getCustomTitle(cover, resolveCoverType(cover) === 'cartoon' ? 'Editorial Cartoon' : 'Editorial Photo') }}
+                        <div class="mpc-gallery-item-body" style="padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; justify-content: space-between;">
+                            <div style="display: flex; flex-direction: column; gap: 4px;">
+                                <div style="font-weight: 600; font-size: 0.84rem; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                    {{ getCustomTitle(cover, resolveCoverType(cover) === 'cartoon' ? 'Editorial Cartoon' : 'Editorial Photo') }}
+                                </div>
+                                <div class="mpc-gallery-artist" style="font-size: 0.8rem; color: #344054; display: inline-flex; align-items: center; gap: 6px;">
+                                    <i :class="resolveCoverType(cover) === 'cartoon' ? 'fa-solid fa-palette' : 'fa-solid fa-camera'" style="color: var(--sidebar-maroon, #5c0a18); font-size: 0.75rem;"></i>
+                                    <strong style="color: #101828;">{{ cleanArtistName(cover.artist_name || cover.artist) }}</strong>
+                                </div>
+                                <div v-if="cover.date || cover.formattedDate" style="font-size: 0.74rem; color: #64748b; display: inline-flex; align-items: center; gap: 4px;">
+                                    <i class="fa-regular fa-calendar"></i>
+                                    <span>{{ cover.date || cover.formattedDate }}</span>
+                                </div>
                             </div>
-                            <div class="mpc-gallery-artist" style="font-size: 0.8rem; color: #344054; display: inline-flex; align-items: center; gap: 6px;">
-                                <i :class="resolveCoverType(cover) === 'cartoon' ? 'fa-solid fa-palette' : 'fa-solid fa-camera'" style="color: var(--sidebar-maroon, #5c0a18); font-size: 0.75rem;"></i>
-                                <strong style="color: #101828;">{{ cleanArtistName(cover.artist_name || cover.artist) }}</strong>
-                            </div>
-                            <div v-if="cover.date || cover.formattedDate" style="font-size: 0.74rem; color: #64748b; display: inline-flex; align-items: center; gap: 4px;">
-                                <i class="fa-regular fa-calendar"></i>
-                                <span>{{ cover.date || cover.formattedDate }}</span>
+                            <div style="display: flex; justify-content: flex-end; padding-top: 6px; border-top: 1px solid #f1f5f9;">
+                                <button
+                                    type="button"
+                                    class="btn-mpc-cover-delete"
+                                    :disabled="isSubmitting"
+                                    title="Permanently delete from Library and Cloudinary"
+                                    @click.stop="handleDeleteApprovedCover(cover)"
+                                >
+                                    <i class="fa-solid fa-trash-can"></i>
+                                    <span>Delete</span>
+                                </button>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Modal 1: Assign Cover Selection Modal -->
+            <!-- Modal 2: Full Manuscript Reading Modal -->
+            <div
+                v-if="isReaderOpen"
+                class="modal-overlay"
+                role="dialog"
+                aria-modal="true"
+                @click.self="closeReaderModal"
+            >
+                <div class="modal-card viewer-modal-card">
+                    <div class="viewer-modal-header">
+                        <div class="viewer-meta-row">
+                            <span class="viewer-category-tag">{{ activeManuscript?.category || 'CATEGORY' }}</span>
+                            <span class="viewer-dot">&bull;</span>
+                            <span class="viewer-date">{{ activeManuscript?.dateApproved || activeManuscript?.date }}</span>
+                        </div>
+                        <div class="viewer-header-right">
+                            <span class="viewer-reading-time">
+                                <i class="fa-regular fa-clock"></i> {{ calculateReadingTime(activeManuscript?.content || activeManuscript?.body) }}
+                            </span>
+                            <button type="button" class="viewer-close-btn" aria-label="Close reader" @click="closeReaderModal">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="viewer-modal-body">
+                        <h1 class="viewer-title">{{ activeManuscript?.title }}</h1>
+
+                        <div class="viewer-byline-row">
+                            <div class="viewer-author-avatar">
+                                <img :src="activeManuscript?.author_avatar || '/images/member-placeholder.svg'" alt="Author avatar">
+                            </div>
+                            <div class="viewer-byline-text">
+                                <span class="viewer-by">By <strong>{{ activeManuscript?.author }}</strong></span>
+                            </div>
+                        </div>
+
+                        <!-- Excerpt -->
+                        <p v-if="activeManuscript?.excerpt" class="viewer-excerpt">
+                            {{ activeManuscript.excerpt }}
+                        </p>
+
+                        <!-- Assigned cover preview banner -->
+                        <div v-if="activeManuscript?.coverImage || activeManuscript?.image" class="viewer-banner" style="position: relative; margin-bottom: 20px;">
+                            <img :src="resolveCoverUrl(activeManuscript.coverImage || activeManuscript.image)" alt="Assigned cover" style="width: 100%; max-height: 380px; object-fit: cover; border-radius: 8px;">
+                            <div style="position: absolute; bottom: 12px; left: 14px; background: rgba(16, 24, 40, 0.85); color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.5px; backdrop-filter: blur(4px); display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-camera"></i>
+                                <span>{{ activeManuscript.coverArtist ? `Cover by ${activeManuscript.coverArtist}` : 'Cover Attached' }}</span>
+                            </div>
+                        </div>
+
+                        <!-- Clean Formatted Body -->
+                        <div class="manuscript-prose" v-html="formatCleanArticleContent(activeManuscript?.content || activeManuscript?.body || activeManuscript?.excerpt)"></div>
+                    </div>
+
+                    <div class="viewer-modal-footer" style="display: flex; justify-content: flex-end; align-items: center; gap: 8px;">
+                        <div style="display: inline-flex; align-items: center; gap: 8px;">
+                            <button
+                                type="button"
+                                class="btn-mpc-assign"
+                                @click="openAssignCoverModal(activeManuscript)"
+                            >
+                                <i class="fa-solid fa-palette"></i>
+                                <span>{{ activeManuscript?.coverImage ? 'Change Cover' : 'Assign Cover' }}</span>
+                            </button>
+
+                            <button
+                                v-if="(activeManuscript?.status || '').toLowerCase() === 'published'"
+                                type="button"
+                                class="btn-mpc-unpublish"
+                                :disabled="isSubmitting"
+                                @click="handleUnpublishArticle(activeManuscript)"
+                            >
+                                <i class="fa-solid fa-box-archive"></i>
+                                <span>Unpublish</span>
+                            </button>
+                            <button
+                                v-else
+                                type="button"
+                                class="btn-mpc-publish"
+                                :disabled="isSubmitting"
+                                @click="handlePublishArticle(activeManuscript)"
+                            >
+                                <i class="fa-solid fa-globe"></i>
+                                <span>Publish to Website</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal 1: Assign Cover Selection Modal (elevated upfront ahead of reader modal) -->
             <div
                 v-if="isAssignCoverOpen"
-                class="modal-overlay"
+                class="modal-overlay mpc-cover-modal-overlay"
                 role="dialog"
                 aria-modal="true"
                 @click.self="closeAssignCoverModal"
@@ -965,155 +1054,7 @@ onMounted(() => {
                 </div>
             </div>
 
-            <!-- Modal 2: Full Manuscript Reading Modal -->
-            <div
-                v-if="isReaderOpen"
-                class="modal-overlay"
-                role="dialog"
-                aria-modal="true"
-                @click.self="closeReaderModal"
-            >
-                <div class="modal-card viewer-modal-card">
-                    <div class="viewer-modal-header">
-                        <div class="viewer-meta-row">
-                            <span class="viewer-category-tag">{{ activeManuscript?.category || 'CATEGORY' }}</span>
-                            <span class="viewer-dot">&bull;</span>
-                            <span class="viewer-date">{{ activeManuscript?.dateApproved || activeManuscript?.date }}</span>
-                        </div>
-                        <div class="viewer-header-right">
-                            <span class="viewer-reading-time">
-                                <i class="fa-regular fa-clock"></i> {{ calculateReadingTime(activeManuscript?.content || activeManuscript?.body) }}
-                            </span>
-                            <button type="button" class="viewer-close-btn" aria-label="Close reader" @click="closeReaderModal">
-                                <i class="fa-solid fa-xmark"></i>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="viewer-modal-body">
-                        <h1 class="viewer-title">{{ activeManuscript?.title }}</h1>
-
-                        <div class="viewer-byline-row">
-                            <div class="viewer-author-avatar">
-                                <img :src="activeManuscript?.author_avatar || '/images/member-placeholder.svg'" alt="Author avatar">
-                            </div>
-                            <div class="viewer-byline-text">
-                                <span class="viewer-by">By <strong>{{ activeManuscript?.author }}</strong></span>
-                            </div>
-                        </div>
-
-                        <!-- Excerpt -->
-                        <p v-if="activeManuscript?.excerpt" class="viewer-excerpt">
-                            {{ activeManuscript.excerpt }}
-                        </p>
-
-                        <!-- Assigned cover preview banner -->
-                        <div v-if="activeManuscript?.coverImage || activeManuscript?.image" class="viewer-banner" style="position: relative; margin-bottom: 20px;">
-                            <img :src="resolveCoverUrl(activeManuscript.coverImage || activeManuscript.image)" alt="Assigned cover" style="width: 100%; max-height: 380px; object-fit: cover; border-radius: 8px;">
-                            <div style="position: absolute; bottom: 12px; left: 14px; background: rgba(16, 24, 40, 0.85); color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.5px; backdrop-filter: blur(4px); display: inline-flex; align-items: center; gap: 6px;">
-                                <i class="fa-solid fa-camera"></i>
-                                <span>{{ activeManuscript.coverArtist ? `Cover by ${activeManuscript.coverArtist}` : 'Cover Attached' }}</span>
-                            </div>
-                        </div>
-
-                        <!-- Clean Formatted Body -->
-                        <div class="manuscript-prose" v-html="formatCleanArticleContent(activeManuscript?.content || activeManuscript?.body || activeManuscript?.excerpt)"></div>
-                    </div>
-
-                    <div class="viewer-modal-footer" style="display: flex; justify-content: flex-end; align-items: center; gap: 8px;">
-                        <div style="display: inline-flex; align-items: center; gap: 8px;">
-                            <button
-                                type="button"
-                                class="btn-mpc-assign"
-                                @click="openAssignCoverModal(activeManuscript)"
-                            >
-                                <i class="fa-solid fa-palette"></i>
-                                <span>{{ activeManuscript?.coverImage ? 'Change Cover' : 'Assign Cover' }}</span>
-                            </button>
-
-                            <button
-                                v-if="(activeManuscript?.status || '').toLowerCase() === 'published'"
-                                type="button"
-                                style="background: #b42318; color: #fff; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 600;"
-                                :disabled="isSubmitting"
-                                @click="handleUnpublishArticle(activeManuscript)"
-                            >
-                                <i class="fa-solid fa-box-archive"></i>
-                                <span>Unpublish</span>
-                            </button>
-                            <button
-                                v-else
-                                type="button"
-                                class="btn-mpc-publish"
-                                :disabled="isSubmitting"
-                                @click="handlePublishArticle(activeManuscript)"
-                            >
-                                <i class="fa-solid fa-globe"></i>
-                                <span>Publish to Website</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Modal 3: Return Article to EIC for Revision Modal -->
-            <div
-                v-if="isReturnOpen"
-                class="modal-overlay"
-                role="dialog"
-                aria-modal="true"
-                @click.self="closeReturnModal"
-            >
-                <div class="modal-card return-modal-card" style="max-width: 500px;">
-                    <div class="mpc-modal-header" style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #eaecf0; padding: 18px 24px;">
-                        <div class="mpc-modal-header-left">
-                            <h2 class="mpc-modal-title" style="font-size: 1.15rem; font-weight: 700; color: #101828; margin: 0;">Return Article to Editor-in-Chief</h2>
-                            <div class="mpc-modal-sub" style="font-size: 0.8rem; color: #667085; margin-top: 4px;">Story: <strong>{{ returnTargetArticle?.title }}</strong></div>
-                        </div>
-                        <button type="button" class="viewer-close-btn" aria-label="Close modal" @click="closeReturnModal">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
-                    </div>
-
-                    <div style="padding: 20px 24px;">
-                        <div style="background: #fdf2f4; border: 1px solid #fecdca; border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; display: flex; align-items: center; gap: 10px;">
-                            <i class="fa-solid fa-rotate-left" style="color: #b42318; font-size: 1rem;"></i>
-                            <span style="font-size: 0.82rem; color: #7a1f2e; font-weight: 500;">This article will be returned backwards to the Editor-in-Chief's review queue.</span>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="mpc-return-remarks" style="display: block; font-weight: 600; font-size: 0.85rem; color: #344054; margin-bottom: 8px;">
-                                Revision Remarks for EIC / Writer: <span style="color: #d92d20;">*</span>
-                            </label>
-                            <textarea
-                                id="mpc-return-remarks"
-                                v-model="returnRemarks"
-                                rows="4"
-                                placeholder="Detail any requested editorial or formatting adjustments..."
-                                style="width: 100%; border: 1px solid #d0d5dd; border-radius: 8px; padding: 10px 12px; font-family: inherit; font-size: 0.85rem; box-sizing: border-box;"
-                            ></textarea>
-                            <div v-if="returnError" style="color: #d92d20; font-size: 0.78rem; margin-top: 6px;">{{ returnError }}</div>
-                        </div>
-                    </div>
-
-                    <div class="mpc-modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; padding: 14px 24px; border-top: 1px solid #eaecf0; background: #fafafa; border-radius: 0 0 16px 16px;">
-                        <button type="button" class="btn-modal-cancel" style="padding: 8px 16px; border: 1px solid #d0d5dd; background: #fff; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem; color: #344054;" @click="closeReturnModal">
-                            Cancel
-                        </button>
-                        <button
-                            type="button"
-                            style="padding: 8px 18px; border: 1px solid #7b1113; background: #7b1113; color: #fff; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 8px;"
-                            :disabled="isSubmitting"
-                            @click="handleConfirmReturn"
-                        >
-                            <i class="fa-solid fa-rotate-left"></i>
-                            <span>Confirm Return</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Modal 4: Inspect Approved Cover Modal -->
+            <!-- Modal 3: Inspect Approved Cover Modal -->
             <div
                 v-if="isInspectOpen"
                 class="modal-overlay"
@@ -1162,6 +1103,16 @@ onMounted(() => {
                                     </span>
                                 </div>
                             </div>
+
+                            <button
+                                type="button"
+                                class="btn-mpc-cover-delete"
+                                :disabled="isSubmitting"
+                                @click="handleDeleteApprovedCover(activeInspectCover)"
+                            >
+                                <i class="fa-solid fa-trash-can"></i>
+                                <span>Permanently Delete</span>
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -1173,6 +1124,35 @@ onMounted(() => {
 <style scoped>
 .viewer-modal-footer {
     display: flex !important;
+}
+
+.btn-mpc-cover-delete {
+    background-color: #ffffff !important;
+    border: 1px solid #e2c7cf !important;
+    color: #7b1113 !important;
+    font-size: 0.74rem !important;
+    font-weight: 700 !important;
+    padding: 5px 10px !important;
+    border-radius: 7px !important;
+    cursor: pointer !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px !important;
+    transition: all 0.16s ease !important;
+}
+
+.btn-mpc-cover-delete:hover {
+    background-color: #7b1113 !important;
+    border-color: #7b1113 !important;
+    color: #ffffff !important;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(123, 17, 19, 0.2) !important;
+}
+
+.btn-mpc-cover-delete:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
 }
 
 .btn-mpc-assign {
@@ -1200,9 +1180,10 @@ onMounted(() => {
 }
 
 .btn-mpc-publish,
+.btn-mpc-inspect-approve,
 .btn-inspect-approve {
     background-color: #7b1113 !important;
-    border: 1px solid #7b1113 !important;
+    border: 1.5px solid #7b1113 !important;
     color: #ffffff !important;
 }
 
@@ -1212,9 +1193,50 @@ onMounted(() => {
     border-color: #5c0a18 !important;
 }
 
+.btn-mpc-read {
+    background-color: #ffffff !important;
+    border: 1.5px solid #cbd5e1 !important;
+    color: #344054 !important;
+    transition: all 0.18s ease !important;
+}
+
+.btn-mpc-read:hover {
+    background-color: #f8f4f6 !important;
+    border-color: #7b1113 !important;
+    color: #7b1113 !important;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(123, 17, 19, 0.14) !important;
+}
+
+.btn-mpc-unpublish {
+    background-color: #7b1113 !important;
+    border: 1.5px solid #7b1113 !important;
+    color: #ffffff !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    padding: 8px 14px !important;
+    border-radius: 8px !important;
+    cursor: pointer !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    transition: all 0.18s ease !important;
+    box-shadow: 0 2px 6px rgba(123, 17, 19, 0.2) !important;
+}
+
+.btn-mpc-unpublish:hover {
+    background-color: #5c0a18 !important;
+    border-color: #5c0a18 !important;
+    color: #ffffff !important;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(92, 10, 24, 0.28) !important;
+}
+
+.btn-mpc-unpublish:disabled,
 .btn-mpc-publish:disabled,
 .btn-inspect-approve:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+    transform: none;
 }
 </style>

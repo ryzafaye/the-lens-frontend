@@ -1,12 +1,19 @@
 <script setup>
-import { ref, nextTick, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import PublicLayout from '../../layouts/PublicLayout.vue';
-import { getPublicOfficers } from '../../services/api.js';
+import { getPublicOfficers, getPublicTransparency } from '../../services/api.js';
+import { resolveGoogleDocLinks } from '../../utils/googleDocs.js';
 
 // State for Live Publication Officers
 const officers = ref([]);
 const loadingOfficers = ref(true);
 const officersError = ref(null);
+
+// State for Live Financial Transparency Google Docs (1 document per School Year)
+const transparencyRecords = ref([]);
+const loadingTransparency = ref(true);
+const selectedSchoolYear = ref('all');
+const previewDoc = ref(null);
 
 // Fallback officers data if database has not yet been seeded
 const fallbackExecutives = [
@@ -83,60 +90,46 @@ const pillars = [
     },
 ];
 
-// Document library data
-const documents = [
-    {
-        id: 'financial-summary',
-        title: 'Financial Summary',
-        subtitle: 'INCOME / EXPENSES / BALANCE',
-        type: 'CSV Template',
-        file: '/documents/financial-summary-template.csv',
-        downloadName: 'the-lens-financial-summary-template.csv',
-        description: 'An organized format for summarizing income, expenses, and the running balance for each reporting period.',
-        columns: ['DATE', 'ITEM', 'AMOUNT', 'REFERENCE'],
-        sampleRows: [
-            ['2026-10-01', 'Editorial Printing Grant', '₱25,000.00', 'REF-PUP-001'],
-            ['2026-10-15', 'Newsroom Equipment & Stationery', '₱4,500.00', 'RCPT-1024'],
-            ['2026-11-02', 'Campus Press Con Registration', '₱8,200.00', 'RCPT-1088'],
-            ['2026-11-20', 'Running Cash Balance', '₱12,300.00', 'BAL-AUDIT'],
-        ],
-    },
-    {
-        id: 'receipts-disbursements',
-        title: 'Receipts & Disbursements',
-        subtitle: 'TRANSACTION REGISTER',
-        type: 'CSV Template',
-        file: '/documents/receipts-disbursements-template.csv',
-        downloadName: 'the-lens-receipts-disbursements-template.csv',
-        description: 'A transaction register for documenting received allocations and approved disbursement vouchers.',
-        columns: ['DATE', 'ITEM', 'AMOUNT', 'REFERENCE'],
-        sampleRows: [
-            ['2026-09-12', 'PUPBC Student Council Allocation', '₱15,000.00', 'ALLOC-26-01'],
-            ['2026-09-28', 'Publication Domain & Server Hosting', '₱2,800.00', 'INV-NET-882'],
-            ['2026-10-20', 'Photography Battery & SD Cards', '₱3,100.00', 'RCPT-2201'],
-            ['2026-11-10', 'Student Journalist IDs & Lanyards', '₱1,950.00', 'RCPT-2244'],
-        ],
-    },
-    {
-        id: 'project-liquidation',
-        title: 'Project Liquidation',
-        subtitle: 'BUDGET / EXPENSES / BALANCE',
-        type: 'CSV Template',
-        file: '/documents/project-liquidation-template.csv',
-        downloadName: 'the-lens-project-liquidation-template.csv',
-        description: 'Standard format for comparing approved activity budgets with verified project expenses and remittances.',
-        columns: ['DATE', 'ITEM', 'AMOUNT', 'REFERENCE'],
-        sampleRows: [
-            ['2026-08-15', 'Approved Coverage Budget', '₱10,000.00', 'BDG-PUP-2026'],
-            ['2026-08-20', 'Press Pass Badges Printing', '₱1,500.00', 'OR-77821'],
-            ['2026-09-05', 'Journalism Workshop Refreshments', '₱3,200.00', 'OR-77990'],
-            ['2026-09-20', 'Unexpended Funds Remittance', '₱5,300.00', 'REMIT-TREAS'],
-        ],
-    },
-];
+// Financial Transparency synced from Google Docs per School Year (max 4 in About preview)
+function extractStartYear(sy) {
+    const match = String(sy || '').match(/^(\d{4})/);
+    return match ? Number(match[1]) : 0;
+}
 
-// Document Preview Modal State
-const previewDoc = ref(null);
+const sortedTransparencyRecords = computed(() => {
+    return [...(transparencyRecords.value || [])].sort((a, b) => {
+        const diff = extractStartYear(b.school_year) - extractStartYear(a.school_year);
+        if (diff !== 0) return diff;
+        return String(a.title || '').localeCompare(String(b.title || ''));
+    });
+});
+
+const displayedTransparencyRecords = computed(() => {
+    return sortedTransparencyRecords.value.slice(0, 4);
+});
+
+const hasMoreTransparencyRecords = computed(() => {
+    return sortedTransparencyRecords.value.length > 4;
+});
+
+async function fetchTransparencyData() {
+    loadingTransparency.value = true;
+    try {
+        const res = await getPublicTransparency();
+        transparencyRecords.value = Array.isArray(res?.records) ? res.records : [];
+    } catch (err) {
+        console.warn('Could not fetch public financial transparency records:', err);
+        transparencyRecords.value = [];
+    } finally {
+        loadingTransparency.value = false;
+        await nextTick();
+        observeRevealElements();
+    }
+}
+
+function getDocLinks(doc) {
+    return resolveGoogleDocLinks(doc);
+}
 
 function openPreview(doc) {
     previewDoc.value = doc;
@@ -196,6 +189,7 @@ onMounted(async () => {
     await nextTick();
     observeRevealElements();
     fetchOfficersData();
+    fetchTransparencyData();
 });
 
 onUnmounted(() => {
@@ -212,44 +206,30 @@ onUnmounted(() => {
 
 <template>
     <PublicLayout>
-        <main ref="aboutPageRef" class="about-page page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-            <!-- 1. Compact Hero Banner (Peeking Next Section & Refined Typographic Masthead Accent) -->
-            <section class="about-hero editorial-reveal mb-12" aria-labelledby="about-title">
-                <div class="about-hero-grid flex flex-col md:flex-row items-center justify-between gap-6 sm:gap-8">
-                    <div class="about-hero-copy max-w-xl">
-                        <p class="about-eyebrow text-xs font-bold tracking-widest text-rose-200 uppercase mb-2">INDEPENDENT STUDENT JOURNALISM</p>
-                        <h1 id="about-title" class="font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white leading-tight mb-3">
-                            The Lens <em class="text-rose-200 italic font-serif">Publication</em>
+        <main ref="aboutPageRef" class="about-page page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10 pb-10">
+            <!-- 1. Centered Editorial Masthead Seal (No outer banner, EST. 2024) -->
+            <section class="about-masthead-stage editorial-reveal mt-1 mb-12" aria-labelledby="about-title">
+                <div class="masthead-seal-card">
+                    <span class="block text-[11px] font-bold tracking-[0.22em] text-rose-200 uppercase mb-3">
+                        PUP BIÑAN • EST. 2024
+                    </span>
+                    <div class="editorial-seal-divider w-12 h-[1px] bg-rose-200/55 mx-auto mb-5"></div>
+
+                    <div class="masthead-write-wrap">
+                        <h1 id="about-title" class="masthead-motto-text font-serif italic text-3xl sm:text-5xl font-extrabold tracking-wide leading-tight">
+                            "Basta Lente, <span class="text-rose-200">Abante!"</span>
                         </h1>
-                        <p class="about-hero-description text-sm sm:text-base text-rose-100/90 mb-5 leading-relaxed">
-                            The Official Student Journalism Body of Polytechnic University of the Philippines – Biñan Campus.
-                        </p>
-                        <a
-                            class="about-hero-cta group inline-flex items-center gap-2.5 px-4 py-2.5 bg-white text-rose-950 text-xs font-bold rounded-lg hover:bg-rose-50 transition-all shadow-sm"
-                            href="#leadership"
-                            @click.prevent="scrollToLeadership"
-                        >
-                            <span>Meet our officers</span>
-                            <i class="fa-solid fa-arrow-down text-xs transition-transform duration-200 group-hover:translate-y-0.5" aria-hidden="true"></i>
-                        </a>
+                        <i class="fa-solid fa-pen-nib masthead-pen-nib" aria-hidden="true"></i>
                     </div>
 
-                    <!-- Refined Editorial Typographic Masthead Accent -->
-                    <aside class="about-masthead-accent w-full md:w-auto" aria-label="Publication motto and emblem">
-                        <div class="masthead-seal-card border border-white/20 bg-white/[0.08] backdrop-blur-md rounded-xl p-5 sm:p-6 text-center max-w-sm mx-auto shadow-inner">
-                            <span class="block text-[9px] font-bold tracking-[0.2em] text-rose-200 uppercase mb-2">PUP BIÑAN • EST. 2023</span>
-                            <div class="editorial-seal-divider w-8 h-[1px] bg-rose-200/50 mx-auto mb-3"></div>
-                            <p class="masthead-motto-text font-serif italic text-2xl sm:text-3xl font-extrabold text-white tracking-wide leading-tight">
-                                "Basta Lente, <span class="text-rose-200">Abante!"</span>
-                            </p>
-                            <span class="block text-[10px] text-rose-100/75 tracking-wider uppercase mt-3">Truth • Context • Campus Voices</span>
-                        </div>
-                    </aside>
+                    <span class="block text-xs sm:text-sm font-bold text-rose-100/85 tracking-[0.18em] uppercase mt-5">
+                        The Lens Publication
+                    </span>
                 </div>
             </section>
 
             <!-- 2. Who We Are Section (Editorial 2-Column Split + 3-Column Typographic Pillar Strip) -->
-            <section class="about-intro-section editorial-reveal mb-16 pt-8 editorial-hairline" aria-labelledby="about-intro-title">
+            <section class="about-intro-section editorial-reveal mb-12 pt-8 editorial-hairline" aria-labelledby="about-intro-title">
                 <div class="about-section-kicker text-xs font-bold tracking-widest text-wine uppercase mb-3">WHO WE ARE</div>
                 
                 <!-- Editorial 2-Column Split -->
@@ -287,6 +267,74 @@ onUnmounted(() => {
                 </div>
             </section>
 
+            <!-- 2B. Separate Line: Mission & Vision -->
+            <section class="editorial-reveal mb-12 pt-8 editorial-hairline" aria-labelledby="mission-vision-title">
+                <div class="mb-6">
+                    <p class="about-section-kicker text-xs font-bold tracking-widest text-wine uppercase mb-1">PURPOSE &amp; DIRECTION</p>
+                    <h2 id="mission-vision-title" class="font-display text-2xl sm:text-3xl font-extrabold text-stone-900">
+                        Mission &amp; Vision
+                    </h2>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <article class="rounded-2xl border border-[#eadce1] bg-gradient-to-b from-white to-[#fcf8f9] p-6 sm:p-7 shadow-xs">
+                        <div class="flex items-center gap-3 mb-3">
+                            <span class="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200/80 text-wine flex items-center justify-center text-sm">
+                                <i class="fa-solid fa-compass" aria-hidden="true"></i>
+                            </span>
+                            <h3 class="font-display text-lg sm:text-xl font-extrabold text-stone-900">Our Mission</h3>
+                        </div>
+                        <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                            Deliver accurate, ethical, and fearless campus journalism that upholds student rights, amplifies campus voices, and holds institutions accountable.
+                        </p>
+                    </article>
+
+                    <article class="rounded-2xl border border-[#eadce1] bg-gradient-to-b from-white to-[#fcf8f9] p-6 sm:p-7 shadow-xs">
+                        <div class="flex items-center gap-3 mb-3">
+                            <span class="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200/80 text-wine flex items-center justify-center text-sm">
+                                <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                            </span>
+                            <h3 class="font-display text-lg sm:text-xl font-extrabold text-stone-900">Our Vision</h3>
+                        </div>
+                        <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                            Build an informed, engaged, and truth-centered PUP Biñan studentry served by independent press standards.
+                        </p>
+                    </article>
+                </div>
+            </section>
+
+            <!-- 2C. Separate Line: Coverage Desks & Reader Tips -->
+            <section class="editorial-reveal mb-16 pt-8 editorial-hairline" aria-labelledby="coverage-desks-title">
+                <div class="rounded-2xl border border-[#eadce1] bg-white p-6 sm:p-8 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                    <div class="max-w-3xl">
+                        <p class="about-section-kicker text-xs font-bold tracking-widest text-wine uppercase mb-1">EDITORIAL SECTIONS</p>
+                        <h2 id="coverage-desks-title" class="font-display text-xl sm:text-2xl font-extrabold text-stone-900 mb-2">
+                            Coverage Desks &amp; Reader Tips
+                        </h2>
+                        <p class="text-xs sm:text-sm text-stone-600 leading-relaxed mb-4">
+                            Explore stories across our campus beats or send story tips, corrections, and reader feedback directly to the newsroom.
+                        </p>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <router-link to="/category/news" class="px-3 py-1.5 rounded-full text-xs font-bold border border-[#eadce1] bg-[#fcf8f9] text-stone-800 hover:bg-[#571525] hover:text-white hover:border-[#571525] transition-colors">News</router-link>
+                            <router-link to="/category/feature" class="px-3 py-1.5 rounded-full text-xs font-bold border border-[#eadce1] bg-[#fcf8f9] text-stone-800 hover:bg-[#571525] hover:text-white hover:border-[#571525] transition-colors">Features</router-link>
+                            <router-link to="/category/opinion" class="px-3 py-1.5 rounded-full text-xs font-bold border border-[#eadce1] bg-[#fcf8f9] text-stone-800 hover:bg-[#571525] hover:text-white hover:border-[#571525] transition-colors">Opinion</router-link>
+                            <router-link to="/category/science-technology" class="px-3 py-1.5 rounded-full text-xs font-bold border border-[#eadce1] bg-[#fcf8f9] text-stone-800 hover:bg-[#571525] hover:text-white hover:border-[#571525] transition-colors">Science &amp; Technology</router-link>
+                            <router-link to="/category/literature" class="px-3 py-1.5 rounded-full text-xs font-bold border border-[#eadce1] bg-[#fcf8f9] text-stone-800 hover:bg-[#571525] hover:text-white hover:border-[#571525] transition-colors">Literature</router-link>
+                        </div>
+                    </div>
+
+                    <router-link
+                        to="/feedback"
+                        class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#571525] hover:bg-[#400817] text-white text-xs font-bold transition-all shadow-xs shrink-0"
+                    >
+                        <i class="fa-regular fa-envelope" aria-hidden="true"></i>
+                        <span>Send feedback or story tip</span>
+                        <i class="fa-solid fa-arrow-right text-[11px]" aria-hidden="true"></i>
+                    </router-link>
+                </div>
+            </section>
+
             <!-- 3. Publication Officers Section (Live Backend API + Modern Profile Cards) -->
             <section class="about-team-section editorial-reveal mb-16 pt-8 editorial-hairline" id="leadership" aria-labelledby="leadership-title">
                 <div class="about-section-heading flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 mb-8 border-b border-stone-200">
@@ -302,45 +350,57 @@ onUnmounted(() => {
                 </div>
 
                 <!-- Loading Skeleton -->
-                <div v-if="loadingOfficers" class="people-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6" aria-label="Loading officers">
-                    <div v-for="n in 8" :key="n" class="skeleton-card border border-stone-100 rounded-xl p-4 bg-white animate-pulse">
-                        <div class="w-full aspect-[4/5] bg-stone-100 rounded-lg mb-3"></div>
-                        <div class="h-3 w-1/2 bg-stone-100 rounded mb-2"></div>
-                        <div class="h-4 w-3/4 bg-stone-200 rounded"></div>
+                <div v-if="loadingOfficers" class="people-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5" aria-label="Loading officers">
+                    <div v-for="n in 8" :key="n" class="border border-stone-100 rounded-2xl p-5 bg-white animate-pulse text-center">
+                        <div class="w-24 h-24 mx-auto rounded-full bg-stone-100 mb-3.5"></div>
+                        <div class="h-3 w-1/2 mx-auto bg-stone-100 rounded mb-2"></div>
+                        <div class="h-4 w-3/4 mx-auto bg-stone-200 rounded"></div>
                     </div>
                 </div>
 
-                <!-- Live Officers Grid -->
-                <div v-else-if="officers.length > 0" id="executive-grid" class="people-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6">
-                    <article
+                <!-- Live Officers Grid (Circular Profile Cards -> /author/:id) -->
+                <div v-else-if="officers.length > 0" id="executive-grid" class="people-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5">
+                    <component
+                        :is="officer.id ? 'router-link' : 'article'"
                         v-for="(officer, idx) in officers"
                         :key="officer.id || idx"
-                        class="officer-card group border border-stone-200/80 hover:border-wine/40 rounded-xl bg-white overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-md flex flex-col justify-between editorial-reveal"
-                        :class="'reveal-stagger-' + ((idx % 4) + 1)"
+                        :to="officer.id ? `/author/${officer.id}` : undefined"
+                        class="group border border-stone-200/80 hover:border-wine/45 rounded-2xl bg-white p-5 text-center transition-all duration-200 hover:-translate-y-1 hover:shadow-md flex flex-col items-center justify-between"
+                        :class="{ 'cursor-pointer': Boolean(officer.id) }"
                     >
-                        <!-- Officer Portrait Framing -->
-                        <div class="officer-photo-frame relative w-full aspect-[4/5] bg-stone-100 overflow-hidden flex items-center justify-center">
-                            <img
-                                v-if="officer.profile_picture_url && !officer._imgFailed"
-                                class="officer-photo w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-                                :src="officer.profile_picture_url"
-                                :alt="officer.name + ' - ' + officer.role"
-                                loading="lazy"
-                                @error="handleImageError(officer)"
-                            >
-                            <!-- Elegant Monochrome/Maroon Fallback Avatar -->
-                            <div v-else class="officer-avatar-fallback w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#f8edf1] to-[#f0dce3] text-wine p-4 text-center">
-                                <span class="font-serif font-bold text-2xl sm:text-3xl tracking-wider mb-1">{{ getInitials(officer.name) }}</span>
-                                <i class="fa-solid fa-pen-nib text-xs opacity-50" aria-hidden="true"></i>
+                        <div class="w-full flex flex-col items-center">
+                            <!-- Circular Avatar -->
+                            <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden mb-3.5 border-2 border-[#e9dde2] group-hover:border-wine/50 bg-[#f8edf1] flex items-center justify-center transition-colors shadow-xs">
+                                <img
+                                    v-if="officer.profile_picture_url && !officer._imgFailed"
+                                    class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                    :src="officer.profile_picture_url"
+                                    :alt="officer.name + ' - ' + officer.role"
+                                    loading="lazy"
+                                    @error="handleImageError(officer)"
+                                >
+                                <span v-else class="font-serif font-bold text-xl sm:text-2xl tracking-wider text-wine">
+                                    {{ getInitials(officer.name) }}
+                                </span>
                             </div>
+
+                            <!-- Officer Role & Name -->
+                            <p class="text-[10px] font-bold text-wine uppercase tracking-wider mb-1 line-clamp-1">
+                                {{ officer.role }}
+                            </p>
+                            <h3 class="font-display font-bold text-stone-900 group-hover:text-wine text-sm sm:text-base leading-snug line-clamp-2 transition-colors">
+                                {{ officer.name }}
+                            </h3>
                         </div>
 
-                        <!-- Officer Details -->
-                        <div class="officer-details p-4">
-                            <p class="officer-role text-[10px] font-bold text-wine uppercase tracking-wider mb-1 line-clamp-1">{{ officer.role }}</p>
-                            <h3 class="font-display font-bold text-stone-900 text-sm sm:text-base leading-snug line-clamp-2">{{ officer.name }}</h3>
-                        </div>
-                    </article>
+                        <span
+                            v-if="officer.id"
+                            class="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-stone-400 group-hover:text-wine transition-colors"
+                        >
+                            <span>View profile</span>
+                            <i class="fa-solid fa-arrow-right text-[9px] transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true"></i>
+                        </span>
+                    </component>
                 </div>
 
                 <!-- Empty State -->
@@ -351,157 +411,208 @@ onUnmounted(() => {
                 </div>
             </section>
 
-            <!-- 4. Financial Records & Documents (Clean Stacked Header + Interactive Cards) -->
-            <section class="about-documents-section editorial-reveal mb-16 pt-8 editorial-hairline" id="documents" aria-labelledby="documents-title">
-                <!-- Stacked Header Hierarchy -->
-                <div class="about-section-heading mb-8">
-                    <p class="about-section-kicker text-xs font-bold tracking-widest text-wine uppercase mb-1">DOCUMENT LIBRARY</p>
-                    <h2 id="documents-title" class="font-display text-2xl sm:text-3xl font-extrabold text-stone-900">Financial Records &amp; Documents</h2>
-                    <p class="about-section-lead text-xs sm:text-sm text-stone-600 mt-1 max-w-2xl">
-                        Official financial templates and public liquidation records maintained for editorial transparency, student audit readiness, and accountability.
+            <!-- 4. Financial Records & Documents (Live Google Docs per School Year) -->
+            <section id="transparency-section" class="about-documents-section editorial-reveal mb-16 pt-8 editorial-hairline" aria-labelledby="documents-title">
+                <span id="documents" class="sr-only">Financial Records &amp; Documents</span>
+
+                <!-- Clean Stacked Header -->
+                <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+                    <div class="about-section-heading">
+                        <p class="about-section-kicker text-xs font-bold tracking-widest text-wine uppercase mb-1">FINANCIAL TRANSPARENCY</p>
+                        <h2 id="documents-title" class="font-display text-2xl sm:text-3xl font-extrabold text-stone-900">Financial Records &amp; Documents</h2>
+                        <p class="about-section-lead text-xs sm:text-sm text-stone-600 mt-1 max-w-2xl">
+                            Official financial transparency reports of The Lens Publication, organized by school year.
+                        </p>
+                    </div>
+
+                    <router-link
+                        v-if="hasMoreTransparencyRecords"
+                        to="/financial-reports"
+                        class="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#571525]/35 bg-white hover:bg-[#571525] text-[#571525] hover:text-white text-xs font-bold transition-all duration-150 shrink-0"
+                    >
+                        <span>View all financial reports</span>
+                        <i class="fa-solid fa-arrow-right text-[11px]" aria-hidden="true"></i>
+                    </router-link>
+                </div>
+
+                <!-- Loading State -->
+                <div v-if="loadingTransparency" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div v-for="n in 2" :key="n" class="rounded-2xl border border-stone-200 bg-white p-6 animate-pulse">
+                        <div class="h-4 w-24 bg-stone-200 rounded mb-4"></div>
+                        <div class="h-6 w-3/4 bg-stone-200 rounded mb-3"></div>
+                        <div class="h-4 w-2/3 bg-stone-100 rounded mb-6"></div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <div class="h-9 bg-stone-200 rounded-lg"></div>
+                            <div class="h-9 bg-stone-100 rounded-lg"></div>
+                            <div class="h-9 bg-stone-100 rounded-lg"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div
+                    v-else-if="displayedTransparencyRecords.length === 0"
+                    class="text-center py-12 px-6 border border-dashed border-stone-300 rounded-2xl bg-stone-50/70"
+                >
+                    <div class="w-12 h-12 mx-auto mb-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-wine text-lg">
+                        <i class="fa-solid fa-file-lines" aria-hidden="true"></i>
+                    </div>
+                    <h3 class="font-display font-bold text-stone-900 text-base mb-1">
+                        No Financial Transparency Reports Yet
+                    </h3>
+                    <p class="text-xs text-stone-600 max-w-md mx-auto">
+                        Published school-year financial reports will appear here once uploaded.
                     </p>
                 </div>
 
-                <!-- Document Cards Grid -->
-                <div id="document-library-grid" class="document-library-grid grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <article
-                        v-for="(doc, dIdx) in documents"
-                        :key="doc.id"
-                        class="document-card group border border-stone-200/90 hover:border-wine/40 rounded-xl bg-white overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-md flex flex-col justify-between editorial-reveal"
-                        :class="'reveal-stagger-' + (dIdx + 1)"
-                        :data-document-id="doc.id"
+                <!-- Minimalist 2-per-line School Year Cards (Max 4 on About) -->
+                <div v-else>
+                    <div
+                        id="document-library-grid"
+                        class="grid grid-cols-1 md:grid-cols-2 gap-6"
                     >
-                        <!-- Document Mockup Area with Hover Reveal Preview Trigger -->
-                        <div class="relative bg-gradient-to-b from-[#faf4f6] to-[#f4e8ed] p-5 pb-6 border-b border-stone-200/60 overflow-hidden cursor-pointer" @click="openPreview(doc)">
-                            <!-- Document Thumbnail Sheet -->
-                            <div class="bg-white rounded-lg shadow-sm border border-stone-200/90 p-4 pt-3 flex flex-col items-center relative overflow-hidden w-full max-w-[230px] mx-auto min-h-[180px]">
-                                <!-- Top Maroon Bar -->
-                                <div class="w-full h-1.5 bg-[#571525] rounded-t mb-2.5"></div>
-                                <h4 class="font-serif font-bold text-[11px] text-stone-900 tracking-wider text-center uppercase">{{ doc.title }}</h4>
-                                <p class="text-[8px] text-stone-400 font-bold tracking-widest text-center uppercase mt-0.5">{{ doc.subtitle }}</p>
+                        <article
+                            v-for="doc in displayedTransparencyRecords"
+                            :key="doc.id"
+                            class="document-card border border-stone-200/90 hover:border-wine/40 rounded-2xl bg-white overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg flex flex-col justify-between"
+                            :data-document-id="doc.id"
+                        >
+                            <div class="h-1.5 w-full bg-gradient-to-r from-[#571525] to-[#8e2f4c]"></div>
 
-                                <!-- Column Headers Mini -->
-                                <div class="w-full mt-2.5 bg-stone-100 border-y border-stone-200 py-1 px-1 flex items-center justify-between text-[7px] font-bold text-stone-500 uppercase tracking-tight">
-                                    <span v-for="col in doc.columns.slice(0, 3)" :key="col">{{ col }}</span>
-                                </div>
-
-                                <!-- Ruled Mini Lines -->
-                                <div class="w-full space-y-1.5 mt-2 px-0.5">
-                                    <div class="w-full h-1 bg-stone-100 rounded"></div>
-                                    <div class="w-full h-1 bg-stone-100 rounded"></div>
-                                    <div class="w-full h-1 bg-stone-100 rounded"></div>
-                                </div>
-
-                                <!-- Angled Sample Stamp -->
-                                <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-80">
-                                    <div class="border border-[#571525] text-[#571525] font-black text-[9px] uppercase tracking-wider px-2 py-0.5 rounded transform -rotate-12 bg-white/95 shadow-xs">
-                                        OFFICIAL TEMPLATE
+                            <div class="p-6 flex flex-col justify-between flex-1 gap-5">
+                                <div>
+                                    <div class="flex items-center justify-between gap-2 mb-3">
+                                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#571525] text-white text-[11px] font-extrabold tracking-wider uppercase">
+                                            <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                            S.Y. {{ doc.school_year }}
+                                        </span>
+                                        <span v-if="doc.formatted_date" class="text-[11px] text-stone-500">
+                                            {{ doc.formatted_date }}
+                                        </span>
                                     </div>
+
+                                    <h3 class="font-display font-bold text-lg text-stone-900 mb-2 leading-snug">
+                                        {{ doc.title }}
+                                    </h3>
+
+                                    <p class="text-xs text-stone-600">
+                                        Managed by the publication treasurer and editors
+                                    </p>
+                                </div>
+
+                                <!-- Action Buttons: View | Open with Docs | Download -->
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-4 border-t border-stone-100">
+                                    <button
+                                        type="button"
+                                        class="py-2.5 px-2.5 bg-[#571525] hover:bg-[#400817] text-white text-xs font-bold rounded-lg transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                        @click="openPreview(doc)"
+                                    >
+                                        <i class="fa-regular fa-eye text-xs" aria-hidden="true"></i>
+                                        <span>View</span>
+                                    </button>
+
+                                    <a
+                                        :href="getDocLinks(doc).openUrl"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="py-2.5 px-2.5 bg-blue-50 hover:bg-blue-100 text-[#1967d2] border border-blue-200 hover:border-blue-300 text-xs font-bold rounded-lg transition-all duration-150 hover:-translate-y-0.5 inline-flex items-center justify-center gap-1.5 text-center"
+                                    >
+                                        <i class="fa-solid fa-arrow-up-right-from-square text-[11px]" aria-hidden="true"></i>
+                                        <span>Open with Docs</span>
+                                    </a>
+
+                                    <a
+                                        v-if="getDocLinks(doc).downloadUrl"
+                                        :href="getDocLinks(doc).downloadUrl"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="py-2.5 px-2.5 bg-white hover:bg-rose-50 text-[#571525] border border-[#571525]/35 hover:border-[#571525] text-xs font-bold rounded-lg transition-all duration-150 hover:-translate-y-0.5 inline-flex items-center justify-center gap-1.5"
+                                    >
+                                        <i class="fa-solid fa-download text-xs" aria-hidden="true"></i>
+                                        <span>Download</span>
+                                    </a>
+                                    <button
+                                        v-else
+                                        type="button"
+                                        disabled
+                                        title="PDF export unavailable for published-web links; use View or Open with Docs."
+                                        class="py-2.5 px-2.5 bg-stone-100 text-stone-400 border border-stone-200 text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+                                    >
+                                        <i class="fa-solid fa-download text-xs" aria-hidden="true"></i>
+                                        <span>PDF N/A</span>
+                                    </button>
                                 </div>
                             </div>
+                        </article>
+                    </div>
 
-                            <!-- Sleek Hover Overlay / Action (and tap-friendly pill on mobile) -->
-                            <div class="absolute inset-0 bg-stone-900/40 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center p-4">
-                                <button
-                                    type="button"
-                                    class="px-4 py-2.5 min-h-[44px] bg-white text-stone-900 text-xs font-bold rounded-lg shadow-md transform translate-y-2 group-hover:translate-y-0 transition-transform duration-200 inline-flex items-center gap-2 hover:bg-rose-50"
-                                    @click.stop="openPreview(doc)"
-                                >
-                                    <i class="fa-solid fa-expand text-[10px]" aria-hidden="true"></i>
-                                    <span>Preview document</span>
-                                </button>
-                            </div>
-                            <button
-                                type="button"
-                                class="md:hidden mt-3 mx-auto flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] bg-white/95 border border-stone-200 text-wine text-[11px] font-bold rounded-lg shadow-xs"
-                                @click.stop="openPreview(doc)"
-                            >
-                                <i class="fa-solid fa-expand text-[10px]" aria-hidden="true"></i>
-                                <span>Preview document</span>
-                            </button>
-                        </div>
-
-                        <!-- Document Details & Download Action -->
-                        <div class="document-card-body p-5 flex flex-col justify-between flex-grow">
-                            <div>
-                                <div class="flex items-center justify-between gap-2 mb-2">
-                                    <span class="text-[10px] font-bold text-stone-400 uppercase tracking-wider">{{ doc.type }}</span>
-                                    <span class="text-[9px] font-bold font-mono text-wine bg-rose-50 px-2 py-0.5 rounded border border-wine/20">CSV FORMAT</span>
-                                </div>
-                                <h3 class="font-display font-bold text-base sm:text-lg text-stone-900 mb-2">{{ doc.title }}</h3>
-                                <p class="text-xs text-stone-600 leading-relaxed mb-4">{{ doc.description }}</p>
-                            </div>
-
-                            <!-- Crisp Download Button -->
-                            <a
-                                class="document-download-btn w-full py-2.5 px-4 bg-[#571525] hover:bg-[#400817] text-white text-xs font-bold rounded-lg transition-colors inline-flex items-center justify-center gap-2 shadow-xs"
-                                :href="doc.file"
-                                :download="doc.downloadName"
-                            >
-                                <i class="fa-solid fa-download text-xs" aria-hidden="true"></i>
-                                <span>Download template</span>
-                            </a>
-                        </div>
-                    </article>
+                    <div v-if="hasMoreTransparencyRecords" class="mt-8 flex justify-center sm:hidden">
+                        <router-link
+                            to="/financial-reports"
+                            class="px-5 py-2.5 rounded-full border border-[#571525]/35 bg-white hover:bg-[#571525] text-[#571525] hover:text-white text-xs font-bold transition-all duration-200 inline-flex items-center gap-2 shadow-xs"
+                        >
+                            <span>View all financial reports ({{ sortedTransparencyRecords.length }})</span>
+                            <i class="fa-solid fa-arrow-right text-[11px]" aria-hidden="true"></i>
+                        </router-link>
+                    </div>
                 </div>
             </section>
 
-            <!-- 5. Document Preview Modal Dialog -->
+            <!-- 5. Google Docs View Modal -->
             <div
                 v-if="previewDoc"
-                class="fixed inset-0 z-[1400] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 transition-all"
+                class="fixed inset-0 z-[1400] flex items-center justify-center bg-black/65 backdrop-blur-sm p-3 sm:p-5 transition-all"
                 role="dialog"
                 aria-modal="true"
                 :aria-label="previewDoc.title + ' Preview'"
                 @click.self="closePreview"
             >
-                <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden shadow-2xl border border-stone-200 flex flex-col animate-scale-up">
-                    <div class="p-5 sm:p-6 border-b border-stone-200 flex items-center justify-between bg-stone-50">
-                        <div>
-                            <span class="text-[10px] font-bold text-wine uppercase tracking-widest">{{ previewDoc.type }}</span>
-                            <h3 class="font-display font-extrabold text-lg sm:text-xl text-stone-900">{{ previewDoc.title }}</h3>
+                <div class="bg-white rounded-2xl max-w-5xl w-full h-[90vh] overflow-hidden shadow-2xl border border-stone-200 flex flex-col animate-scale-up">
+                    <div class="px-5 py-4 border-b border-stone-200 flex flex-wrap items-center justify-between gap-4 bg-stone-50">
+                        <div class="min-w-0 flex-1">
+                            <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#571525] text-white text-[10px] font-bold uppercase tracking-wider mb-1">
+                                S.Y. {{ previewDoc.school_year }}
+                            </span>
+                            <h3 class="font-display font-extrabold text-base sm:text-xl text-stone-900 truncate">{{ previewDoc.title }}</h3>
                         </div>
-                        <button
-                            type="button"
-                            class="w-8 h-8 rounded-full bg-stone-200 text-stone-600 flex items-center justify-center hover:bg-stone-300 transition-colors"
-                            aria-label="Close dialog"
-                            @click="closePreview"
-                        >
-                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                        </button>
+
+                        <div class="flex items-center gap-2.5 flex-wrap shrink-0">
+                            <a
+                                :href="getDocLinks(previewDoc).openUrl"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-[#1967d2] border border-blue-200 hover:border-blue-300 text-xs font-bold rounded-lg transition-all duration-150 inline-flex items-center gap-1.5"
+                            >
+                                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                                <span>Open with Docs</span>
+                            </a>
+                            <a
+                                v-if="getDocLinks(previewDoc).downloadUrl"
+                                :href="getDocLinks(previewDoc).downloadUrl"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="px-3.5 py-2 bg-[#571525] hover:bg-[#400817] text-white text-xs font-bold rounded-lg transition-all duration-150 inline-flex items-center gap-1.5"
+                            >
+                                <i class="fa-solid fa-download" aria-hidden="true"></i>
+                                <span>Download</span>
+                            </a>
+                            <button
+                                type="button"
+                                class="w-8 h-8 ml-1.5 rounded-lg border border-transparent text-stone-500 flex items-center justify-center hover:bg-rose-50 hover:border-rose-200 hover:text-[#571525] hover:rotate-90 transition-all duration-200 cursor-pointer"
+                                aria-label="Close dialog"
+                                @click="closePreview"
+                            >
+                                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                            </button>
+                        </div>
                     </div>
 
-                    <div class="p-5 sm:p-6 overflow-y-auto space-y-4">
-                        <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">{{ previewDoc.description }}</p>
-                        
-                        <div class="border border-stone-200 rounded-xl overflow-hidden shadow-xs">
-                            <table class="w-full text-left text-xs border-collapse">
-                                <thead>
-                                    <tr class="bg-[#571525] text-white">
-                                        <th v-for="(col, cIdx) in previewDoc.columns" :key="col" class="py-2.5 px-3 font-semibold tracking-wider text-[11px]" :class="cIdx === 0 ? 'text-left' : 'text-center'">
-                                            {{ col }}
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-stone-100">
-                                    <tr v-for="(row, rIdx) in previewDoc.sampleRows" :key="rIdx" class="hover:bg-rose-50/40">
-                                        <td v-for="(val, cIdx) in row" :key="cIdx" class="py-2.5 px-3 text-stone-700 font-mono text-[11px]">
-                                            {{ val }}
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <div class="p-4 sm:p-5 border-t border-stone-100 bg-stone-50 flex items-center justify-between">
-                        <button type="button" class="px-4 py-2 text-xs font-bold text-stone-600 hover:text-stone-900 transition-colors" @click="closePreview">
-                            Close Preview
-                        </button>
-                        <a :href="previewDoc.file" :download="previewDoc.downloadName" class="px-5 py-2.5 bg-[#571525] text-white text-xs font-bold rounded-lg hover:bg-[#400817] transition-colors inline-flex items-center gap-2">
-                            <i class="fa-solid fa-download" aria-hidden="true"></i>
-                            <span>Download CSV</span>
-                        </a>
+                    <div class="flex-1 bg-stone-100 p-2 sm:p-4 overflow-hidden">
+                        <iframe
+                            :src="getDocLinks(previewDoc).previewUrl"
+                            class="w-full h-full rounded-xl border border-stone-200 bg-white"
+                            title="Google Docs Read-Only Preview"
+                        ></iframe>
                     </div>
                 </div>
             </div>

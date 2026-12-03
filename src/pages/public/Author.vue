@@ -2,6 +2,8 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import PublicLayout from '../../layouts/PublicLayout.vue';
+import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
+import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicAuthor } from '../../services/api.js';
 
 const route = useRoute();
@@ -71,14 +73,9 @@ onMounted(() => {
 
 <template>
     <PublicLayout>
+        <PublicGoBackBar to="/about#leadership" :prefer-history="true" />
+
         <main class="author-profile-page" data-page="author-profile">
-            <!-- Top Navigation -->
-            <nav class="author-nav-bar" aria-label="Author navigation">
-                <router-link class="author-back-btn" to="/archives">
-                    <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
-                    <span>Back to All Articles</span>
-                </router-link>
-            </nav>
 
             <!-- Loading State -->
             <div v-if="loading" class="py-20 text-center text-stone-400">
@@ -195,13 +192,12 @@ onMounted(() => {
                                     </span>
                                 </router-link>
                                 <div class="author-story-body">
-                                    <div class="story-meta-row">
+                                    <div class="story-meta-row justify-between">
                                         <span class="story-meta-date">
                                             <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                             <time>{{ article.publishedAt }}</time>
                                         </span>
-                                        <span aria-hidden="true">·</span>
-                                        <span><i class="fa-regular fa-clock" aria-hidden="true"></i> {{ article.readMinutes || 1 }} min read</span>
+                                        <FavoriteButton :article="article" compact />
                                     </div>
 
                                     <h3 class="author-story-title">
@@ -215,9 +211,10 @@ onMounted(() => {
                                     </p>
 
                                     <div class="author-story-footer">
-                                        <div class="story-footer-stats">
-                                            <span><i class="fa-regular fa-eye" aria-hidden="true"></i> {{ Number(article.views || 0).toLocaleString() }} reads</span>
-                                            <span><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ Number(article.shares || 0).toLocaleString() }}</span>
+                                        <div class="story-footer-stats font-bold text-[#7c6d73]">
+                                            <span><i class="fa-regular fa-heart" aria-hidden="true"></i> {{ Number(article.likes || 0).toLocaleString() }} likes</span>
+                                            <span><i class="fa-regular fa-eye" aria-hidden="true"></i> {{ Number(article.views || 0).toLocaleString() }} views</span>
+                                            <span><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ Number(article.shares || 0).toLocaleString() }} shares</span>
                                         </div>
                                         <router-link :to="'/article/' + (article.slug || article.id)" class="read-story-link" :aria-label="'Read full article ' + article.title">
                                             <span>Read Dispatch</span>

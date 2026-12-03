@@ -1,123 +1,149 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import PublicLayout from '../../layouts/PublicLayout.vue';
-const placeholderImg = '/images/member-placeholder.svg';
-const leadershipRevealed = ref(false);
+import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
+import { getPublicMembers } from '../../services/api.js';
 
-onMounted(() => {
-    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-        window.requestAnimationFrame(() => {
-            window.requestAnimationFrame(() => {
-                leadershipRevealed.value = true;
-            });
-        });
-    } else {
-        leadershipRevealed.value = true;
-    }
+const groups = ref([]);
+const isLoading = ref(true);
+const loadError = ref('');
+
+const nonEmptyGroups = computed(() => {
+    return (groups.value || []).filter(g => Array.isArray(g.members) && g.members.length > 0);
 });
 
-const leadershipRoster = [
-    { position: 'President', group: 'Executive Board', name: 'Publication President' },
-    { position: 'Vice President', group: 'Executive Board', name: 'Publication Vice President' },
-    { position: 'Secretary', group: 'Executive Board', name: 'Publication Secretary' },
-    { position: 'Associate Secretary', group: 'Executive Board', name: 'Publication Assoc. Secretary' },
-    { position: 'Treasurer', group: 'Executive Board', name: 'Publication Treasurer' },
-    { position: 'Auditor', group: 'Executive Board', name: 'Publication Auditor' },
-    { position: 'Public Relations Officer', group: 'Executive Board', name: 'Public Relations Officer' },
-    { position: 'Editor-in-Chief', group: 'Editorial Board', name: 'Editor-in-Chief' },
-    { position: 'Associate Editor-in-Chief', group: 'Editorial Board', name: 'Associate Editor-in-Chief' },
-    { position: 'News Editor', group: 'Editorial Board', name: 'News Head' },
-    { position: 'Science and Technology Editor', group: 'Editorial Board', name: 'SciTech Head' },
-    { position: 'Feature Editor', group: 'Editorial Board', name: 'Feature Head' },
-    { position: 'Literature Editor', group: 'Editorial Board', name: 'Literary Head' },
-    { position: 'Photojournalist Head', group: 'Media & Production', name: 'Photojournalist Head' },
-    { position: 'Cartoonist Head', group: 'Media & Production', name: 'Cartoonist Head' },
-    { position: 'M&PC Head', group: 'Media & Production', name: 'Marketing & Production Head' },
-    { position: 'Associate M&PC Head', group: 'Media & Production', name: 'Assoc. Marketing & Production Head' },
-];
-
-function scrollToTop() {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+function getInitials(name) {
+    if (!name) return 'TL';
+    const parts = name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
+
+function handleImageError(member) {
+    member._imgFailed = true;
+}
+
+async function fetchDirectory() {
+    isLoading.value = true;
+    loadError.value = '';
+    try {
+        const res = await getPublicMembers();
+        groups.value = Array.isArray(res?.groups) ? res.groups : [];
+    } catch (err) {
+        console.error('Failed to load members directory:', err);
+        loadError.value = 'Could not load publication members right now.';
+    } finally {
+        isLoading.value = false;
+    }
+}
+
+onMounted(() => {
+    fetchDirectory();
+});
 </script>
 
 <template>
     <PublicLayout>
-        <main class="members-page page-shell max-w-7xl mx-auto px-6 py-10">
-            <!-- Sticky Go Back Toolbar -->
-            <div class="members-sticky-toolbar mb-8">
-                <router-link class="members-back-button inline-flex items-center gap-2 text-xs font-semibold text-stone-500 hover:text-wine transition-colors" to="/about#leadership">
-                    <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Go back to About Us
-                </router-link>
+        <PublicGoBackBar to="/about#leadership" />
+
+        <main class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
+            <!-- Compact Header -->
+            <header class="pb-5 mb-8 border-b border-stone-200">
+                <h1 id="members-page-title" class="font-display text-2xl sm:text-3xl font-extrabold text-stone-900">
+                    The Lens Members
+                </h1>
+                <p class="text-xs sm:text-sm text-stone-600 mt-1 max-w-2xl">
+                    Officers, section heads, writers, cartoonists, and media staff of The Lens Publication.
+                </p>
+            </header>
+
+            <!-- Loading Skeleton -->
+            <div v-if="isLoading" class="space-y-10">
+                <div v-for="sectionIdx in 2" :key="sectionIdx">
+                    <div class="h-6 w-40 bg-stone-200 rounded mb-4 animate-pulse"></div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                        <div v-for="n in 5" :key="n" class="border border-stone-100 rounded-2xl p-4 bg-white animate-pulse text-center">
+                            <div class="w-20 h-20 mx-auto rounded-full bg-stone-100 mb-3"></div>
+                            <div class="h-2.5 w-1/2 mx-auto bg-stone-100 rounded mb-2"></div>
+                            <div class="h-3.5 w-3/4 mx-auto bg-stone-200 rounded"></div>
+                        </div>
+                    </div>
+                </div>
             </div>
 
-            <!-- Hero -->
-            <section class="members-page-hero mb-12 pb-6 border-b border-stone-200" aria-labelledby="members-page-title">
-                <p class="text-xs font-bold tracking-widest text-wine uppercase mb-2">DIRECTORY</p>
-                <h1 id="members-page-title" class="font-display text-4xl sm:text-5xl font-extrabold text-stone-900 mb-3">
-                    THE LENS MEMBERS
-                </h1>
-                <p class="text-stone-600 text-sm max-w-2xl leading-relaxed">
-                    Meet the officers, editors, section heads, and staffers of The Lens Publication who bring student journalism to life.
-                </p>
-            </section>
-
-            <!-- Leadership Section -->
-            <section class="members-list-section mb-16 pt-8 editorial-hairline" :class="{ 'is-revealed': leadershipRevealed }" aria-labelledby="leadership-list-title">
-                <div class="about-section-heading mb-8">
-                    <p class="about-section-kicker text-xs font-bold tracking-widest text-wine uppercase">01 / LEADERSHIP</p>
-                    <h2 id="leadership-list-title" class="font-display text-2xl sm:text-3xl font-extrabold text-stone-900 mt-1">
-                        Officers, Editors &amp; Heads
-                    </h2>
-                    <p class="about-section-lead text-xs sm:text-sm text-stone-600 mt-1 max-w-2xl">
-                        The executive board, editorial board, and section heads guiding the publication's direction and newsroom operations.
-                    </p>
-                </div>
-
-                <div id="all-leadership-grid" class="people-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-5">
-                    <article v-for="(leader, idx) in leadershipRoster" :key="idx" class="member-profile-card member-profile-card-compact text-center p-3.5 rounded-xl border border-stone-100 hover:border-stone-200 hover:shadow-sm transition-all bg-white flex flex-col justify-between">
-                        <div class="member-profile-photo-wrap w-20 h-20 mx-auto rounded-full overflow-hidden mb-3 bg-stone-100 flex items-center justify-center border-2 border-stone-100">
-                            <img class="member-profile-photo w-full h-full object-cover" :src="placeholderImg" :alt="leader.position + ' profile photo'" loading="lazy">
-                        </div>
-                        <div class="member-profile-info">
-                            <p class="member-role-label text-[10px] font-bold text-wine uppercase tracking-wider line-clamp-1 mb-1">{{ leader.position }}</p>
-                            <h3 class="font-display font-semibold text-stone-900 text-xs">{{ leader.name }}</h3>
-                        </div>
-                    </article>
-                </div>
-            </section>
-
-            <!-- Staffers Section -->
-            <section class="members-list-section" aria-labelledby="staff-list-title">
-                <div class="about-section-heading mb-8">
-                    <p class="about-section-kicker text-xs font-bold tracking-widest text-wine uppercase">02 / STAFF</p>
-                    <h2 id="staff-list-title" class="font-display text-2xl sm:text-3xl font-extrabold text-stone-900 mt-1">
-                        Publication Staffers
-                    </h2>
-                    <p class="about-section-lead text-xs sm:text-sm text-stone-600 mt-1">
-                        The reporters, writers, artists, photographers, and multimedia contributors who bring campus stories to life.
-                    </p>
-                </div>
-
-                <div id="staffer-grid" class="people-grid staffer-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-5">
-                    <article v-for="i in 36" :key="i" class="member-profile-card member-profile-card-compact text-center p-3.5 rounded-xl border border-stone-100 hover:border-stone-200 hover:shadow-sm transition-all bg-white flex flex-col justify-between">
-                        <div class="member-profile-photo-wrap w-16 h-16 mx-auto rounded-full overflow-hidden mb-3 bg-stone-100 flex items-center justify-center border-2 border-stone-100">
-                            <img class="member-profile-photo w-full h-full object-cover" :src="placeholderImg" alt="Staff member photo" loading="lazy">
-                        </div>
-                        <div class="member-profile-info">
-                            <p class="member-role-label text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-1">Publication Staffer</p>
-                            <h3 class="font-display font-medium text-stone-800 text-xs">Staff Member {{ String(i).padStart(2, '0') }}</h3>
-                        </div>
-                    </article>
-                </div>
-            </section>
-
-            <!-- Back to top button -->
-            <div class="mt-12 text-center">
-                <button type="button" @click="scrollToTop" class="inline-flex items-center gap-2 px-4 py-2 border border-stone-300 rounded-lg text-xs font-semibold text-stone-600 hover:text-wine hover:border-wine transition-colors">
-                    <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
-                    <span>Back to top</span>
+            <!-- Error State -->
+            <div v-else-if="loadError" class="text-center py-12 px-6 border border-rose-200 rounded-2xl bg-rose-50/40">
+                <p class="font-display font-bold text-stone-900 text-base mb-1">{{ loadError }}</p>
+                <button
+                    type="button"
+                    class="mt-3 px-4 py-2 rounded-lg bg-[#571525] text-white text-xs font-bold hover:bg-[#400817] transition-colors cursor-pointer"
+                    @click="fetchDirectory"
+                >
+                    Retry
                 </button>
+            </div>
+
+            <!-- Empty State -->
+            <div v-else-if="nonEmptyGroups.length === 0" class="text-center py-12 border border-dashed border-stone-300 rounded-2xl bg-stone-50/60 p-6">
+                <p class="font-display font-bold text-stone-700 text-base mb-1">No Active Members Found</p>
+                <p class="text-xs text-stone-500">Published member profiles will appear here once accounts are active.</p>
+            </div>
+
+            <!-- Grouped Sections: Executives | Section Heads | Writer | Cartoonist / Media -->
+            <div v-else class="space-y-12">
+                <section
+                    v-for="group in nonEmptyGroups"
+                    :key="group.key"
+                    :aria-labelledby="`group-heading-${group.key}`"
+                >
+                    <div class="flex items-baseline justify-between gap-3 pb-3 mb-5 border-b border-stone-200/80">
+                        <h2
+                            :id="`group-heading-${group.key}`"
+                            class="font-display text-lg sm:text-xl font-extrabold text-stone-900"
+                        >
+                            {{ group.label }}
+                        </h2>
+                        <span class="text-xs font-semibold text-stone-500 tabular-nums">
+                            {{ group.members.length }} {{ group.members.length === 1 ? 'member' : 'members' }}
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+                        <router-link
+                            v-for="member in group.members"
+                            :key="member.id"
+                            :to="`/author/${member.id}`"
+                            class="group border border-stone-200/80 hover:border-wine/45 rounded-2xl bg-white p-4 text-center transition-all duration-200 hover:-translate-y-1 hover:shadow-md flex flex-col items-center justify-between cursor-pointer"
+                        >
+                            <div class="w-full flex flex-col items-center">
+                                <div class="w-20 h-20 rounded-full overflow-hidden mb-3 border-2 border-[#e9dde2] group-hover:border-wine/50 bg-[#f8edf1] flex items-center justify-center transition-colors">
+                                    <img
+                                        v-if="member.profile_picture_url && !member._imgFailed"
+                                        class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                        :src="member.profile_picture_url"
+                                        :alt="member.name + ' - ' + member.role"
+                                        loading="lazy"
+                                        @error="handleImageError(member)"
+                                    >
+                                    <span v-else class="font-serif font-bold text-lg tracking-wider text-wine">
+                                        {{ getInitials(member.name) }}
+                                    </span>
+                                </div>
+
+                                <p class="text-[10px] font-bold text-wine uppercase tracking-wider line-clamp-1 mb-1">
+                                    {{ member.role }}
+                                </p>
+                                <h3 class="font-display font-bold text-stone-900 group-hover:text-wine text-xs sm:text-sm leading-snug line-clamp-2 transition-colors">
+                                    {{ member.name }}
+                                </h3>
+                            </div>
+
+                            <span class="mt-2.5 text-[11px] font-semibold text-stone-400 group-hover:text-wine transition-colors">
+                                {{ member.articles_count > 0 ? `${member.articles_count} ${member.articles_count === 1 ? 'article' : 'articles'}` : 'View profile' }}
+                            </span>
+                        </router-link>
+                    </div>
+                </section>
             </div>
         </main>
     </PublicLayout>

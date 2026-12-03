@@ -1,0 +1,231 @@
+import { ref, computed } from 'vue';
+import { getPublicFavorites, likeArticle } from '../services/api.js';
+
+const SAVED_STORAGE_KEY = 'the_lens_reader_saved_v2';
+const LEGACY_FAVORITES_KEY = 'the_lens_reader_favorites_v1';
+
+function normalizeArticleSnapshot(article) {
+    if (!article || (!article.id && !article.slug)) return null;
+    const id = article.id ? Number(article.id) : null;
+    const slug = article.slug || (id ? String(id) : '');
+    return {
+        id,
+        slug,
+        title: article.title || 'Untitled Article',
+        category: article.category?.name || article.category || 'The Lens',
+        excerpt: article.excerpt || '',
+        imageUrl: article.imageUrl || article.coverUrl || '/images/maroon.jpg',
+        publishedAt: article.publishedAt || '',
+        author: article.author?.name || article.author || 'The Lens Staff',
+        authorId: article.author?.id ?? article.authorId ?? null,
+        likes: Number(article.likes || 0),
+        views: Number(article.views || 0),
+        shares: Number(article.shares || 0),
+        isArchived: Boolean(article.isArchived),
+        savedAt: article.savedAt || Date.now(),
+    };
+}
+
+function loadSavedState() {
+    if (typeof window === 'undefined' || !window.localStorage) {
+        return { likes: [], favorites: [] };
+    }
+    try {
+        const raw = window.localStorage.getItem(SAVED_STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            return {
+                likes: Array.isArray(parsed?.likes) ? parsed.likes.map(normalizeArticleSnapshot).filter(Boolean) : [],
+                favorites: Array.isArray(parsed?.favorites) ? parsed.favorites.map(normalizeArticleSnapshot).filter(Boolean) : [],
+            };
+        }
+
+        // Seamless migration from previous single-list favorites storage
+        const legacyRaw = window.localStorage.getItem(LEGACY_FAVORITES_KEY);
+        if (legacyRaw) {
+            const legacyParsed = JSON.parse(legacyRaw);
+            const favorites = Array.isArray(legacyParsed)
+                ? legacyParsed.map(normalizeArticleSnapshot).filter(Boolean)
+                : [];
+            return { likes: [], favorites };
+        }
+    } catch {
+        // Fallback cleanly to empty state
+    }
+    return { likes: [], favorites: [] };
+}
+
+const initial = loadSavedState();
+const likedItems = ref(initial.likes);
+const favoriteItems = ref(initial.favorites);
+let syncListenerAttached = false;
+
+function persistSavedState() {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    try {
+        window.localStorage.setItem(
+            SAVED_STORAGE_KEY,
+            JSON.stringify({
+                likes: likedItems.value,
+                favorites: favoriteItems.value,
+            })
+        );
+    } catch {
+        // Ignore storage quota errors gracefully
+    }
+}
+
+function ensureCrossTabSync() {
+    if (syncListenerAttached || typeof window === 'undefined') return;
+    window.addEventListener('storage', (event) => {
+        if (event.key === SAVED_STORAGE_KEY) {
+            const next = loadSavedState();
+            likedItems.value = next.likes;
+            favoriteItems.value = next.favorites;
+        }
+    });
+    syncListenerAttached = true;
+}
+
+function matchesArticle(entry, articleOrId) {
+    if (!entry || !articleOrId) return false;
+    const targetId = typeof articleOrId === 'object' ? Number(articleOrId.id || 0) : Number(articleOrId || 0);
+    const targetSlug = typeof articleOrId === 'object' ? String(articleOrId.slug || '') : String(articleOrId || '');
+    if (targetId && entry.id && Number(entry.id) === targetId) return true;
+    if (targetSlug && entry.slug && entry.slug === targetSlug) return true;
+    return false;
+}
+
+export function useSavedArticles() {
+    ensureCrossTabSync();
+
+    const likedCount = computed(() => likedItems.value.length);
+    const favoriteCount = computed(() => favoriteItems.value.length);
+    const totalSavedCount = computed(() => likedItems.value.length + favoriteItems.value.length);
+
+    function isFavorite(articleOrId) {
+        return favoriteItems.value.some((item) => matchesArticle(item, articleOrId));
+    }
+
+    function isLiked(articleOrId) {
+        return likedItems.value.some((item) => matchesArticle(item, articleOrId));
+    }
+
+    function toggleFavorite(article) {
+        const entry = normalizeArticleSnapshot(article);
+        if (!entry) return false;
+
+        const idx = favoriteItems.value.findIndex((item) => matchesArticle(item, entry));
+        if (idx !== -1) {
+            const next = [...favoriteItems.value];
+            next.splice(idx, 1);
+            favoriteItems.value = next;
+            persistSavedState();
+            return false;
+        }
+
+        favoriteItems.value = [{ ...entry, savedAt: Date.now() }, ...favoriteItems.value];
+        persistSavedState();
+        return true;
+    }
+
+    async function toggleLike(article) {
+        const entry = normalizeArticleSnapshot(article);
+        if (!entry) return { liked: false, likes: Number(article?.likes || 0) };
+
+        const alreadyLiked = isLiked(entry);
+        const nextLiked = !alreadyLiked;
+
+        if (alreadyLiked) {
+            likedItems.value = likedItems.value.filter((item) => !matchesArticle(item, entry));
+            entry.likes = Math.max(0, entry.likes - 1);
+        } else {
+            entry.likes = entry.likes + 1;
+            likedItems.value = [{ ...entry, savedAt: Date.now() }, ...likedItems.value];
+        }
+        persistSavedState();
+
+        if (entry.id) {
+            try {
+                const res = await likeArticle(entry.id, nextLiked);
+                if (res && res.likes !== undefined) {
+                    const updatedLikes = Number(res.likes);
+                    entry.likes = updatedLikes;
+                    if (nextLiked) {
+                        likedItems.value = likedItems.value.map((item) =>
+                            matchesArticle(item, entry) ? { ...item, likes: updatedLikes } : item
+                        );
+                    }
+                    favoriteItems.value = favoriteItems.value.map((item) =>
+                        matchesArticle(item, entry) ? { ...item, likes: updatedLikes } : item
+                    );
+                    persistSavedState();
+                    return { liked: nextLiked, likes: updatedLikes };
+                }
+            } catch {
+                // Keep optimistic state seamlessly on transient network failure
+            }
+        }
+
+        return { liked: nextLiked, likes: entry.likes };
+    }
+
+    function clearTab(tab) {
+        if (tab === 'likes') {
+            likedItems.value = [];
+        } else {
+            favoriteItems.value = [];
+        }
+        persistSavedState();
+    }
+
+    async function syncSavedWithServer() {
+        const allIds = Array.from(
+            new Set(
+                [...likedItems.value, ...favoriteItems.value]
+                    .map((item) => Number(item.id || 0))
+                    .filter((id) => id > 0)
+            )
+        );
+
+        if (allIds.length === 0) return;
+
+        try {
+            const res = await getPublicFavorites(allIds);
+            const liveArticles = res?.props?.articles || [];
+            const liveById = new Map(liveArticles.map((a) => [Number(a.id), a]));
+
+            const hydrateList = (list) =>
+                list
+                    .filter((item) => !item.id || liveById.has(Number(item.id)))
+                    .map((item) => {
+                        const live = liveById.get(Number(item.id));
+                        if (!live) return item;
+                        return {
+                            ...normalizeArticleSnapshot(live),
+                            savedAt: item.savedAt,
+                        };
+                    });
+
+            likedItems.value = hydrateList(likedItems.value);
+            favoriteItems.value = hydrateList(favoriteItems.value);
+            persistSavedState();
+        } catch {
+            // Preserve local snapshots gracefully
+        }
+    }
+
+    return {
+        likes: likedItems,
+        favorites: favoriteItems,
+        likedCount,
+        favoriteCount,
+        totalSavedCount,
+        isLiked,
+        isFavorite,
+        toggleLike,
+        toggleFavorite,
+        clearTab,
+        syncSavedWithServer,
+    };
+}
