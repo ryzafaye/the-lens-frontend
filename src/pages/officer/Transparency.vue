@@ -568,17 +568,17 @@ onMounted(() => {
         </div>
 
         <!-- View Google Docs Preview Modal -->
-        <div v-if="showPreviewModal && previewRecord" class="modal-overlay" @click.self="closePreview">
-            <div class="modal-card preview-modal-card" style="max-width: 960px !important; width: 95%;">
-                <div class="upload-modal-header" style="gap: 16px; flex-wrap: wrap;">
-                    <div style="min-width: 0; flex: 1;">
+        <div v-if="showPreviewModal && previewRecord" class="modal-overlay transparency-preview-overlay" @click.self="closePreview">
+            <div class="modal-card preview-modal-card transparency-fullscreen-card">
+                <div class="upload-modal-header transparency-preview-header">
+                    <div class="transparency-preview-heading">
                         <span class="sy-badge" style="margin-bottom: 6px;">
                             S.Y. {{ previewRecord.school_year }}
                         </span>
                         <h2 class="upload-modal-title">{{ previewRecord.title }}</h2>
                     </div>
 
-                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0;">
+                    <div class="transparency-preview-actions">
                         <a
                             :href="getLinks(previewRecord).openUrl"
                             target="_blank"
@@ -598,13 +598,14 @@ onMounted(() => {
                             <i class="fa-solid fa-download"></i>
                             Download
                         </a>
-                        <button type="button" class="viewer-close-btn" style="margin-left: 6px;" @click="closePreview" aria-label="Close preview">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
                     </div>
+
+                    <button type="button" class="viewer-close-btn transparency-preview-close" @click="closePreview" aria-label="Close preview">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
                 </div>
 
-                <div class="preview-modal-body" style="padding: 16px 20px;">
+                <div class="preview-modal-body transparency-preview-body">
                     <iframe
                         :src="getLinks(previewRecord).previewUrl"
                         class="preview-embed-frame"

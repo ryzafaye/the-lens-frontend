@@ -1158,6 +1158,22 @@ onUnmounted(() => {
     position: relative;
 }
 
+@media (max-width: 768px) {
+    .dash-header {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    .report-menu {
+        left: 0 !important;
+        right: auto !important;
+        min-width: 0 !important;
+        width: max-content !important;
+        max-width: calc(100vw - 36px) !important;
+    }
+}
+
 .btn-dash-primary {
     background: #5c0a18;
     color: #ffffff;
@@ -1196,7 +1212,10 @@ onUnmounted(() => {
     position: absolute;
     top: calc(100% + 6px);
     right: 0;
-    min-width: 215px;
+    min-width: 0;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    box-sizing: border-box;
     background: #ffffff;
     border: 1px solid #eaecf0;
     border-radius: 10px;
@@ -1210,15 +1229,18 @@ onUnmounted(() => {
 
 .report-menu-item {
     width: 100%;
-    text-align: left;
+    text-align: left !important;
     border: none;
     background: transparent;
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: 7px;
     cursor: pointer;
-    display: flex;
-    flex-direction: column;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: flex-start !important;
     gap: 2px;
+    white-space: nowrap;
     transition: background-color 0.12s;
 }
 

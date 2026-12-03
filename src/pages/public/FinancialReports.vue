@@ -241,15 +241,15 @@ onUnmounted(() => {
             <!-- View Modal -->
             <div
                 v-if="previewDoc"
-                class="fixed inset-0 z-[1400] flex items-center justify-center bg-black/65 backdrop-blur-sm p-3 sm:p-5 transition-all"
+                class="fixed inset-0 z-[1400] flex items-stretch justify-stretch bg-white transition-all"
                 role="dialog"
                 aria-modal="true"
                 :aria-label="previewDoc.title + ' Preview'"
                 @click.self="closePreview"
             >
-                <div class="bg-white rounded-2xl max-w-5xl w-full h-[90vh] overflow-hidden shadow-2xl border border-stone-200 flex flex-col animate-scale-up">
-                    <div class="px-5 py-4 border-b border-stone-200 flex flex-wrap items-center justify-between gap-4 bg-stone-50">
-                        <div class="min-w-0 flex-1">
+                <div class="bg-white w-screen h-[100dvh] overflow-hidden flex flex-col">
+                    <div class="relative px-4 sm:px-6 py-3.5 pr-14 sm:pr-6 border-b border-stone-200 flex flex-wrap items-start sm:items-center justify-between gap-3 sm:gap-4 bg-stone-50 shrink-0">
+                        <div class="min-w-0 flex-1 basis-full sm:basis-auto">
                             <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#571525] text-white text-[10px] font-bold uppercase tracking-wider mb-1">
                                 S.Y. {{ previewDoc.school_year }}
                             </span>
@@ -276,18 +276,19 @@ onUnmounted(() => {
                                 <i class="fa-solid fa-download" aria-hidden="true"></i>
                                 <span>Download</span>
                             </a>
-                            <button
-                                type="button"
-                                class="w-8 h-8 ml-1.5 rounded-lg border border-transparent text-stone-500 flex items-center justify-center hover:bg-rose-50 hover:border-rose-200 hover:text-[#571525] hover:rotate-90 transition-all duration-200 cursor-pointer"
-                                aria-label="Close dialog"
-                                @click="closePreview"
-                            >
-                                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                            </button>
                         </div>
+
+                        <button
+                            type="button"
+                            class="absolute top-3.5 right-4 sm:static w-8 h-8 sm:ml-1 rounded-lg border border-transparent text-stone-500 flex items-center justify-center hover:bg-rose-50 hover:border-rose-200 hover:text-[#571525] hover:rotate-90 transition-all duration-200 cursor-pointer shrink-0"
+                            aria-label="Close dialog"
+                            @click="closePreview"
+                        >
+                            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                        </button>
                     </div>
 
-                    <div class="flex-1 bg-stone-100 p-2 sm:p-4 overflow-hidden">
+                    <div class="flex-1 min-h-0 bg-stone-100 p-2 sm:p-4 overflow-hidden">
                         <iframe
                             :src="getDocLinks(previewDoc).previewUrl"
                             class="w-full h-full rounded-xl border border-stone-200 bg-white"
