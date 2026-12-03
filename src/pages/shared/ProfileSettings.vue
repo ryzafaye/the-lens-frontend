@@ -1,36 +1,88 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, nextTick } from 'vue';
 import PortalLayout from '../../layouts/PortalLayout.vue';
 import { getUser, updateProfileInfo, updatePassword } from '../../services/api.js';
 import { setAuthUser } from '../../stores/auth.js';
 import { optimizeCloudinaryUrl, resolveUserAvatar } from '../../utils/image.js';
-import { validateEmail, normalizeEmail, extractApiErrorMessage } from '../../utils/validation.js';
+import {
+    validateEmail,
+    normalizeEmail,
+    extractApiErrorMessage,
+    formatStudentNumberInput,
+    validateStudentNumber,
+    validateFullName,
+    checkPasswordRules,
+    validateStrongPassword,
+} from '../../utils/validation.js';
 import { confirmAction, showToast as globalShowToast } from '../../utils/modal.js';
 import '../../assets/css/shared-profile-settings.css';
 
 // State
 const isLoading = ref(true);
 
+// Input DOM refs
+const studentNumberInputRef = ref(null);
+const fullNameInputRef = ref(null);
+const emailInputRef = ref(null);
+const currentPasswordInputRef = ref(null);
+const newPasswordInputRef = ref(null);
+const confirmPasswordInputRef = ref(null);
+
 // Profile form state
 const fullName = ref('');
+const fullNameError = ref('');
 const studentNumber = ref('');
+const studentNumberError = ref('');
 const email = ref('');
 const emailError = ref('');
-const userRole = ref('Executive Officer');
+const userRole = ref('Officer');
 const avatarPreview = ref('/images/member-placeholder.svg');
 const avatarFile = ref(null);
+const avatarError = ref('');
 const removeAvatar = ref(false);
 const fileInputRef = ref(null);
 const isSavingProfile = ref(false);
 
 // Password form state
 const currentPassword = ref('');
+const currentPasswordError = ref('');
 const newPassword = ref('');
+const newPasswordError = ref('');
 const confirmPassword = ref('');
+const confirmPasswordError = ref('');
 const showCurrentPassword = ref(false);
 const showNewPassword = ref(false);
 const showConfirmPassword = ref(false);
 const isSavingPassword = ref(false);
+
+// Field shake animation state
+const shakingFields = ref({
+    studentNumber: false,
+    fullName: false,
+    email: false,
+    currentPassword: false,
+    newPassword: false,
+    confirmPassword: false,
+});
+let shakeTimer = null;
+
+function triggerFieldShake(keys) {
+    if (!Array.isArray(keys) || keys.length === 0) return;
+    if (shakeTimer) clearTimeout(shakeTimer);
+    keys.forEach((k) => {
+        shakingFields.value[k] = false;
+    });
+    nextTick(() => {
+        keys.forEach((k) => {
+            shakingFields.value[k] = true;
+        });
+        shakeTimer = setTimeout(() => {
+            keys.forEach((k) => {
+                shakingFields.value[k] = false;
+            });
+        }, 420);
+    });
+}
 
 // Toast replacement
 function showToast(msg, type = 'success') {
@@ -38,20 +90,15 @@ function showToast(msg, type = 'success') {
 }
 
 // Password criteria checks
-const isLengthValid = computed(() => {
-    return newPassword.value.length >= 6;
-});
+const passwordRules = computed(() => checkPasswordRules(newPassword.value));
+const isLengthValid = computed(() => passwordRules.value.hasLength);
+const hasUppercase = computed(() => passwordRules.value.hasUpper);
+const hasLowercase = computed(() => passwordRules.value.hasLower);
+const hasNumber = computed(() => passwordRules.value.hasNumber);
+const hasSymbol = computed(() => passwordRules.value.hasSymbol);
 
 const isMatchValid = computed(() => {
     return newPassword.value.length > 0 && newPassword.value === confirmPassword.value;
-});
-
-const isCurrentPasswordEntered = computed(() => {
-    return currentPassword.value.length > 0;
-});
-
-const canSubmitPassword = computed(() => {
-    return isCurrentPasswordEntered.value && isLengthValid.value && isMatchValid.value && !isSavingPassword.value;
 });
 
 // Avatar URL resolver: ensures Cloudinary and relative URLs render cleanly
@@ -75,17 +122,19 @@ function onAvatarFileChange(e) {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-        showToast('Please upload a valid image file (PNG, JPG, WEBP).', 'error');
+        avatarError.value = 'Please upload a valid image file (PNG, JPG, WEBP).';
+        e.target.value = '';
         return;
     }
 
     // Validate avatar max file size (3072 KB = 3MB)
     if (file.size > 3072 * 1024) {
-        showToast('Avatar image must not exceed 3MB.', 'error');
+        avatarError.value = 'Avatar image must not exceed 3MB.';
         e.target.value = '';
         return;
     }
 
+    avatarError.value = '';
     avatarFile.value = file;
     removeAvatar.value = false;
 
@@ -98,9 +147,37 @@ function onAvatarFileChange(e) {
 
 function handleRemoveAvatar() {
     avatarFile.value = null;
+    avatarError.value = '';
     avatarPreview.value = '/images/member-placeholder.svg';
     removeAvatar.value = true;
     if (fileInputRef.value) fileInputRef.value.value = '';
+}
+
+function validateStudentNumberField() {
+    const err = validateStudentNumber(studentNumber.value);
+    studentNumberError.value = err;
+    return !err;
+}
+
+function onStudentNumberInput(e) {
+    const formatted = formatStudentNumberInput(e?.target?.value ?? studentNumber.value);
+    studentNumber.value = formatted;
+    if (e?.target) e.target.value = formatted;
+    if (studentNumberError.value) {
+        validateStudentNumberField();
+    }
+}
+
+function validateFullNameField() {
+    const err = validateFullName(fullName.value);
+    fullNameError.value = err;
+    return !err;
+}
+
+function onFullNameInput() {
+    if (fullNameError.value) {
+        validateFullNameField();
+    }
 }
 
 function validateEmailField() {
@@ -119,16 +196,22 @@ function onEmailInput() {
 async function handleSaveProfile() {
     if (isSavingProfile.value) return;
 
-    if (!fullName.value.trim()) {
-        showToast('Full name cannot be empty.', 'error');
-        return;
-    }
-    if (!studentNumber.value.trim()) {
-        showToast('Student number cannot be empty.', 'error');
-        return;
-    }
-    if (!validateEmailField()) {
-        showToast(emailError.value || 'Please enter a valid email address.', 'error');
+    studentNumber.value = studentNumber.value.trim().toUpperCase();
+    email.value = normalizeEmail(email.value);
+
+    const invalidKeys = [];
+    if (!validateStudentNumberField()) invalidKeys.push('studentNumber');
+    if (!validateFullNameField()) invalidKeys.push('fullName');
+    if (!validateEmailField()) invalidKeys.push('email');
+
+    if (invalidKeys.length > 0) {
+        triggerFieldShake(invalidKeys);
+        const focusMap = {
+            studentNumber: studentNumberInputRef.value,
+            fullName: fullNameInputRef.value,
+            email: emailInputRef.value,
+        };
+        focusMap[invalidKeys[0]]?.focus();
         return;
     }
 
@@ -148,7 +231,7 @@ async function handleSaveProfile() {
     try {
         const formData = new FormData();
         formData.append('full_name', fullName.value.trim());
-        formData.append('student_number', studentNumber.value.trim());
+        formData.append('student_number', studentNumber.value.trim().toUpperCase());
         formData.append('email', cleanedEmail);
 
         if (avatarFile.value) {
@@ -162,9 +245,11 @@ async function handleSaveProfile() {
 
         const freshAvatar = res.profile_picture_url || res.user?.profile_picture_url || res.user?.avatar_url;
         const freshName = res.user?.full_name || fullName.value.trim();
-        const freshStudent = res.user?.student_number || studentNumber.value.trim();
+        const freshStudent = res.user?.student_number || studentNumber.value.trim().toUpperCase();
         const freshEmail = res.user?.email || cleanedEmail;
         email.value = freshEmail;
+        studentNumberError.value = '';
+        fullNameError.value = '';
         emailError.value = '';
 
         if (removeAvatar.value) {
@@ -197,29 +282,100 @@ async function handleSaveProfile() {
         avatarFile.value = null;
         if (fileInputRef.value) fileInputRef.value.value = '';
     } catch (err) {
-        if (err.response?.data?.errors?.email) {
-            emailError.value = Array.isArray(err.response.data.errors.email)
-                ? err.response.data.errors.email[0]
-                : err.response.data.errors.email;
+        const apiErrors = err.response?.data?.errors || {};
+        const shakeServerKeys = [];
+        if (apiErrors.student_number) {
+            studentNumberError.value = Array.isArray(apiErrors.student_number) ? apiErrors.student_number[0] : apiErrors.student_number;
+            shakeServerKeys.push('studentNumber');
         }
-        showToast(extractApiErrorMessage(err, 'Failed to update profile.'), 'error');
+        if (apiErrors.full_name) {
+            fullNameError.value = Array.isArray(apiErrors.full_name) ? apiErrors.full_name[0] : apiErrors.full_name;
+            shakeServerKeys.push('fullName');
+        }
+        if (apiErrors.email) {
+            emailError.value = Array.isArray(apiErrors.email) ? apiErrors.email[0] : apiErrors.email;
+            shakeServerKeys.push('email');
+        }
+        if (apiErrors.avatar) {
+            avatarError.value = Array.isArray(apiErrors.avatar) ? apiErrors.avatar[0] : apiErrors.avatar;
+        }
+        if (shakeServerKeys.length > 0) {
+            triggerFieldShake(shakeServerKeys);
+        } else if (!avatarError.value) {
+            showToast(extractApiErrorMessage(err, 'Failed to update profile.'), 'error');
+        }
     } finally {
         isSavingProfile.value = false;
     }
 }
 
-// Update Password
-async function handleUpdatePassword() {
+function validateCurrentPasswordField() {
     if (!currentPassword.value) {
-        showToast('Please enter your current password.', 'error');
-        return;
+        currentPasswordError.value = 'Current password is required.';
+        return false;
     }
-    if (!newPassword.value || newPassword.value.length < 6) {
-        showToast('New password must be at least 6 characters.', 'error');
-        return;
+    currentPasswordError.value = '';
+    return true;
+}
+
+function validateNewPasswordField() {
+    const err = validateStrongPassword(newPassword.value);
+    if (err) {
+        newPasswordError.value = err;
+        return false;
+    }
+    if (currentPassword.value && newPassword.value === currentPassword.value) {
+        newPasswordError.value = 'New password must be different from your current password.';
+        return false;
+    }
+    newPasswordError.value = '';
+    return true;
+}
+
+function validateConfirmPasswordField() {
+    if (!confirmPassword.value) {
+        confirmPasswordError.value = 'Please confirm your new password.';
+        return false;
     }
     if (newPassword.value !== confirmPassword.value) {
-        showToast('New passwords do not match.', 'error');
+        confirmPasswordError.value = 'New and confirm passwords do not match.';
+        return false;
+    }
+    confirmPasswordError.value = '';
+    return true;
+}
+
+function onCurrentPasswordInput() {
+    if (currentPasswordError.value) validateCurrentPasswordField();
+    if (newPasswordError.value && newPassword.value) validateNewPasswordField();
+}
+
+function onNewPasswordInput() {
+    if (newPasswordError.value) validateNewPasswordField();
+    if (confirmPasswordError.value && confirmPassword.value) validateConfirmPasswordField();
+}
+
+function onConfirmPasswordInput() {
+    if (confirmPasswordError.value) validateConfirmPasswordField();
+}
+
+// Update Password
+async function handleUpdatePassword() {
+    if (isSavingPassword.value) return;
+
+    const invalidKeys = [];
+    if (!validateCurrentPasswordField()) invalidKeys.push('currentPassword');
+    if (!validateNewPasswordField()) invalidKeys.push('newPassword');
+    if (!validateConfirmPasswordField()) invalidKeys.push('confirmPassword');
+
+    if (invalidKeys.length > 0) {
+        triggerFieldShake(invalidKeys);
+        const focusMap = {
+            currentPassword: currentPasswordInputRef.value,
+            newPassword: newPasswordInputRef.value,
+            confirmPassword: confirmPasswordInputRef.value,
+        };
+        focusMap[invalidKeys[0]]?.focus();
         return;
     }
 
@@ -244,12 +400,34 @@ async function handleUpdatePassword() {
         currentPassword.value = '';
         newPassword.value = '';
         confirmPassword.value = '';
+        currentPasswordError.value = '';
+        newPasswordError.value = '';
+        confirmPasswordError.value = '';
     } catch (err) {
-        const errMsg = err.response?.data?.errors?.current_password?.[0]
-            || err.response?.data?.errors?.new_password?.[0]
-            || err.response?.data?.message
-            || 'Failed to update password. Please check your current password.';
-        showToast(errMsg, 'error');
+        const apiErrors = err.response?.data?.errors || {};
+        const shakeKeys = [];
+        if (apiErrors.current_password) {
+            currentPasswordError.value = Array.isArray(apiErrors.current_password)
+                ? apiErrors.current_password[0]
+                : apiErrors.current_password;
+            shakeKeys.push('currentPassword');
+        }
+        if (apiErrors.new_password) {
+            newPasswordError.value = Array.isArray(apiErrors.new_password)
+                ? apiErrors.new_password[0]
+                : apiErrors.new_password;
+            shakeKeys.push('newPassword');
+        }
+        if (!shakeKeys.length && (err.response?.status === 422 || /current password/i.test(err.response?.data?.message || ''))) {
+            currentPasswordError.value = err.response?.data?.message || 'The provided current password does not match our records.';
+            shakeKeys.push('currentPassword');
+        }
+        if (shakeKeys.length > 0) {
+            triggerFieldShake(shakeKeys);
+        } else {
+            const errMsg = extractApiErrorMessage(err, 'Failed to update password. Please check your current password.');
+            showToast(errMsg, 'error');
+        }
     } finally {
         isSavingPassword.value = false;
     }
@@ -360,6 +538,10 @@ onMounted(() => {
                                         >
                                     </div>
                                     <p class="avatar-hint-text">Supported formats: JPG, PNG, or WEBP (Max 3MB).</p>
+                                    <p v-if="avatarError" class="settings-field-error" role="alert">
+                                        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                        <span>{{ avatarError }}</span>
+                                    </p>
                                 </div>
                             </div>
 
@@ -369,15 +551,27 @@ onMounted(() => {
                                     <span>Student Number <span class="req">*</span></span>
                                 </label>
                                 <input
+                                    ref="studentNumberInputRef"
                                     type="text"
                                     id="input-student-number"
-                                    v-model="studentNumber"
+                                    :value="studentNumber"
+                                    @input="onStudentNumberInput"
+                                    @blur="validateStudentNumberField"
                                     class="settings-input"
-                                    placeholder="Enter your student number"
+                                    :class="{
+                                        'is-invalid': !!studentNumberError,
+                                        'is-shaking': shakingFields.studentNumber,
+                                    }"
+                                    placeholder="e.g. 2024-00010-BN-0"
                                     required
-                                    maxlength="30"
+                                    maxlength="15"
                                     autocomplete="off"
                                 >
+                                <p v-if="studentNumberError" class="settings-field-error" role="alert">
+                                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                    <span>{{ studentNumberError }}</span>
+                                </p>
+                                <p v-else class="settings-field-note">Format: YEAR-5DIGIT-BN-0 (e.g. 2024-00010-BN-0)</p>
                             </div>
 
                             <!-- Full Name Field -->
@@ -386,15 +580,26 @@ onMounted(() => {
                                     <span>Full Name <span class="req">*</span></span>
                                 </label>
                                 <input
+                                    ref="fullNameInputRef"
                                     type="text"
                                     id="input-full-name"
                                     v-model="fullName"
+                                    @input="onFullNameInput"
+                                    @blur="validateFullNameField"
                                     class="settings-input"
+                                    :class="{
+                                        'is-invalid': !!fullNameError,
+                                        'is-shaking': shakingFields.fullName,
+                                    }"
                                     placeholder="Enter your full name"
                                     required
                                     maxlength="80"
                                     autocomplete="name"
                                 >
+                                <p v-if="fullNameError" class="settings-field-error" role="alert">
+                                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                    <span>{{ fullNameError }}</span>
+                                </p>
                             </div>
 
                             <!-- Email Address Field -->
@@ -403,20 +608,24 @@ onMounted(() => {
                                     <span>Email Address <span class="req">*</span></span>
                                 </label>
                                 <input
+                                    ref="emailInputRef"
                                     type="email"
                                     id="input-email"
                                     v-model="email"
                                     @input="onEmailInput"
                                     @blur="validateEmailField"
                                     class="settings-input"
-                                    :class="{ 'is-invalid': !!emailError }"
+                                    :class="{
+                                        'is-invalid': !!emailError,
+                                        'is-shaking': shakingFields.email,
+                                    }"
                                     placeholder="Enter your email address"
                                     required
                                     maxlength="255"
                                     autocomplete="email"
                                 >
-                                <p v-if="emailError" class="settings-field-error">
-                                    <i class="fa-solid fa-circle-exclamation"></i>
+                                <p v-if="emailError" class="settings-field-error" role="alert">
+                                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
                                     <span>{{ emailError }}</span>
                                 </p>
                             </div>
@@ -469,12 +678,19 @@ onMounted(() => {
                                 <label for="input-current-password" class="settings-label">
                                     <span>Current Password <span class="req">*</span></span>
                                 </label>
-                                <div class="password-input-wrapper">
+                                <div
+                                    class="password-input-wrapper"
+                                    :class="{ 'is-shaking': shakingFields.currentPassword }"
+                                >
                                     <input
+                                        ref="currentPasswordInputRef"
                                         :type="showCurrentPassword ? 'text' : 'password'"
                                         id="input-current-password"
                                         v-model="currentPassword"
+                                        @input="onCurrentPasswordInput"
+                                        @blur="validateCurrentPasswordField"
                                         class="settings-input"
+                                        :class="{ 'is-invalid': !!currentPasswordError }"
                                         placeholder="Enter current password"
                                         required
                                         autocomplete="current-password"
@@ -488,6 +704,10 @@ onMounted(() => {
                                         <i class="fa-regular" :class="showCurrentPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
                                     </button>
                                 </div>
+                                <p v-if="currentPasswordError" class="settings-field-error" role="alert">
+                                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                    <span>{{ currentPasswordError }}</span>
+                                </p>
                             </div>
 
                             <!-- New Password Field -->
@@ -495,13 +715,20 @@ onMounted(() => {
                                 <label for="input-new-password" class="settings-label">
                                     <span>New Password <span class="req">*</span></span>
                                 </label>
-                                <div class="password-input-wrapper">
+                                <div
+                                    class="password-input-wrapper"
+                                    :class="{ 'is-shaking': shakingFields.newPassword }"
+                                >
                                     <input
+                                        ref="newPasswordInputRef"
                                         :type="showNewPassword ? 'text' : 'password'"
                                         id="input-new-password"
                                         v-model="newPassword"
+                                        @input="onNewPasswordInput"
+                                        @blur="validateNewPasswordField"
                                         class="settings-input"
-                                        placeholder="Enter new password (min. 6 characters)"
+                                        :class="{ 'is-invalid': !!newPasswordError }"
+                                        placeholder="Enter new password"
                                         required
                                         minlength="6"
                                         autocomplete="new-password"
@@ -515,6 +742,10 @@ onMounted(() => {
                                         <i class="fa-regular" :class="showNewPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
                                     </button>
                                 </div>
+                                <p v-if="newPasswordError" class="settings-field-error" role="alert">
+                                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                    <span>{{ newPasswordError }}</span>
+                                </p>
                             </div>
 
                             <!-- Confirm New Password Field -->
@@ -522,12 +753,19 @@ onMounted(() => {
                                 <label for="input-confirm-password" class="settings-label">
                                     <span>Confirm New Password <span class="req">*</span></span>
                                 </label>
-                                <div class="password-input-wrapper">
+                                <div
+                                    class="password-input-wrapper"
+                                    :class="{ 'is-shaking': shakingFields.confirmPassword }"
+                                >
                                     <input
+                                        ref="confirmPasswordInputRef"
                                         :type="showConfirmPassword ? 'text' : 'password'"
                                         id="input-confirm-password"
                                         v-model="confirmPassword"
+                                        @input="onConfirmPasswordInput"
+                                        @blur="validateConfirmPasswordField"
                                         class="settings-input"
+                                        :class="{ 'is-invalid': !!confirmPasswordError }"
                                         placeholder="Re-enter new password"
                                         required
                                         minlength="6"
@@ -542,6 +780,10 @@ onMounted(() => {
                                         <i class="fa-regular" :class="showConfirmPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
                                     </button>
                                 </div>
+                                <p v-if="confirmPasswordError" class="settings-field-error" role="alert">
+                                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                    <span>{{ confirmPasswordError }}</span>
+                                </p>
                             </div>
 
                             <!-- Password Requirement Checklist -->
@@ -553,6 +795,38 @@ onMounted(() => {
                                 >
                                     <i :class="isLengthValid ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
                                     <span>Minimum 6 characters</span>
+                                </div>
+                                <div
+                                    class="password-criteria-item"
+                                    :class="{ met: hasUppercase, 'unmet-error': newPassword && !hasUppercase }"
+                                    id="crit-upper"
+                                >
+                                    <i :class="hasUppercase ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
+                                    <span>At least 1 uppercase letter (A–Z)</span>
+                                </div>
+                                <div
+                                    class="password-criteria-item"
+                                    :class="{ met: hasLowercase, 'unmet-error': newPassword && !hasLowercase }"
+                                    id="crit-lower"
+                                >
+                                    <i :class="hasLowercase ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
+                                    <span>At least 1 lowercase letter (a–z)</span>
+                                </div>
+                                <div
+                                    class="password-criteria-item"
+                                    :class="{ met: hasNumber, 'unmet-error': newPassword && !hasNumber }"
+                                    id="crit-number"
+                                >
+                                    <i :class="hasNumber ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
+                                    <span>At least 1 number (0–9)</span>
+                                </div>
+                                <div
+                                    class="password-criteria-item"
+                                    :class="{ met: hasSymbol, 'unmet-error': newPassword && !hasSymbol }"
+                                    id="crit-symbol"
+                                >
+                                    <i :class="hasSymbol ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
+                                    <span>At least 1 symbol (e.g. ! @ # $ %)</span>
                                 </div>
                                 <div
                                     class="password-criteria-item"
@@ -570,7 +844,7 @@ onMounted(() => {
                                     type="submit"
                                     id="btn-update-password"
                                     class="btn-update-maroon"
-                                    :disabled="!canSubmitPassword"
+                                    :disabled="isSavingPassword"
                                 >
                                     <i class="fa-solid fa-key"></i>
                                     <span>{{ isSavingPassword ? 'Updating…' : 'Update Password' }}</span>

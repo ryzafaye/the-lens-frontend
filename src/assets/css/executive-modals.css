@@ -517,7 +517,7 @@
 }
 
 /* 6. Confirmation Modal */
-.modal-body {
+.modal-card .modal-body {
     padding: 24px;
     display: flex;
     flex-direction: column;

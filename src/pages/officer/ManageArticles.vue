@@ -6,6 +6,7 @@ import ArticleRichToolbar from '../../components/ArticleRichToolbar.vue';
 import LensDropdown from '../../components/LensDropdown.vue';
 import {
     getOfficerManageArticles,
+    getOfficerArticle,
     publishOfficerArticle,
     unpublishOfficerArticle,
     archiveOfficerArticle,
@@ -115,9 +116,23 @@ async function loadArticles(forceFresh = true) {
     }
 }
 
-function openViewer(article) {
+async function openViewer(article) {
     activeArticle.value = article;
     isViewerOpen.value = true;
+
+    if (!article?.content && article?.id) {
+        try {
+            const res = await getOfficerArticle(article.id);
+            if (res?.article) {
+                article.content = res.article.content || '';
+                if (activeArticle.value?.id === article.id) {
+                    activeArticle.value = { ...article, ...res.article };
+                }
+            }
+        } catch (err) {
+            console.error('Failed to load article body:', err);
+        }
+    }
 }
 
 function closeViewer() {
@@ -147,7 +162,7 @@ function hasUnsavedEditChanges() {
     return captureEditSnapshot() !== editSnapshot.value;
 }
 
-function openEditModal(article) {
+async function openEditModal(article) {
     closeViewer();
     editForm.value = {
         id: article.id,
@@ -170,6 +185,24 @@ function openEditModal(article) {
         autoResizeEditField(editExcerptRef.value, 54);
         editSnapshot.value = captureEditSnapshot();
     });
+
+    if (!article?.content && article?.id) {
+        try {
+            const res = await getOfficerArticle(article.id);
+            if (res?.article && isEditOpen.value && editForm.value.id === article.id) {
+                article.content = res.article.content || '';
+                const hydrated = formatContentForEditor(article.content);
+                editForm.value.content = hydrated;
+                await nextTick();
+                if (editBodyRef.value) {
+                    editBodyRef.value.innerHTML = hydrated;
+                }
+                editSnapshot.value = captureEditSnapshot();
+            }
+        } catch (err) {
+            console.error('Failed to hydrate article content for editing:', err);
+        }
+    }
 }
 
 function closeEditModal(force = true) {

@@ -116,10 +116,13 @@
 .modal-caption { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 9px; padding-bottom: 10px; border-bottom: 1px solid #eee6e9; color: #84767c; font-size: 10px; font-style: italic; }
 .modal-caption span { color: #a09298; font-size: 9px; font-style: normal; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
 .modal-body {
+    display: block !important;
+    padding: 0 !important;
+    gap: 0 !important;
     color: #1f2937;
     font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
-    font-size: 1.05rem;
-    line-height: 1.75;
+    font-size: 1.05rem !important;
+    line-height: 1.75 !important;
     overflow-wrap: anywhere;
     max-width: 100%;
 }

@@ -1,5 +1,5 @@
 import { ref, computed } from 'vue';
-import { getPublicFavorites, likeArticle } from '../services/api.js';
+import { getPublicFavorites, likeArticle, favoriteArticle } from '../services/api.js';
 
 const SAVED_STORAGE_KEY = 'the_lens_reader_saved_v2';
 const LEGACY_FAVORITES_KEY = 'the_lens_reader_favorites_v1';
@@ -21,6 +21,7 @@ function normalizeArticleSnapshot(article) {
         likes: Number(article.likes || 0),
         views: Number(article.views || 0),
         shares: Number(article.shares || 0),
+        favorites: Number(article.favorites || 0),
         isArchived: Boolean(article.isArchived),
         savedAt: article.savedAt || Date.now(),
     };
@@ -116,17 +117,37 @@ export function useSavedArticles() {
         if (!entry) return false;
 
         const idx = favoriteItems.value.findIndex((item) => matchesArticle(item, entry));
-        if (idx !== -1) {
+        const nextFavorited = idx === -1;
+
+        if (!nextFavorited) {
             const next = [...favoriteItems.value];
             next.splice(idx, 1);
             favoriteItems.value = next;
             persistSavedState();
-            return false;
+        } else {
+            entry.favorites = Number(entry.favorites || 0) + 1;
+            favoriteItems.value = [{ ...entry, savedAt: Date.now() }, ...favoriteItems.value];
+            persistSavedState();
         }
 
-        favoriteItems.value = [{ ...entry, savedAt: Date.now() }, ...favoriteItems.value];
-        persistSavedState();
-        return true;
+        const slugOrId = entry.slug || (entry.id ? String(entry.id) : '');
+        if (slugOrId) {
+            favoriteArticle(slugOrId, nextFavorited ? 'add' : 'remove')
+                .then((res) => {
+                    if (res && res.favorites !== undefined) {
+                        const updatedFavorites = Number(res.favorites);
+                        favoriteItems.value = favoriteItems.value.map((item) =>
+                            matchesArticle(item, entry) ? { ...item, favorites: updatedFavorites } : item
+                        );
+                        persistSavedState();
+                    }
+                })
+                .catch(() => {
+                    // Preserve optimistic local favorite toggle cleanly
+                });
+        }
+
+        return nextFavorited;
     }
 
     async function toggleLike(article) {

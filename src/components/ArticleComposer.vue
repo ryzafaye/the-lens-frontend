@@ -391,23 +391,39 @@ function hasUnsavedDraftChanges() {
     return captureComposerSnapshot() !== draftSnapshot.value;
 }
 
-function populateFromDraft(draft) {
+async function populateFromDraft(draft) {
     if (!draft) return;
-    editingDraftId.value = draft.id;
-    title.value = draft.title || '';
-    categoryId.value = draft.category_id || '';
-    excerpt.value = draft.excerpt || '';
-    bodyHtml.value = formatContentForEditor(draft.content || '');
 
-    if (Array.isArray(draft.authorIds) && draft.authorIds.length > 0) {
-        selectedAuthorIds.value = draft.authorIds.map((id) => Number(id));
+    let fullDraft = draft;
+    if (!draft.content && draft.id) {
+        try {
+            const detailRes = isOfficer.value
+                ? await getOfficerWriteArticle(draft.id)
+                : await getStafferSubmitArticle(draft.id);
+            if (detailRes?.editingDraft) {
+                fullDraft = detailRes.editingDraft;
+                draft.content = fullDraft.content || '';
+            }
+        } catch (err) {
+            console.error('Failed to load draft body:', err);
+        }
+    }
+
+    editingDraftId.value = fullDraft.id;
+    title.value = fullDraft.title || '';
+    categoryId.value = fullDraft.category_id || '';
+    excerpt.value = fullDraft.excerpt || '';
+    bodyHtml.value = formatContentForEditor(fullDraft.content || '');
+
+    if (Array.isArray(fullDraft.authorIds) && fullDraft.authorIds.length > 0) {
+        selectedAuthorIds.value = fullDraft.authorIds.map((id) => Number(id));
     } else if (defaultUserId.value) {
         selectedAuthorIds.value = [defaultUserId.value];
     }
 
-    coverPreview.value = draft.image || '';
-    coverTitle.value = draft.coverTitle || '';
-    coverUploaderId.value = draft.coverUploaderId || defaultUserId.value || '';
+    coverPreview.value = fullDraft.image || '';
+    coverTitle.value = fullDraft.coverTitle || '';
+    coverUploaderId.value = fullDraft.coverUploaderId || defaultUserId.value || '';
     coverFile.value = null;
     coverFileSize.value = '';
     isEditingCoverTitle.value = false;

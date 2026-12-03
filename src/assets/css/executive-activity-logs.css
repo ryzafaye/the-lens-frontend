@@ -308,11 +308,15 @@
     display: inline;
 }
 
-/* Subject Name in Quotes, Same color font with subtle quotation marks */
+/* Subject Name in Quotes, text inside quotation marks in maroon */
 .subject-name-token {
     font-family: var(--font-heading, 'Merriweather', Georgia, serif) !important;
     font-weight: 700;
     color: #101828;
+}
+
+.subject-name-inner {
+    color: var(--sidebar-maroon, #5c0a18);
 }
 
 /* Timestamp at end of sentence */

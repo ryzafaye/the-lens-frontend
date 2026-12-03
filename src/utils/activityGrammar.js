@@ -53,6 +53,8 @@ export function formatActivityStatement(item) {
         typePhrase = 'the media asset';
     } else if (['editorial cartoon', 'cartoon'].includes(lowerType)) {
         typePhrase = 'the editorial cartoon';
+    } else if (lowerType === 'feedback') {
+        typePhrase = 'the feedback message';
     }
 
     // 3. Resolve Subject Name / Title
@@ -124,6 +126,12 @@ export function formatActivityStatement(item) {
             beforeSubject = 'deactivated the account for';
         } else if (actionLower === 'activated account for') {
             beforeSubject = 'activated the account for';
+        } else if (actionLower === 'viewed feedback' || actionLower === 'read feedback') {
+            beforeSubject = 'viewed the feedback message';
+        } else if (actionLower === 'pinned homepage top headline') {
+            beforeSubject = 'pinned as Homepage Top Headline';
+        } else if (actionLower === 'unpinned homepage top headline') {
+            beforeSubject = 'removed Homepage Top Headline pin from';
         } else if (actionLower === 'approved visual artwork') {
             beforeSubject = 'approved the visual artwork';
         } else if (actionLower === 'submitted editorial cartoon') {

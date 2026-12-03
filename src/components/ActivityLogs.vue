@@ -337,7 +337,7 @@ onMounted(() => {
                                         <span> {{ getStatement(item).beforeSubject }}</span>
                                         <template v-if="getStatement(item).subjectName">
                                             <span class="subject-name-token">
-                                                "{{ getStatement(item).subjectName }}"
+                                                "<span class="subject-name-inner">{{ getStatement(item).subjectName }}</span>"
                                             </span>
                                         </template>
                                         <span v-if="getStatement(item).afterSubject" :style="{ marginLeft: getStatement(item).subjectName ? '0px' : '4px' }">
@@ -345,15 +345,11 @@ onMounted(() => {
                                         </span>
                                     </p>
 
-                                    <!-- Under it: Role, optional remarks, and formatted timestamp -->
+                                    <!-- Under it: Role and formatted timestamp -->
                                     <div class="activity-subrow">
                                         <span class="activity-role-text">{{ getCauserRole(item) }}</span>
                                         <span class="activity-subrow-dot">&bull;</span>
                                         <span class="activity-exact-time">{{ getFormattedDate(item) }}</span>
-                                        <template v-if="item.remarks">
-                                            <span class="activity-subrow-dot">&bull;</span>
-                                            <span class="activity-remarks-text">{{ item.remarks }}</span>
-                                        </template>
                                     </div>
                                 </div>
                             </div>

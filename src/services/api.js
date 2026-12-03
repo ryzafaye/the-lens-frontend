@@ -22,11 +22,11 @@ export const apiClient = axios.create({
 let csrfPromise = null;
 let csrfInitialized = false;
 
-// In-memory cache & in-flight GET deduplication for instantaneous tab switching
+// Stale-while-revalidate in-memory cache & in-flight GET deduplication for instantaneous tab switching
 const apiCache = new Map();
 const inFlightRequests = new Map();
 
-function getCache(key, maxAgeMs = 45000) {
+function getCache(key, maxAgeMs = 60000) {
     const item = apiCache.get(key);
     if (!item) return null;
     if (Date.now() - item.time > maxAgeMs) {
@@ -40,10 +40,34 @@ function setCache(key, data) {
     apiCache.set(key, { data, time: Date.now() });
 }
 
-async function cachedGet(cacheKey, requestFn, { ttlMs = 45000, forceFresh = false } = {}) {
+async function cachedGet(cacheKey, requestFn, { ttlMs = 60000, forceFresh = false, staleWhileRevalidate = false } = {}) {
     if (!forceFresh) {
-        const cached = getCache(cacheKey, ttlMs);
-        if (cached) return cached;
+        const entry = apiCache.get(cacheKey);
+        if (entry) {
+            const age = Date.now() - entry.time;
+            if (age <= ttlMs) {
+                return entry.data;
+            }
+            if (staleWhileRevalidate && age <= ttlMs * 3) {
+                if (!inFlightRequests.has(cacheKey)) {
+                    const bgPromise = Promise.resolve()
+                        .then(requestFn)
+                        .then((response) => {
+                            const freshData = response?.data !== undefined ? response.data : response;
+                            setCache(cacheKey, freshData);
+                            return freshData;
+                        })
+                        .catch(() => null)
+                        .finally(() => {
+                            inFlightRequests.delete(cacheKey);
+                        });
+                    inFlightRequests.set(cacheKey, bgPromise);
+                }
+                return entry.data;
+            }
+            apiCache.delete(cacheKey);
+        }
+
         if (inFlightRequests.has(cacheKey)) {
             return inFlightRequests.get(cacheKey);
         }
@@ -325,14 +349,18 @@ export async function updatePassword(currentPassword, newPassword, confirmPasswo
 // ============================================================================
 
 export async function getPublicHome(forceFresh = false) {
-    return cachedGet('public_home', () => apiClient.get('/api/public/home'), { ttlMs: 60000, forceFresh });
+    return cachedGet('public_home', () => apiClient.get('/api/public/home'), {
+        ttlMs: 60000,
+        forceFresh,
+        staleWhileRevalidate: true,
+    });
 }
 
 export async function getPublicCategory(slug, page = 1, forceFresh = false) {
     return cachedGet(
         `public_category_${slug}_${page}`,
         () => apiClient.get(`/api/public/category/${slug}`, { params: { page } }),
-        { ttlMs: 60000, forceFresh }
+        { ttlMs: 60000, forceFresh, staleWhileRevalidate: true }
     );
 }
 
@@ -354,6 +382,16 @@ export async function likeArticle(id, liked = true) {
 export async function shareArticle(id) {
     const response = await apiClient.post(`/api/public/article/${id}/share`);
     clearApiCache('public_home');
+    clearApiCache('officer_dashboard');
+    return response.data;
+}
+
+export async function favoriteArticle(slug, action = 'add') {
+    const response = await apiClient.post(`/api/public/articles/${encodeURIComponent(slug)}/favorite`, { action });
+    clearApiCache('public_home');
+    clearApiCache(`public_article_${slug}`);
+    clearApiCache('public_category');
+    clearApiCache('officer_dashboard');
     return response.data;
 }
 
@@ -415,7 +453,24 @@ function toArticlePayload(payload) {
 }
 
 export async function getOfficerDashboard(forceFresh = false) {
-    return cachedGet('officer_dashboard', () => apiClient.get('/api/officer/dashboard'), { ttlMs: 45000, forceFresh });
+    return cachedGet('officer_dashboard', () => apiClient.get('/api/officer/dashboard'), {
+        ttlMs: 60000,
+        forceFresh,
+        staleWhileRevalidate: true,
+    });
+}
+
+export async function sendOfficerPerformanceDigest(period = 'weekly') {
+    const response = await apiClient.post('/api/officer/reports/send-digest', { period });
+    clearApiCache('officer_activity_logs');
+    return response.data;
+}
+
+export async function getOfficerArticle(id, forceFresh = false) {
+    return cachedGet(`officer_article_${id}`, () => apiClient.get(`/api/officer/articles/${id}`), {
+        ttlMs: 60000,
+        forceFresh,
+    });
 }
 
 export async function getOfficerWriteArticle(draftId = null, forceFresh = false) {
@@ -424,7 +479,7 @@ export async function getOfficerWriteArticle(draftId = null, forceFresh = false)
     return cachedGet(
         cacheKey,
         () => apiClient.get('/api/officer/write-article', { params }),
-        { ttlMs: 45000, forceFresh }
+        { ttlMs: 60000, forceFresh, staleWhileRevalidate: true }
     );
 }
 

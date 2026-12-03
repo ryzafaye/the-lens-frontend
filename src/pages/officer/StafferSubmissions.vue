@@ -4,6 +4,7 @@ import PortalLayout from '../../layouts/PortalLayout.vue';
 import ArticleRichToolbar from '../../components/ArticleRichToolbar.vue';
 import {
     getOfficerStafferSubmissions,
+    getOfficerArticle,
     updateOfficerStafferSubmission,
     publishOfficerStafferSubmission,
     returnOfficerSubmissionToDraft,
@@ -51,7 +52,7 @@ async function loadSubmissions(forceFresh = true) {
     }
 }
 
-function openReviewModal(item) {
+async function openReviewModal(item) {
     activeItem.value = item;
     editTitle.value = item.title || '';
     editCategoryId.value = item.category_id || '';
@@ -66,6 +67,22 @@ function openReviewModal(item) {
             editBodyRef.value.innerHTML = editBodyHtml.value;
         }
     });
+
+    if (!item?.content && item?.id) {
+        try {
+            const res = await getOfficerArticle(item.id);
+            if (res?.article && isModalOpen.value && activeItem.value?.id === item.id) {
+                item.content = res.article.content || '';
+                editBodyHtml.value = formatContentForEditor(item.content);
+                await nextTick();
+                if (editBodyRef.value) {
+                    editBodyRef.value.innerHTML = editBodyHtml.value;
+                }
+            }
+        } catch (err) {
+            console.error('Failed to hydrate submission body:', err);
+        }
+    }
 }
 
 function closeReviewModal() {

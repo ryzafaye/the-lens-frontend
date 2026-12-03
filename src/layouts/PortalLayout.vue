@@ -44,7 +44,7 @@ const navItems = computed(() => {
             label: 'Staffer Submissions',
             to: '/officer/staffer-submissions',
             icon: 'fa-solid fa-inbox',
-            badge: pendingCounts.stafferSubmissions,
+            badge: pendingCounts.stafferSubmissions > 0 ? pendingCounts.stafferSubmissions : null,
         },
     ];
 
