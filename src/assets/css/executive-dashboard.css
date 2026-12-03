@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    THE LENS â€” EXECUTIVE DASHBOARD STYLESHEET
    Clean Minimalist HCI Design with Mobile-Optimized Dropdown & Simplified Layout
    ========================================================================== */
@@ -2243,26 +2243,27 @@ body.dashboard-body {
 
 .logout-modal-close-btn {
     position: absolute !important;
-    top: 12px !important;
-    right: 12px !important;
-    width: 28px !important;
-    height: 28px !important;
-    border-radius: 50% !important;
-    border: none !important;
-    background: #f8fafc !important;
-    color: #64748b !important;
+    top: 14px !important;
+    right: 14px !important;
+    width: 32px !important;
+    height: 32px !important;
+    border-radius: 8px !important;
+    border: 1px solid #e7cfd4 !important;
+    background: #ffffff !important;
+    color: #5c0a18 !important;
     cursor: pointer !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    font-size: 0.82rem !important;
-    transition: all 0.15s ease !important;
+    font-size: 0.86rem !important;
+    transition: all 0.16s ease !important;
     z-index: 2 !important;
 }
 
 .logout-modal-close-btn:hover {
-    background: #fee2e2 !important;
-    color: #b91c1c !important;
+    background: #fdf2f4 !important;
+    border-color: #c998a1 !important;
+    color: #5c0a18 !important;
 }
 
 .logout-modal-icon-badge {

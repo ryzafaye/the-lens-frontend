@@ -158,7 +158,7 @@ onMounted(() => {
                             <h2>{{ viewerArticle.title }}</h2>
                             <span class="sub-date">{{ viewerArticle.status }} &bull; {{ viewerArticle.date }}</span>
                         </div>
-                        <button type="button" class="modal-close-x" @click="viewerArticle = null"><i class="fa-solid fa-xmark"></i></button>
+                        <button type="button" class="logout-modal-close-btn" aria-label="Close modal" @click="viewerArticle = null"><i class="fa-solid fa-xmark"></i></button>
                     </div>
                     <div class="modal-scroll-body">
                         <img v-if="viewerArticle.image" :src="viewerArticle.image" alt="Cover" style="max-height: 240px; width: 100%; object-fit: cover; border-radius: 10px;">
@@ -196,8 +196,7 @@ onMounted(() => {
 .btn-s.danger { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
 .modal-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1200; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .modal-card-wide { background: #fff; border-radius: 16px; width: 100%; max-width: 740px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
-.modal-head { padding: 18px 22px; border-bottom: 1px solid #eaecf0; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.modal-head h2 { margin: 6px 0 4px; font-size: 1.15rem; color: #101828; }
-.modal-close-x { border: none; background: transparent; font-size: 1.2rem; cursor: pointer; color: #667085; }
+.modal-head { position: relative; padding: 22px 58px 18px 24px; border-bottom: 1px solid #eaecf0; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.modal-head h2 { margin: 12px 0 6px; font-family: var(--font-heading, 'Merriweather', Georgia, serif); font-size: 1.25rem; line-height: 1.35; color: #101828; }
 .modal-scroll-body { padding: 20px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
 </style>

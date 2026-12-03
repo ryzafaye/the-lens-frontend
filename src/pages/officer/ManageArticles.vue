@@ -576,12 +576,12 @@ onUnmounted(() => {
                 <div class="modal-card-wide viewer-modal-card">
                     <div class="modal-head viewer-modal-head">
                         <div class="viewer-head-copy">
-                            <div class="card-top-badges" style="margin-bottom: 10px;">
+                            <div class="card-top-badges viewer-top-badges">
                                 <span class="cat-badge">{{ activeArticle.category }}</span>
                                 <span class="status-badge" :class="`state-${activeArticle.tab}`">{{ activeArticle.status }}</span>
                             </div>
                             <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
-                            <div class="card-meta-line" style="margin-top: 8px;">
+                            <div class="card-meta-line" style="margin-top: 12px;">
                                 <span class="card-author-maroon">
                                     <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
                                     <span>By {{ activeArticle.author }}</span>
@@ -797,12 +797,13 @@ onUnmounted(() => {
 .modal-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1200; display: flex; align-items: center; justify-content: center; padding: 14px; }
 .modal-card-wide { position: relative; background: #fff; border: 1px solid #5c0a18; border-radius: 14px; width: 96%; max-width: 1040px; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22); }
 .edit-modal-card { width: 96vw !important; max-width: 1400px !important; min-height: 82vh; max-height: 94vh; }
-.modal-head { position: relative; padding: 22px 58px 18px 28px; border-bottom: 1px solid #eaecf0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: #fff; }
+.modal-head { position: relative; padding: 24px 62px 20px 28px; border-bottom: 1px solid #eaecf0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: #fff; }
+.viewer-top-badges { margin-bottom: 14px; }
 .modal-head :deep(.logout-modal-close-btn),
 .modal-head .logout-modal-close-btn { transition: transform 0.2s ease, background-color 0.15s ease, color 0.15s ease !important; }
 .modal-head .logout-modal-close-btn:hover { transform: rotate(90deg) scale(1.06); }
 .edit-modal-title { margin: 0; font-family: var(--font-heading, 'Merriweather', Georgia, serif); font-size: 1.3rem; font-weight: 800; color: #101828; }
-.viewer-headline { margin: 0; font-family: var(--font-heading, 'Merriweather', Georgia, serif); font-size: 1.55rem; font-weight: 800; line-height: 1.3; color: #101828; }
+.viewer-headline { margin: 0; font-family: var(--font-heading, 'Merriweather', Georgia, serif); font-size: 1.55rem; font-weight: 800; line-height: 1.38; color: #101828; }
 .modal-scroll-body { padding: 26px 32px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; }
 .modal-foot { padding: 16px 32px; border-top: 1px solid #eaecf0; display: flex; justify-content: flex-end; gap: 10px; background: #fafbfc; }
 .viewer-cover-img { width: auto; max-width: 100%; max-height: 460px; height: auto; object-fit: contain; display: block; margin: 0 auto; border-radius: 10px; background: transparent; border: none; }

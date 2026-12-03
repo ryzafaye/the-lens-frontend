@@ -580,7 +580,20 @@ export async function publishOfficerStafferSubmission(id, payload = {}) {
 }
 
 export async function returnOfficerSubmissionToDraft(id, remarks = '') {
-    const response = await apiClient.post(`/api/officer/staffer-submissions/${id}/draft`, { remarks });
+    const trimmedRemarks = String(remarks ?? '').trim();
+    if (!trimmedRemarks) {
+        const err = new Error('Editorial remarks are required when returning a submission for revision.');
+        err.response = {
+            data: {
+                message: err.message,
+                errors: {
+                    remarks: [err.message],
+                },
+            },
+        };
+        throw err;
+    }
+    const response = await apiClient.post(`/api/officer/staffer-submissions/${id}/draft`, { remarks: trimmedRemarks });
     clearApiCache('officer_');
     return response.data;
 }

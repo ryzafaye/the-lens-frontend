@@ -1,20 +1,37 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import PortalLayout from '../../layouts/PortalLayout.vue';
-import { getOfficerDashboard, sendOfficerPerformanceDigest } from '../../services/api.js';
+import ArticleRichToolbar from '../../components/ArticleRichToolbar.vue';
+import LensDropdown from '../../components/LensDropdown.vue';
+import {
+    getOfficerDashboard,
+    getOfficerArticle,
+    sendOfficerPerformanceDigest,
+    updateOfficerStafferSubmission,
+    publishOfficerStafferSubmission,
+    returnOfficerSubmissionToDraft,
+    updateOfficerArticle,
+} from '../../services/api.js';
 import { setOfficerPendingSubmissionsCount } from '../../composables/useSidebarPendingCounts.js';
-import { formatActivityStatement, formatPhilippineRelativeTime } from '../../utils/activityGrammar.js';
+import { formatActivityStatement, formatPhilippineDateTime } from '../../utils/activityGrammar.js';
+import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml } from '../../utils/articleContent.js';
+import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor } from '../../utils/richEditor.js';
 import { resolveUserAvatar } from '../../utils/image.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
+import { currentUser, useAuthStore } from '../../stores/auth.js';
 
 const router = useRouter();
+const authStore = useAuthStore();
+
 const isLoading = ref(true);
 const loadError = ref('');
 const isReportMenuOpen = ref(false);
 const reportMenuRef = ref(null);
 const isSendingDigest = ref(false);
-const hoveredMonthKey = ref(null);
+const hoveredCategory = ref(null);
+const dashboardUser = ref(null);
+const processingPendingId = ref(null);
 
 const reportOptions = [
     { period: 'weekly', label: 'Weekly Digest', detail: 'Last 7 days summary' },
@@ -30,6 +47,7 @@ const overview = ref({
     archived: 0,
     published_this_month: 0,
     transparency_docs: 0,
+    active_members: 0,
 });
 
 const engagement = ref({
@@ -41,16 +59,77 @@ const engagement = ref({
 });
 
 const categoryBreakdown = ref([]);
-const monthlyTrend = ref([]);
+const pendingSubmissions = ref([]);
 const topArticles = ref([]);
 const recentActivities = ref([]);
 
-const totalInteractions = computed(() => {
-    return Number(engagement.value.likes || 0)
-        + Number(engagement.value.shares || 0)
-        + Number(engagement.value.favorites || 0);
+// Standard Viewer Modal
+const isViewerOpen = ref(false);
+const isViewerLoadingBody = ref(false);
+const activeArticle = ref(null);
+const activeContext = ref('published'); // 'pending' | 'published'
+
+// Standard Edit Modal
+const isEditOpen = ref(false);
+const isSavingEdit = ref(false);
+const editHeadlineRef = ref(null);
+const editExcerptRef = ref(null);
+const editBodyRef = ref(null);
+const editCoverInputRef = ref(null);
+const editContext = ref('pending');
+const editForm = ref({
+    id: null,
+    title: '',
+    category_id: '',
+    category: 'News',
+    excerpt: '',
+    content: '',
+    coverPreview: '',
+    coverFile: null,
+    removeCover: false,
 });
 
+// Revision Remarks Modal
+const isRevisionOpen = ref(false);
+const revisionTarget = ref(null);
+const revisionRemarks = ref('');
+const revisionError = ref('');
+const revisionShake = ref(false);
+const isSubmittingRevision = ref(false);
+const revisionInputRef = ref(null);
+
+const categoryOptions = computed(() => {
+    if (categoryBreakdown.value.length > 0) {
+        return categoryBreakdown.value
+            .filter((c) => c.id || c.name)
+            .map((c) => ({
+                value: c.id ? Number(c.id) : c.name,
+                label: c.name,
+            }));
+    }
+    return [
+        { value: 'News', label: 'News' },
+        { value: 'Feature', label: 'Feature' },
+        { value: 'Opinion', label: 'Opinion' },
+        { value: 'Science & Technology', label: 'Science & Technology' },
+        { value: 'Literature', label: 'Literature' },
+    ];
+});
+
+const welcomeFirstName = computed(() => {
+    const raw = dashboardUser.value?.full_name
+        || dashboardUser.value?.name
+        || authStore.user?.full_name
+        || authStore.user?.name
+        || currentUser.full_name
+        || 'Officer';
+    const first = String(raw).trim().split(/\s+/)[0];
+    return first || 'Officer';
+});
+
+const canManageAccounts = computed(() => Boolean(authStore.permissions?.canManageAccounts || currentUser.permissions?.canManageAccounts));
+
+const compactPending = computed(() => pendingSubmissions.value.slice(0, 3));
 const compactActivities = computed(() => recentActivities.value.slice(0, 5));
 
 async function loadDashboard(forceFresh = false) {
@@ -58,6 +137,9 @@ async function loadDashboard(forceFresh = false) {
     loadError.value = '';
     try {
         const data = await getOfficerDashboard(forceFresh);
+        if (data?.user) {
+            dashboardUser.value = data.user;
+        }
         if (data?.overview) {
             overview.value = { ...overview.value, ...data.overview };
         }
@@ -71,7 +153,9 @@ async function loadDashboard(forceFresh = false) {
         }
 
         categoryBreakdown.value = Array.isArray(data?.category_breakdown) ? data.category_breakdown : [];
-        monthlyTrend.value = Array.isArray(data?.monthly_trend) ? data.monthly_trend : [];
+        pendingSubmissions.value = Array.isArray(data?.pendingSubmissions)
+            ? data.pendingSubmissions
+            : (Array.isArray(data?.pending_submissions) ? data.pending_submissions : []);
         topArticles.value = Array.isArray(data?.top_articles)
             ? data.top_articles.slice(0, 5)
             : (Array.isArray(data?.recentPublished) ? data.recentPublished.slice(0, 5) : []);
@@ -84,16 +168,6 @@ async function loadDashboard(forceFresh = false) {
     }
 }
 
-const maxMonthlyViews = computed(() => {
-    const maxVal = Math.max(...monthlyTrend.value.map((m) => Number(m.total_views || 0)), 0);
-    return maxVal > 0 ? maxVal : 1;
-});
-
-const maxMonthlyArticles = computed(() => {
-    const maxVal = Math.max(...monthlyTrend.value.map((m) => Number(m.articles_published || 0)), 0);
-    return maxVal > 0 ? maxVal : 1;
-});
-
 const maxCategoryViews = computed(() => {
     const maxVal = Math.max(...categoryBreakdown.value.map((c) => Number(c.views || 0)), 0);
     return maxVal > 0 ? maxVal : 1;
@@ -104,8 +178,20 @@ const totalCategoryViews = computed(() => {
 });
 
 function barHeightPct(value, max) {
-    if (!value || value <= 0) return 6;
+    if (!value || value <= 0) return 4;
     return Math.max(10, Math.round((Number(value) / max) * 100));
+}
+
+function shortCategoryLabel(name) {
+    const clean = String(name || '');
+    if (clean.toLowerCase().includes('science')) return 'Sci-Tech';
+    return clean;
+}
+
+function formatCategoryBadge(name) {
+    const clean = String(name || '');
+    if (clean.toLowerCase().includes('science')) return 'SCI-TECH';
+    return clean;
 }
 
 function formatCount(n) {
@@ -116,63 +202,270 @@ function resolveAvatar(url) {
     return resolveUserAvatar(url) || '/images/member-placeholder.svg';
 }
 
-function csvCell(value) {
-    const str = String(value ?? '');
-    if (/[",\r\n]/.test(str)) {
-        return `"${str.replace(/"/g, '""')}"`;
+function getCauserRole(item) {
+    if (!item) return 'Officer';
+    return item.user?.role?.role_name || item.causerRole || 'Officer';
+}
+
+function getFormattedLogDate(item) {
+    if (!item) return '';
+    if (item.formattedDate) return item.formattedDate;
+    return formatPhilippineDateTime(item.isoDate || item.created_at || item.rawDate);
+}
+
+// ── Viewer Modal ────────────────────────────────────────────────────────────
+async function openViewerModal(item, context = 'published') {
+    if (!item) return;
+    activeContext.value = context;
+    activeArticle.value = { ...item };
+    isViewerOpen.value = true;
+
+    if (!item.content && item.id) {
+        isViewerLoadingBody.value = true;
+        try {
+            const res = await getOfficerArticle(item.id);
+            if (res?.article) {
+                item.content = res.article.content || '';
+                if (activeArticle.value?.id === item.id) {
+                    activeArticle.value = { ...item, ...res.article };
+                }
+            }
+        } catch (err) {
+            console.error('Failed to load article body:', err);
+            showToast('Could not load article content.', 'error');
+        } finally {
+            isViewerLoadingBody.value = false;
+        }
     }
-    return str;
 }
 
-function exportCsvReport() {
-    const rows = [
-        ['The Lens Publication — Analytics Summary'],
-        ['Generated At', new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' }) + ' PHT'],
-        [],
-        ['Summary Metric', 'Value'],
-        ['Published Articles', overview.value.published],
-        ['Pending Review', overview.value.pending_submissions],
-        ['Archived', overview.value.archived],
-        ['Drafts', overview.value.drafts],
-        ['Total Views', engagement.value.views],
-        ['Views This Month', engagement.value.current_month_views],
-        ['Reader Engagements', totalInteractions.value],
-        ['Likes', engagement.value.likes],
-        ['Shares', engagement.value.shares],
-        ['Favorites', engagement.value.favorites],
-        [],
-        ['Monthly Trend', 'Articles Published', 'Total Views'],
-        ...monthlyTrend.value.map((m) => [m.label, m.articles_published, m.total_views]),
-        [],
-        ['Category Breakdown', 'Articles', 'Views'],
-        ...categoryBreakdown.value.map((c) => [c.name, c.articles, c.views]),
-        [],
-        ['Top 5 Articles', 'Category', 'Author', 'Views', 'Likes', 'Shares', 'Favorites'],
-        ...topArticles.value.map((a) => [
-            a.title,
-            a.category,
-            a.author,
-            a.views,
-            a.likes,
-            a.shares,
-            a.favorites,
-        ]),
-    ];
-
-    const csvContent = rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
-    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const dateStamp = new Date().toISOString().slice(0, 10);
-    link.href = url;
-    link.setAttribute('download', `the-lens-analytics-${dateStamp}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast('CSV analytics report exported.', 'success');
+function closeViewerModal() {
+    isViewerOpen.value = false;
+    activeArticle.value = null;
 }
 
+// ── Edit Modal ──────────────────────────────────────────────────────────────
+function autoResizeEditField(el, minHeight = 44) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.max(minHeight, el.scrollHeight)}px`;
+}
+
+function syncEditBody() {
+    if (editBodyRef.value) {
+        stripForeignStylesInEditor(editBodyRef.value);
+        editForm.value.content = editBodyRef.value.innerHTML;
+    }
+}
+
+async function openEditModal(item, context = 'pending') {
+    if (!item) return;
+    closeViewerModal();
+    editContext.value = context;
+
+    const matchedCat = categoryBreakdown.value.find(
+        (c) => Number(c.id) === Number(item.category_id) || c.name?.toLowerCase() === item.category?.toLowerCase()
+    );
+
+    editForm.value = {
+        id: item.id,
+        title: item.title || '',
+        category_id: matchedCat?.id ? Number(matchedCat.id) : (item.category_id || item.category || 'News'),
+        category: item.category || 'News',
+        excerpt: item.excerpt || '',
+        content: formatContentForEditor(item.content || ''),
+        coverPreview: item.image || '',
+        coverFile: null,
+        removeCover: false,
+    };
+    isEditOpen.value = true;
+
+    await nextTick();
+    if (editBodyRef.value) {
+        editBodyRef.value.innerHTML = editForm.value.content;
+    }
+    autoResizeEditField(editHeadlineRef.value, 46);
+    autoResizeEditField(editExcerptRef.value, 54);
+
+    if (!item.content && item.id) {
+        try {
+            const res = await getOfficerArticle(item.id);
+            if (res?.article && isEditOpen.value && editForm.value.id === item.id) {
+                item.content = res.article.content || '';
+                const hydrated = formatContentForEditor(item.content);
+                editForm.value.content = hydrated;
+                await nextTick();
+                if (editBodyRef.value) {
+                    editBodyRef.value.innerHTML = hydrated;
+                }
+            }
+        } catch (err) {
+            console.error('Failed to hydrate article content:', err);
+        }
+    }
+}
+
+function closeEditModal() {
+    isEditOpen.value = false;
+    editForm.value.coverFile = null;
+}
+
+function onEditCoverChange(e) {
+    const file = e.target?.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+        showToast('Cover image must not exceed 5MB.', 'error');
+        return;
+    }
+    editForm.value.coverFile = file;
+    editForm.value.removeCover = false;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        editForm.value.coverPreview = String(ev.target?.result || '');
+    };
+    reader.readAsDataURL(file);
+}
+
+function clearEditCover() {
+    editForm.value.coverFile = null;
+    editForm.value.coverPreview = '';
+    editForm.value.removeCover = true;
+    if (editCoverInputRef.value) editCoverInputRef.value.value = '';
+}
+
+function buildEditFormData() {
+    syncEditBody();
+    const fd = new FormData();
+    fd.append('title', editForm.value.title.trim());
+
+    const catVal = editForm.value.category_id;
+    if (typeof catVal === 'number' && catVal > 0) {
+        fd.append('category_id', String(catVal));
+        const catObj = categoryBreakdown.value.find((c) => Number(c.id) === catVal);
+        if (catObj?.name) fd.append('category', catObj.name);
+    } else {
+        fd.append('category', String(catVal || editForm.value.category || 'News'));
+    }
+
+    fd.append('excerpt', editForm.value.excerpt.trim());
+    fd.append('content', sanitizeRichArticleHtml(editForm.value.content));
+    if (editForm.value.coverFile) {
+        fd.append('cover_image', editForm.value.coverFile);
+    } else if (editForm.value.removeCover) {
+        fd.append('remove_cover', '1');
+    }
+    return fd;
+}
+
+async function saveEditModal({ publishAfterSave = false } = {}) {
+    if (!editForm.value.id || isSavingEdit.value) return;
+    if (!editForm.value.title.trim()) {
+        showToast('Headline is required.', 'error');
+        return;
+    }
+
+    isSavingEdit.value = true;
+    try {
+        const fd = buildEditFormData();
+        if (editContext.value === 'pending' && publishAfterSave) {
+            await publishOfficerStafferSubmission(editForm.value.id, fd);
+            showToast('Submission approved and published.', 'success');
+        } else if (editContext.value === 'pending') {
+            await updateOfficerStafferSubmission(editForm.value.id, fd);
+            showToast('Submission edits saved.', 'success');
+        } else {
+            await updateOfficerArticle(editForm.value.id, fd);
+            showToast('Article updated successfully.', 'success');
+        }
+        closeEditModal();
+        await loadDashboard(true);
+    } catch (err) {
+        showToast(err?.response?.data?.message || 'Failed to save changes.', 'error');
+    } finally {
+        isSavingEdit.value = false;
+    }
+}
+
+// ── Pending Queue Shortcuts ──────────────────────────────────────────────────
+function triggerRevisionShake() {
+    revisionShake.value = false;
+    nextTick(() => {
+        revisionShake.value = true;
+        setTimeout(() => {
+            revisionShake.value = false;
+        }, 420);
+    });
+}
+
+function openRevisionModal(item) {
+    if (!item) return;
+    closeViewerModal();
+    revisionTarget.value = item;
+    revisionRemarks.value = '';
+    revisionError.value = '';
+    revisionShake.value = false;
+    isRevisionOpen.value = true;
+    nextTick(() => {
+        revisionInputRef.value?.focus();
+    });
+}
+
+function closeRevisionModal() {
+    isRevisionOpen.value = false;
+    revisionTarget.value = null;
+    revisionRemarks.value = '';
+    revisionError.value = '';
+    revisionShake.value = false;
+}
+
+async function confirmRevisionReturn() {
+    if (!revisionTarget.value || isSubmittingRevision.value) return;
+    const trimmedRemarks = revisionRemarks.value.trim();
+    if (!trimmedRemarks) {
+        revisionError.value = 'Please enter editorial remarks explaining what needs revision.';
+        triggerRevisionShake();
+        revisionInputRef.value?.focus();
+        return;
+    }
+    revisionError.value = '';
+    isSubmittingRevision.value = true;
+    try {
+        await returnOfficerSubmissionToDraft(revisionTarget.value.id, trimmedRemarks);
+        showToast('Returned to staffer for revision.', 'success');
+        closeRevisionModal();
+        await loadDashboard(true);
+    } catch (err) {
+        showToast(err?.response?.data?.message || 'Failed to return submission for revision.', 'error');
+    } finally {
+        isSubmittingRevision.value = false;
+    }
+}
+
+async function handlePublishPending(item) {
+    if (!item || processingPendingId.value) return;
+    const confirmed = await confirmAction({
+        title: 'Approve & Publish Submission',
+        message: `Publish "${item.title}" directly to the live site?`,
+        confirmText: 'Approve & Publish',
+        cancelText: 'Cancel',
+        type: 'maroon',
+    });
+    if (!confirmed) return;
+
+    processingPendingId.value = item.id;
+    try {
+        await publishOfficerStafferSubmission(item.id, {});
+        showToast('Submission approved and published.', 'success');
+        closeViewerModal();
+        await loadDashboard(true);
+    } catch (err) {
+        showToast(err?.response?.data?.message || 'Publish failed.', 'error');
+    } finally {
+        processingPendingId.value = null;
+    }
+}
+
+// ── Report Dropdown ──────────────────────────────────────────────────────────
 function toggleReportMenu() {
     if (isSendingDigest.value || isLoading.value) return;
     isReportMenuOpen.value = !isReportMenuOpen.value;
@@ -190,8 +483,10 @@ function onDocumentClick(event) {
 }
 
 function onDocumentKeydown(event) {
-    if (event.key === 'Escape' && isReportMenuOpen.value) {
-        closeReportMenu();
+    if (event.key === 'Escape') {
+        if (isReportMenuOpen.value) closeReportMenu();
+        if (isRevisionOpen.value) closeRevisionModal();
+        else if (isViewerOpen.value) closeViewerModal();
     }
 }
 
@@ -236,53 +531,40 @@ onUnmounted(() => {
 
 <template>
     <PortalLayout role="officer">
-        <main class="main-content officer-analytics-page">
+        <main class="content-container officer-dash-page">
             <!-- Header Bar -->
             <header class="dash-header">
-                <div class="dash-title-wrap">
-                    <h1 class="dash-page-title">Officer Dashboard</h1>
-                    <p class="dash-subtitle">Overview of published content and reader engagement.</p>
-                </div>
+                <h1 class="page-title">
+                    Welcome back, <span class="welcome-name-maroon">{{ welcomeFirstName }}</span>!
+                </h1>
 
-                <div class="dash-actions">
+                <div ref="reportMenuRef" class="report-dropdown">
                     <button
                         type="button"
-                        class="btn-dash-secondary"
-                        :disabled="isLoading"
-                        @click="exportCsvReport"
+                        class="btn-dash-primary"
+                        aria-haspopup="menu"
+                        :aria-expanded="isReportMenuOpen"
+                        :disabled="isSendingDigest || isLoading"
+                        @click="toggleReportMenu"
                     >
-                        <i class="fa-solid fa-file-csv"></i>
-                        <span>Export CSV</span>
+                        <i v-if="isSendingDigest" class="fa-solid fa-circle-notch fa-spin"></i>
+                        <i v-else class="fa-regular fa-paper-plane"></i>
+                        <span>{{ isSendingDigest ? 'Sending...' : 'Send Report' }}</span>
+                        <i class="fa-solid fa-chevron-down chevron-icon" :class="{ open: isReportMenuOpen }"></i>
                     </button>
 
-                    <div ref="reportMenuRef" class="report-dropdown">
+                    <div v-if="isReportMenuOpen" class="report-menu" role="menu">
                         <button
+                            v-for="opt in reportOptions"
+                            :key="opt.period"
                             type="button"
-                            class="btn-dash-primary"
-                            aria-haspopup="menu"
-                            :aria-expanded="isReportMenuOpen"
-                            :disabled="isSendingDigest || isLoading"
-                            @click="toggleReportMenu"
+                            class="report-menu-item"
+                            role="menuitem"
+                            @click="handleSelectReport(opt)"
                         >
-                            <i v-if="isSendingDigest" class="fa-solid fa-circle-notch fa-spin"></i>
-                            <i v-else class="fa-regular fa-paper-plane"></i>
-                            <span>{{ isSendingDigest ? 'Sending...' : 'Send Report' }}</span>
-                            <i class="fa-solid fa-chevron-down chevron-icon" :class="{ open: isReportMenuOpen }"></i>
+                            <span class="report-menu-label">{{ opt.label }}</span>
+                            <span class="report-menu-detail">{{ opt.detail }}</span>
                         </button>
-
-                        <div v-if="isReportMenuOpen" class="report-menu" role="menu">
-                            <button
-                                v-for="opt in reportOptions"
-                                :key="opt.period"
-                                type="button"
-                                class="report-menu-item"
-                                role="menuitem"
-                                @click="handleSelectReport(opt)"
-                            >
-                                <span class="report-menu-label">{{ opt.label }}</span>
-                                <span class="report-menu-detail">{{ opt.detail }}</span>
-                            </button>
-                        </div>
                     </div>
                 </div>
             </header>
@@ -297,165 +579,218 @@ onUnmounted(() => {
             </div>
 
             <!-- Loading Skeleton -->
-            <div v-if="isLoading" class="kpi-grid" aria-busy="true">
+            <div v-if="isLoading" class="metrics-grid-4" aria-busy="true">
                 <div v-for="n in 4" :key="n" class="skeleton-card"></div>
             </div>
 
             <template v-else>
-                <!-- Single Row of 4 Summary KPI Cards -->
-                <section class="kpi-grid" aria-label="Dashboard summary metrics">
+                <!-- 4 Uniform Summary KPI Cards -->
+                <section class="metrics-grid-4" aria-label="Dashboard summary">
                     <button
                         type="button"
-                        class="kpi-card interactive"
+                        class="metric-card interactive"
                         @click="router.push('/officer/manage-articles?tab=published')"
                     >
-                        <div class="kpi-card-top">
-                            <span class="kpi-label">Published Articles</span>
-                            <span class="kpi-icon"><i class="fa-regular fa-newspaper"></i></span>
+                        <div class="metric-header">
+                            <span class="metric-label">Published Articles</span>
+                            <span class="metric-icon-box"><i class="fa-regular fa-newspaper"></i></span>
                         </div>
-                        <strong class="kpi-value tabular">{{ formatCount(overview.published) }}</strong>
-                        <span class="kpi-foot tabular">{{ formatCount(overview.archived) }} archived &bull; {{ formatCount(overview.drafts) }} drafts</span>
+                        <div class="metric-value tabular">{{ formatCount(overview.published_this_month) }}</div>
+                        <div class="metric-subtitle">Published this month</div>
                     </button>
 
                     <button
                         type="button"
-                        class="kpi-card interactive"
-                        :class="{ 'kpi-alert': overview.pending_submissions > 0 }"
+                        class="metric-card interactive"
                         @click="router.push('/officer/staffer-submissions')"
                     >
-                        <div class="kpi-card-top">
-                            <span class="kpi-label">Pending Review</span>
-                            <span class="kpi-icon"><i class="fa-regular fa-hourglass-half"></i></span>
+                        <div class="metric-header">
+                            <span class="metric-label">Pending Review</span>
+                            <span class="metric-icon-box"><i class="fa-regular fa-hourglass-half"></i></span>
                         </div>
-                        <strong class="kpi-value tabular">{{ formatCount(overview.pending_submissions) }}</strong>
-                        <span class="kpi-foot">Staffer queue</span>
+                        <div class="metric-value tabular">{{ formatCount(overview.pending_submissions) }}</div>
+                        <div class="metric-subtitle">Awaiting editorial review</div>
                     </button>
 
-                    <div class="kpi-card">
-                        <div class="kpi-card-top">
-                            <span class="kpi-label">Total Views</span>
-                            <span class="kpi-icon"><i class="fa-regular fa-eye"></i></span>
+                    <div class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-label">Total Views</span>
+                            <span class="metric-icon-box"><i class="fa-regular fa-eye"></i></span>
                         </div>
-                        <strong class="kpi-value tabular maroon">{{ formatCount(engagement.views) }}</strong>
-                        <span class="kpi-foot tabular">{{ formatCount(engagement.current_month_views) }} this month</span>
+                        <div class="metric-value tabular">{{ formatCount(engagement.current_month_views) }}</div>
+                        <div class="metric-subtitle">Reader views this month</div>
                     </div>
 
-                    <div class="kpi-card">
-                        <div class="kpi-card-top">
-                            <span class="kpi-label">Reader Engagements</span>
-                            <span class="kpi-icon"><i class="fa-regular fa-heart"></i></span>
+                    <button
+                        v-if="canManageAccounts"
+                        type="button"
+                        class="metric-card interactive"
+                        @click="router.push('/officer/manage-accounts')"
+                    >
+                        <div class="metric-header">
+                            <span class="metric-label">Active Members</span>
+                            <span class="metric-icon-box"><i class="fa-solid fa-users"></i></span>
                         </div>
-                        <strong class="kpi-value tabular maroon">{{ formatCount(totalInteractions) }}</strong>
-                        <span class="kpi-foot tabular">
-                            {{ formatCount(engagement.likes) }} Likes &bull; {{ formatCount(engagement.shares) }} Shares &bull; {{ formatCount(engagement.favorites) }} Favorites
-                        </span>
+                        <div class="metric-value tabular">{{ formatCount(overview.active_members) }}</div>
+                        <div class="metric-subtitle">Active editorial roster</div>
+                    </button>
+
+                    <div v-else class="metric-card">
+                        <div class="metric-header">
+                            <span class="metric-label">Active Members</span>
+                            <span class="metric-icon-box"><i class="fa-solid fa-users"></i></span>
+                        </div>
+                        <div class="metric-value tabular">{{ formatCount(overview.active_members) }}</div>
+                        <div class="metric-subtitle">Active editorial roster</div>
                     </div>
                 </section>
 
-                <!-- Compact 2-Column Charts Row -->
-                <div class="charts-grid">
-                    <!-- Monthly Publishing & Views Trend -->
-                    <section class="dash-panel" aria-labelledby="section-monthly-trend">
-                        <div class="dash-panel-head">
-                            <div>
-                                <h2 id="section-monthly-trend">Monthly Publishing &amp; Views Trend</h2>
-                                <p class="panel-sub">Last 6 months</p>
+                <!-- Row 2: Category Breakdown Bar Graph (Left) + Pending Staffer Approvals (Right) -->
+                <div class="middle-grid">
+                    <!-- Category Breakdown Vertical Bar Graph (Last 6 Months) -->
+                    <section class="card-panel" aria-labelledby="section-category-breakdown">
+                        <div class="panel-header">
+                            <div class="panel-heading-stack">
+                                <h2 id="section-category-breakdown" class="panel-title">Category Breakdown</h2>
+                                <span class="panel-sub">Last 6 months</span>
                             </div>
-                            <div class="chart-legend">
-                                <span class="legend-item"><span class="swatch swatch-views"></span> Views</span>
-                                <span class="swatch-gap"></span>
-                                <span class="legend-item"><span class="swatch swatch-articles"></span> Stories</span>
-                            </div>
+                            <span class="panel-count-badge tabular">{{ formatCount(totalCategoryViews) }} views</span>
                         </div>
 
-                        <div v-if="monthlyTrend.length === 0" class="dash-empty">
+                        <div v-if="categoryBreakdown.length === 0" class="dash-empty">
                             <i class="fa-regular fa-chart-bar"></i>
-                            <p>No monthly publishing history yet.</p>
+                            <p>No category activity in the last 6 months.</p>
                         </div>
 
-                        <div v-else class="trend-chart-wrap">
-                            <div class="trend-bars-row" role="list">
+                        <div v-else class="cat-bar-chart">
+                            <div
+                                class="cat-bars-grid"
+                                :style="{ gridTemplateColumns: `repeat(${categoryBreakdown.length}, minmax(0, 1fr))` }"
+                                role="list"
+                            >
                                 <div
-                                    v-for="item in monthlyTrend"
-                                    :key="item.month_key"
-                                    class="trend-col"
+                                    v-for="cat in categoryBreakdown"
+                                    :key="cat.name"
+                                    class="cat-bar-col"
                                     role="listitem"
                                     tabindex="0"
-                                    @mouseenter="hoveredMonthKey = item.month_key"
-                                    @mouseleave="hoveredMonthKey = null"
-                                    @focus="hoveredMonthKey = item.month_key"
-                                    @blur="hoveredMonthKey = null"
+                                    @mouseenter="hoveredCategory = cat.name"
+                                    @mouseleave="hoveredCategory = null"
+                                    @focus="hoveredCategory = cat.name"
+                                    @blur="hoveredCategory = null"
                                 >
-                                    <div v-if="hoveredMonthKey === item.month_key" class="trend-tooltip tabular">
-                                        <strong>{{ item.label }}</strong>
-                                        <span>{{ formatCount(item.total_views) }} views &middot; {{ formatCount(item.articles_published) }} stories</span>
+                                    <div v-if="hoveredCategory === cat.name" class="cat-tooltip tabular">
+                                        <strong>{{ cat.name }}</strong>
+                                        <span>{{ formatCount(cat.views) }} views &middot; {{ formatCount(cat.articles) }} {{ cat.articles === 1 ? 'story' : 'stories' }}</span>
                                     </div>
 
-                                    <div class="trend-bar-stage">
-                                        <div class="bar-pair">
-                                            <div
-                                                class="bar-col bar-views"
-                                                :style="{ height: barHeightPct(item.total_views, maxMonthlyViews) + '%' }"
-                                                :aria-label="`${item.label}: ${formatCount(item.total_views)} views`"
-                                            >
-                                                <span class="bar-val tabular">{{ formatCount(item.total_views) }}</span>
-                                            </div>
-                                            <div
-                                                class="bar-col bar-articles"
-                                                :style="{ height: barHeightPct(item.articles_published, maxMonthlyArticles) + '%' }"
-                                                :aria-label="`${item.label}: ${formatCount(item.articles_published)} stories published`"
-                                            >
-                                                <span class="bar-val tabular">{{ formatCount(item.articles_published) }}</span>
-                                            </div>
+                                    <div class="cat-bar-stage">
+                                        <div
+                                            class="cat-bar-pillar"
+                                            :style="{ height: barHeightPct(cat.views, maxCategoryViews) + '%' }"
+                                            :aria-label="`${cat.name}: ${formatCount(cat.views)} views`"
+                                        >
+                                            <span class="cat-bar-top-val tabular">{{ formatCount(cat.views) }}</span>
                                         </div>
                                     </div>
-                                    <span class="trend-month-label">{{ item.short_label }}</span>
+
+                                    <div class="cat-bar-label-group">
+                                        <span class="cat-bar-name" :title="cat.name">{{ shortCategoryLabel(cat.name) }}</span>
+                                        <span class="cat-bar-stories tabular">{{ formatCount(cat.articles) }} {{ cat.articles === 1 ? 'story' : 'stories' }}</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </section>
 
-                    <!-- Category Breakdown -->
-                    <section class="dash-panel" aria-labelledby="section-category-breakdown">
-                        <div class="dash-panel-head">
-                            <div>
-                                <h2 id="section-category-breakdown">Category Breakdown</h2>
-                                <p class="panel-sub">Views and story volume by desk</p>
+                    <!-- Pending Staffer Approvals (Top 3 Latest + Edit / For Revision / Publish + Standard Viewer Modal) -->
+                    <section class="card-panel" aria-labelledby="section-pending-staffers">
+                        <div class="panel-header">
+                            <div class="panel-heading-stack">
+                                <h2 id="section-pending-staffers" class="panel-title">Pending Staffer Approvals</h2>
+                                <span class="panel-sub">Top 3 latest submissions</span>
                             </div>
-                            <span class="panel-badge tabular">{{ formatCount(totalCategoryViews) }} views</span>
+                            <router-link to="/officer/staffer-submissions" class="panel-action-link">
+                                <span>View all</span>
+                                <i class="fa-solid fa-arrow-right"></i>
+                            </router-link>
                         </div>
 
-                        <div v-if="categoryBreakdown.length === 0" class="dash-empty">
-                            <i class="fa-regular fa-folder"></i>
-                            <p>No category telemetry available yet.</p>
+                        <div v-if="compactPending.length === 0" class="dash-empty">
+                            <i class="fa-regular fa-circle-check"></i>
+                            <p>All staffer submissions have been reviewed.</p>
                         </div>
 
-                        <ul v-else class="category-bar-list">
-                            <li v-for="cat in categoryBreakdown" :key="cat.name" class="category-bar-row">
-                                <div class="category-bar-meta">
-                                    <span class="cat-name">{{ cat.name }}</span>
-                                    <span class="cat-numbers tabular">
-                                        <strong>{{ formatCount(cat.views) }}</strong> views &middot; {{ formatCount(cat.articles) }} stories
-                                    </span>
+                        <ul v-else class="pending-list">
+                            <li
+                                v-for="sub in compactPending"
+                                :key="sub.id"
+                                class="pending-item"
+                                tabindex="0"
+                                @click="openViewerModal(sub, 'pending')"
+                                @keydown.enter="openViewerModal(sub, 'pending')"
+                            >
+                                <img
+                                    :src="resolveAvatar(sub.authorAvatar)"
+                                    :alt="sub.author || 'Staffer'"
+                                    class="pending-avatar"
+                                    @error="(e) => e.target.src = '/images/member-placeholder.svg'"
+                                >
+                                <div class="pending-body">
+                                    <div class="pending-cat-row">
+                                        <span class="pending-cat">{{ formatCategoryBadge(sub.category) }}</span>
+                                        <span class="meta-sep">&bull;</span>
+                                        <span class="status-pill-pending">Pending</span>
+                                    </div>
+                                    <strong class="pending-title" :title="sub.title">{{ sub.title }}</strong>
+                                    <span class="pending-meta">{{ sub.author }} &bull; {{ sub.date }}</span>
                                 </div>
-                                <div class="category-progress-track">
-                                    <div
-                                        class="category-progress-fill"
-                                        :style="{ width: Math.max(cat.views > 0 ? 6 : 0, Math.round((cat.views / maxCategoryViews) * 100)) + '%' }"
-                                    ></div>
+
+                                <div class="pending-shortcuts" @click.stop>
+                                    <button
+                                        type="button"
+                                        class="btn-shortcut"
+                                        title="Edit submission"
+                                        aria-label="Edit submission"
+                                        :disabled="processingPendingId === sub.id"
+                                        @click="openEditModal(sub, 'pending')"
+                                    >
+                                        <i class="fa-regular fa-pen-to-square"></i>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="btn-shortcut warn"
+                                        title="Return for revision"
+                                        aria-label="Return for revision"
+                                        :disabled="processingPendingId === sub.id"
+                                        @click="openRevisionModal(sub)"
+                                    >
+                                        <i class="fa-solid fa-rotate-left"></i>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="btn-shortcut primary"
+                                        title="Approve & publish"
+                                        aria-label="Approve and publish submission"
+                                        :disabled="processingPendingId === sub.id"
+                                        @click="handlePublishPending(sub)"
+                                    >
+                                        <i v-if="processingPendingId === sub.id" class="fa-solid fa-circle-notch fa-spin"></i>
+                                        <i v-else class="fa-solid fa-check"></i>
+                                    </button>
                                 </div>
                             </li>
                         </ul>
                     </section>
                 </div>
 
-                <!-- Compact Bottom Row: Top 5 Articles (65%) + Recent Activity (35%) -->
+                <!-- Row 3: Top Performing Articles + Activity Logs Side-by-Side -->
                 <div class="bottom-grid">
-                    <!-- Top 5 Articles -->
-                    <section class="dash-panel" aria-labelledby="section-top-articles">
-                        <div class="dash-panel-head">
-                            <h2>Top 5 Articles</h2>
-                            <router-link to="/officer/manage-articles" class="dash-link">Manage articles</router-link>
+                    <!-- Top Performing Articles -->
+                    <section class="card-panel" aria-labelledby="section-top-articles">
+                        <div class="panel-header">
+                            <h2 id="section-top-articles" class="panel-title">Top Performing Articles</h2>
+                            <span class="panel-badge">Most Viewed</span>
                         </div>
 
                         <div v-if="topArticles.length === 0" class="dash-empty">
@@ -463,48 +798,47 @@ onUnmounted(() => {
                             <p>No published articles yet.</p>
                         </div>
 
-                        <div v-else class="leaderboard-table-wrap">
-                            <table class="leaderboard-table">
-                                <thead>
-                                    <tr>
-                                        <th>Story</th>
-                                        <th class="num">Views</th>
-                                        <th class="num">Likes</th>
-                                        <th class="num">Shares</th>
-                                        <th class="num">Favorites</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr
-                                        v-for="art in topArticles"
-                                        :key="art.id"
-                                        class="leaderboard-row"
-                                        @click="router.push('/officer/manage-articles')"
-                                    >
-                                        <td>
-                                            <div class="story-cell">
-                                                <div class="story-title-row">
-                                                    <span class="cat-badge">{{ art.category }}</span>
-                                                    <strong class="story-title">{{ art.title }}</strong>
-                                                </div>
-                                                <span class="story-meta">{{ art.author }} &bull; {{ art.date }}</span>
-                                            </div>
-                                        </td>
-                                        <td class="num tabular strong">{{ formatCount(art.views) }}</td>
-                                        <td class="num tabular">{{ formatCount(art.likes) }}</td>
-                                        <td class="num tabular">{{ formatCount(art.shares) }}</td>
-                                        <td class="num tabular">{{ formatCount(art.favorites) }}</td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                        <div v-else class="ranked-list">
+                            <article v-for="(art, idx) in topArticles" :key="art.id" class="ranked-item">
+                                <span class="rank-number tabular" :class="{ 'top-rank': idx === 0 }">{{ idx + 1 }}.</span>
+                                <div class="ranked-content">
+                                    <div class="ranked-category-tag">{{ formatCategoryBadge(art.category) }}</div>
+                                    <button type="button" class="ranked-title-btn" @click="openViewerModal(art, 'published')">
+                                        {{ art.title }}
+                                    </button>
+                                    <div class="ranked-meta-row">
+                                        <span class="ranked-author-maroon">
+                                            <i class="fa-solid fa-pen-nib"></i>
+                                            <span>{{ art.author }}</span>
+                                        </span>
+                                        <div class="ranked-stats tabular">
+                                            <span class="stat-metric" title="Views">
+                                                <i class="fa-regular fa-eye"></i> {{ formatCount(art.views) }}
+                                            </span>
+                                            <span class="stat-metric" title="Likes">
+                                                <i class="fa-regular fa-heart"></i> {{ formatCount(art.likes) }}
+                                            </span>
+                                            <span class="stat-metric" title="Shares">
+                                                <i class="fa-solid fa-share-nodes"></i> {{ formatCount(art.shares) }}
+                                            </span>
+                                            <span class="stat-metric" title="Favorites">
+                                                <i class="fa-regular fa-bookmark"></i> {{ formatCount(art.favorites) }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </article>
                         </div>
                     </section>
 
-                    <!-- Recent Activity -->
-                    <section class="dash-panel" aria-labelledby="section-recent-activity">
-                        <div class="dash-panel-head">
-                            <h2>Recent Activity</h2>
-                            <router-link to="/officer/activity-logs" class="dash-link">View all</router-link>
+                    <!-- Activity Logs -->
+                    <section class="card-panel" aria-labelledby="section-recent-activity">
+                        <div class="panel-header">
+                            <h2 id="section-recent-activity" class="panel-title">Activity Logs</h2>
+                            <router-link to="/officer/activity-logs" class="panel-action-link">
+                                <span>View all</span>
+                                <i class="fa-solid fa-arrow-right"></i>
+                            </router-link>
                         </div>
 
                         <div v-if="compactActivities.length === 0" class="dash-empty">
@@ -512,99 +846,314 @@ onUnmounted(() => {
                             <p>No recent activity recorded.</p>
                         </div>
 
-                        <ul v-else class="dash-activity-list">
-                            <li v-for="(act, idx) in compactActivities" :key="act.id || idx" class="dash-activity-row">
-                                <img
-                                    :src="resolveAvatar(act.causerAvatar || act.user?.avatar_url)"
-                                    :alt="act.causer || 'User'"
-                                    class="activity-mini-avatar"
-                                    @error="(e) => e.target.src = '/images/member-placeholder.svg'"
-                                >
-                                <div class="activity-mini-body">
-                                    <p class="activity-statement-line">
-                                        <span>{{ act.causer || act.user?.full_name || 'Officer' }}</span>
-                                        <template v-if="act.statementBefore">
-                                            {{ ' ' + act.statementBefore + ' ' }}
-                                            <strong class="activity-subject-quote">"{{ act.subjectName || act.subject_name }}"</strong>
-                                            <span v-if="act.statementAfter">{{ ' ' + act.statementAfter }}</span>
-                                        </template>
-                                        <template v-else>
-                                            {{ ' ' + formatActivityStatement(act).fullStatement }}
-                                        </template>
-                                    </p>
-                                    <span class="activity-time">{{ formatPhilippineRelativeTime(act.isoDate || act.created_at) }}</span>
+                        <div v-else class="activity-stream-timeline">
+                            <div
+                                v-for="(item, idx) in compactActivities"
+                                :key="item.id || idx"
+                                class="activity-event-card"
+                            >
+                                <div class="activity-event-node"></div>
+
+                                <div class="activity-card-inner">
+                                    <div class="activity-avatar-wrap">
+                                        <img
+                                            :src="resolveAvatar(item.causerAvatar || item.user?.avatar_url)"
+                                            :alt="formatActivityStatement(item).causer"
+                                            class="activity-avatar-img"
+                                            loading="lazy"
+                                            @error="(e) => e.target.src = '/images/member-placeholder.svg'"
+                                        >
+                                    </div>
+
+                                    <div class="activity-content-col">
+                                        <p class="activity-sentence-statement">
+                                            <strong class="causer-name-token">{{ formatActivityStatement(item).causer }}</strong>
+                                            <span> {{ formatActivityStatement(item).beforeSubject }}</span>
+                                            <template v-if="formatActivityStatement(item).subjectName">
+                                                <span class="subject-name-token">
+                                                    "<span class="subject-name-inner">{{ formatActivityStatement(item).subjectName }}</span>"
+                                                </span>
+                                            </template>
+                                            <span v-if="formatActivityStatement(item).afterSubject" :style="{ marginLeft: formatActivityStatement(item).subjectName ? '0px' : '4px' }">
+                                                {{ formatActivityStatement(item).afterSubject }}
+                                            </span>
+                                        </p>
+
+                                        <div class="activity-subrow">
+                                            <span class="activity-role-text">{{ getCauserRole(item) }}</span>
+                                            <span class="activity-subrow-dot">&bull;</span>
+                                            <span class="activity-exact-time">{{ getFormattedLogDate(item) }}</span>
+                                        </div>
+                                    </div>
                                 </div>
-                            </li>
-                        </ul>
+                            </div>
+                        </div>
                     </section>
                 </div>
             </template>
+
+            <!-- Standard Article / Submission Viewer Modal -->
+            <div v-if="isViewerOpen && activeArticle" class="modal-overlay active" @click.self="closeViewerModal">
+                <div class="modal-card-wide viewer-modal-card">
+                    <div class="modal-head viewer-modal-head">
+                        <div class="viewer-head-copy">
+                            <div class="card-top-badges viewer-top-badges">
+                                <span class="cat-badge">{{ formatCategoryBadge(activeArticle.category) }}</span>
+                                <template v-if="activeContext === 'pending'">
+                                    <span class="meta-sep">&bull;</span>
+                                    <span class="status-pill-pending">Pending Review</span>
+                                </template>
+                                <span v-else class="status-badge state-published">Published</span>
+                            </div>
+                            <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
+                            <div class="viewer-meta-line">
+                                <span class="ranked-author-maroon">
+                                    <i class="fa-solid fa-pen-nib"></i> {{ activeArticle.author }}
+                                </span>
+                                <span class="meta-sep">&bull;</span>
+                                <span>{{ activeArticle.date }}</span>
+                                <template v-if="activeContext !== 'pending'">
+                                    <span class="meta-sep">&bull;</span>
+                                    <span class="card-stat-pill"><i class="fa-regular fa-eye"></i> {{ formatCount(activeArticle.views) }}</span>
+                                    <span class="card-stat-pill"><i class="fa-regular fa-heart"></i> {{ formatCount(activeArticle.likes) }}</span>
+                                    <span class="card-stat-pill"><i class="fa-solid fa-share-nodes"></i> {{ formatCount(activeArticle.shares) }}</span>
+                                    <span class="card-stat-pill"><i class="fa-regular fa-bookmark"></i> {{ formatCount(activeArticle.favorites) }}</span>
+                                </template>
+                            </div>
+                        </div>
+                        <button type="button" class="logout-modal-close-btn" aria-label="Close modal" @click="closeViewerModal">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+
+                    <div class="modal-scroll-body">
+                        <p v-if="activeArticle.excerpt" class="viewer-excerpt">{{ activeArticle.excerpt }}</p>
+                        <img v-if="activeArticle.image" :src="activeArticle.image" :alt="activeArticle.title" class="viewer-cover-img">
+                        <div v-if="isViewerLoadingBody" class="viewer-loading-body">
+                            <i class="fa-solid fa-circle-notch fa-spin"></i>
+                            <span>Loading article body...</span>
+                        </div>
+                        <div v-else class="viewer-html-body" v-html="formatCleanArticleContent(activeArticle.content)"></div>
+                    </div>
+
+                    <div class="modal-foot">
+                        <button type="button" class="btn-act" @click="closeViewerModal">Close</button>
+                        <template v-if="activeContext === 'pending'">
+                            <button type="button" class="btn-act" @click="openEditModal(activeArticle, 'pending')">
+                                <i class="fa-regular fa-pen-to-square"></i> Edit
+                            </button>
+                            <button type="button" class="btn-act warn" @click="openRevisionModal(activeArticle)">
+                                <i class="fa-solid fa-rotate-left"></i> For Revision
+                            </button>
+                            <button
+                                type="button"
+                                class="btn-act primary"
+                                :disabled="processingPendingId === activeArticle.id"
+                                @click="handlePublishPending(activeArticle)"
+                            >
+                                <i class="fa-solid fa-check"></i> Publish
+                            </button>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Standard Edit Modal -->
+            <div v-if="isEditOpen" class="modal-overlay active" @click.self="closeEditModal">
+                <div class="modal-card-wide edit-modal-card">
+                    <div class="modal-head">
+                        <h2 class="edit-modal-title">
+                            {{ editContext === 'pending' ? 'Edit Staffer Submission' : 'Edit Article' }}
+                        </h2>
+                        <button type="button" class="logout-modal-close-btn" aria-label="Close editor" @click="closeEditModal">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+
+                    <div class="modal-scroll-body">
+                        <div class="edit-composer-shell">
+                            <div class="edit-field">
+                                <label for="dash-edit-headline">Headline</label>
+                                <textarea
+                                    id="dash-edit-headline"
+                                    ref="editHeadlineRef"
+                                    v-model="editForm.title"
+                                    rows="1"
+                                    maxlength="255"
+                                    class="edit-input edit-headline-input edit-autoresize"
+                                    placeholder="Write headline..."
+                                    @input="editForm.title = editForm.title.replace(/[\r\n]+/g, ' '); autoResizeEditField(editHeadlineRef, 46)"
+                                ></textarea>
+                            </div>
+
+                            <div class="edit-field">
+                                <label>Section Category</label>
+                                <div class="edit-category-dropdown-wrap">
+                                    <LensDropdown
+                                        v-model="editForm.category_id"
+                                        :options="categoryOptions"
+                                        placeholder="Select category"
+                                        :searchable="false"
+                                        aria-label="Article section category"
+                                    />
+                                </div>
+                            </div>
+
+                            <div class="edit-field">
+                                <label for="dash-edit-excerpt">Excerpt</label>
+                                <textarea
+                                    id="dash-edit-excerpt"
+                                    ref="editExcerptRef"
+                                    v-model="editForm.excerpt"
+                                    rows="2"
+                                    maxlength="255"
+                                    class="edit-input edit-autoresize"
+                                    placeholder="Brief summary..."
+                                    @input="autoResizeEditField(editExcerptRef, 54)"
+                                ></textarea>
+                            </div>
+
+                            <div class="edit-field">
+                                <label>Cover Image (Optional)</label>
+                                <div class="edit-cover-box">
+                                    <input ref="editCoverInputRef" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;" @change="onEditCoverChange">
+                                    <img v-if="editForm.coverPreview" :src="editForm.coverPreview" alt="Cover preview" class="edit-cover-thumb">
+                                    <div class="edit-cover-actions">
+                                        <button type="button" class="btn-act" @click="editCoverInputRef?.click()">
+                                            <i class="fa-regular fa-image"></i> {{ editForm.coverPreview ? 'Replace Photo' : 'Upload Cover Photo' }}
+                                        </button>
+                                        <button v-if="editForm.coverPreview" type="button" class="btn-act danger" @click="clearEditCover">
+                                            Remove Photo
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="edit-field">
+                                <label>Article Body</label>
+                                <div class="edit-editor-box">
+                                    <ArticleRichToolbar :target="editBodyRef" @change="syncEditBody" />
+                                    <div
+                                        ref="editBodyRef"
+                                        class="edit-rich-body"
+                                        contenteditable="true"
+                                        @input="syncEditBody"
+                                        @keydown="(e) => handleRichEditorKeydown(e, editBodyRef, syncEditBody)"
+                                        @paste="(e) => handleRichEditorPaste(e, syncEditBody, editBodyRef)"
+                                    ></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="modal-foot">
+                        <button type="button" class="btn-act" @click="closeEditModal">Cancel</button>
+                        <button type="button" class="btn-act" :disabled="isSavingEdit" @click="saveEditModal({ publishAfterSave: false })">
+                            {{ isSavingEdit ? 'Saving...' : 'Save Changes' }}
+                        </button>
+                        <button
+                            v-if="editContext === 'pending'"
+                            type="button"
+                            class="btn-act primary"
+                            :disabled="isSavingEdit"
+                            @click="saveEditModal({ publishAfterSave: true })"
+                        >
+                            <i class="fa-solid fa-check"></i> Approve &amp; Publish
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- For Revision Remarks Modal -->
+            <div v-if="isRevisionOpen && revisionTarget" class="modal-overlay active" @click.self="closeRevisionModal">
+                <div class="modal-card-wide revision-modal-card">
+                    <div class="modal-head">
+                        <div>
+                            <h2 class="edit-modal-title">Return for Revision</h2>
+                            <span class="panel-sub">{{ revisionTarget.title }}</span>
+                        </div>
+                        <button type="button" class="logout-modal-close-btn" aria-label="Close modal" @click="closeRevisionModal">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+
+                    <form class="revision-modal-form" @submit.prevent="confirmRevisionReturn" novalidate>
+                        <div class="modal-scroll-body">
+                            <div class="edit-field">
+                                <label for="dash-revision-remarks">Editorial Remarks <span class="req-star">*</span></label>
+                                <textarea
+                                    id="dash-revision-remarks"
+                                    ref="revisionInputRef"
+                                    v-model="revisionRemarks"
+                                    rows="4"
+                                    maxlength="2000"
+                                    required
+                                    aria-required="true"
+                                    :aria-invalid="Boolean(revisionError)"
+                                    class="edit-input"
+                                    :class="{ 'field-invalid': revisionError, 'field-shake': revisionShake }"
+                                    placeholder="Write notes or revision instructions for the staffer (required)..."
+                                    @input="revisionRemarks.trim() && (revisionError = '')"
+                                ></textarea>
+                                <p v-if="revisionError" class="field-error-msg">{{ revisionError }}</p>
+                            </div>
+                        </div>
+
+                        <div class="modal-foot">
+                            <button type="button" class="btn-act" @click="closeRevisionModal">Cancel</button>
+                            <button
+                                type="submit"
+                                class="btn-act primary"
+                                :disabled="isSubmittingRevision"
+                            >
+                                {{ isSubmittingRevision ? 'Returning...' : 'Return for Revision' }}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         </main>
     </PortalLayout>
 </template>
 
 <style scoped>
-.officer-analytics-page {
+.officer-dash-page {
+    padding: 28px 36px 40px;
+    max-width: 1380px;
+    width: 100%;
+    margin: 0 auto;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 20px;
     min-width: 0;
+    box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+    .officer-dash-page {
+        padding: 20px 18px 32px;
+        gap: 16px;
+    }
 }
 
 .tabular {
     font-variant-numeric: tabular-nums;
 }
 
+/* Header */
 .dash-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 16px;
     flex-wrap: wrap;
 }
 
-.dash-page-title {
-    font-family: 'Merriweather', Georgia, serif;
-    font-size: clamp(1.35rem, 2vw, 1.65rem);
-    font-weight: 700;
-    color: #1c1917;
-    margin: 0;
-    letter-spacing: -0.015em;
+.welcome-name-maroon {
+    color: #5c0a18;
 }
 
-.dash-subtitle {
-    font-size: 0.86rem;
-    color: #57534e;
-    margin: 3px 0 0;
-}
-
-.dash-actions {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.btn-dash-secondary {
-    background: #ffffff;
-    color: #1c1917;
-    border: 1px solid #d6d3d1;
-    border-radius: 9px;
-    padding: 8px 14px;
-    font-weight: 600;
-    font-size: 0.82rem;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    transition: border-color 0.15s, background-color 0.15s;
-}
-
-.btn-dash-secondary:hover:not(:disabled) {
-    border-color: #5c0a18;
-    background: #faf9f7;
-}
-
+/* Send Report Dropdown */
 .report-dropdown {
     position: relative;
 }
@@ -614,22 +1163,22 @@ onUnmounted(() => {
     color: #ffffff;
     border: none;
     border-radius: 9px;
-    padding: 9px 14px;
+    padding: 9px 15px;
     font-weight: 700;
     font-size: 0.82rem;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    transition: background-color 0.15s;
+    transition: background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .btn-dash-primary:hover:not(:disabled) {
-    background: #781022;
+    background: #480712;
+    box-shadow: 0 3px 10px rgba(92, 10, 24, 0.22);
 }
 
-.btn-dash-primary:disabled,
-.btn-dash-secondary:disabled {
+.btn-dash-primary:disabled {
     opacity: 0.6;
     cursor: not-allowed;
 }
@@ -647,12 +1196,12 @@ onUnmounted(() => {
     position: absolute;
     top: calc(100% + 6px);
     right: 0;
-    min-width: 210px;
+    min-width: 215px;
     background: #ffffff;
-    border: 1px solid #e7e2dc;
+    border: 1px solid #eaecf0;
     border-radius: 10px;
     padding: 6px;
-    box-shadow: 0 12px 28px rgba(28, 25, 23, 0.12);
+    box-shadow: 0 12px 28px rgba(16, 24, 40, 0.12);
     z-index: 30;
     display: flex;
     flex-direction: column;
@@ -680,7 +1229,7 @@ onUnmounted(() => {
 .report-menu-label {
     font-size: 0.82rem;
     font-weight: 700;
-    color: #1c1917;
+    color: #101828;
 }
 
 .report-menu-item:hover .report-menu-label {
@@ -689,7 +1238,7 @@ onUnmounted(() => {
 
 .report-menu-detail {
     font-size: 0.72rem;
-    color: #78716c;
+    color: #667085;
 }
 
 .dash-error-banner {
@@ -697,7 +1246,7 @@ onUnmounted(() => {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 10px 14px;
+    padding: 12px 16px;
     background: #fef2f2;
     border: 1px solid #fecaca;
     color: #991b1b;
@@ -710,36 +1259,37 @@ onUnmounted(() => {
     color: #991b1b;
     border: 1px solid #fca5a5;
     border-radius: 7px;
-    padding: 5px 11px;
+    padding: 5px 12px;
     font-weight: 700;
     font-size: 0.78rem;
     cursor: pointer;
 }
 
-/* 4-Card Summary KPI Grid */
-.kpi-grid {
+/* 4 Uniform Analytics Cards Row */
+.metrics-grid-4 {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
+    gap: 16px;
+    width: 100%;
 }
 
 @media (max-width: 1024px) {
-    .kpi-grid {
+    .metrics-grid-4 {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
 @media (max-width: 560px) {
-    .kpi-grid {
+    .metrics-grid-4 {
         grid-template-columns: 1fr;
     }
 }
 
 .skeleton-card {
-    height: 104px;
+    height: 118px;
     border-radius: 12px;
-    border: 1px solid #e7e2dc;
-    background: #f5f5f4;
+    border: 1px solid #eaecf0;
+    background: #f2f4f7;
     animation: pulse 1.4s ease-in-out infinite;
 }
 
@@ -748,224 +1298,227 @@ onUnmounted(() => {
     50% { opacity: 1; }
 }
 
-.kpi-card {
+.metric-card {
+    width: 100%;
     text-align: left;
-    background: #ffffff;
-    border: 1px solid #e7e2dc;
+    align-items: stretch;
+    background-color: #ffffff;
+    border: 1px solid #eaecf0;
     border-radius: 12px;
-    padding: 16px 18px;
+    padding: 18px 20px;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    justify-content: space-between;
+    gap: 10px;
     min-width: 0;
-    transition: border-color 0.15s, box-shadow 0.15s;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+    font-family: inherit;
 }
 
-.kpi-card.interactive {
+.metric-card.interactive {
     cursor: pointer;
 }
 
-.kpi-card.interactive:hover {
+.metric-card.interactive:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px -4px rgba(92, 10, 24, 0.12);
     border-color: #5c0a18;
-    box-shadow: 0 4px 14px rgba(92, 10, 24, 0.06);
 }
 
-.kpi-card.kpi-alert {
-    background: #fdf6f7;
-    border-color: #e9bfc6;
-}
-
-.kpi-card-top {
+.metric-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
+    width: 100%;
 }
 
-.kpi-label {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: #57534e;
+.metric-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #667085;
+    text-align: left;
 }
 
-.kpi-icon {
-    width: 26px;
-    height: 26px;
-    border-radius: 7px;
-    background: #f5f3f0;
+.metric-icon-box {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background-color: #f8f9fa;
+    border: 1px solid #eaecf0;
     color: #5c0a18;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.8rem;
+    font-size: 0.9rem;
     flex-shrink: 0;
+    transition: transform 0.2s ease, background-color 0.2s ease;
 }
 
-.kpi-value {
-    font-size: 1.65rem;
+.metric-card.interactive:hover .metric-icon-box {
+    transform: scale(1.06);
+    background-color: #fdf2f4;
+}
+
+.metric-value {
+    font-size: 1.8rem;
     font-weight: 800;
-    color: #1c1917;
-    line-height: 1.15;
+    color: #101828;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-align: left;
 }
 
-.kpi-value.maroon {
-    color: #5c0a18;
+.metric-subtitle {
+    font-size: 0.75rem;
+    color: #667085;
+    text-align: left;
 }
 
-.kpi-foot {
-    font-size: 0.74rem;
-    color: #78716c;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* Charts 2-Column Row */
-.charts-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-}
-
-@media (max-width: 960px) {
-    .charts-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-/* Bottom Row: Top 5 Articles (~65%) + Recent Activity (~35%) */
-.bottom-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
-    gap: 16px;
-    align-items: stretch;
-}
-
-@media (max-width: 1024px) {
-    .bottom-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-.dash-panel {
-    background: #ffffff;
-    border: 1px solid #e7e2dc;
+/* Shared Card Panel Shell */
+.card-panel {
+    background-color: #ffffff;
+    border: 1px solid #eaecf0;
     border-radius: 12px;
-    padding: 18px 20px;
+    padding: 20px 22px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.03);
     min-width: 0;
     display: flex;
     flex-direction: column;
 }
 
-.dash-panel-head {
+.panel-header {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 12px;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding-bottom: 11px;
+    border-bottom: 1px solid #f2f4f7;
 }
 
-.dash-panel-head h2 {
-    font-family: 'Merriweather', Georgia, serif;
-    font-size: 0.95rem;
+.panel-heading-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.panel-title {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif);
+    font-size: 0.98rem;
     font-weight: 700;
-    color: #1c1917;
+    color: #101828;
     margin: 0;
+    letter-spacing: -0.01em;
 }
 
 .panel-sub {
     font-size: 0.74rem;
-    color: #78716c;
-    margin: 2px 0 0;
+    color: #667085;
 }
 
-.panel-badge {
+.panel-count-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 9999px;
     font-size: 0.73rem;
     font-weight: 700;
     color: #5c0a18;
-    background: #f3e8ea;
-    padding: 3px 9px;
-    border-radius: 999px;
+    background-color: #fdf2f2;
+    border: 1px solid #fecdca;
     white-space: nowrap;
 }
 
-.dash-link {
-    font-size: 0.78rem;
+.panel-badge {
+    font-size: 0.71rem;
+    font-weight: 600;
+    color: #667085;
+    background: #f2f4f7;
+    padding: 3px 9px;
+    border-radius: 9999px;
+    white-space: nowrap;
+}
+
+.panel-action-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
     font-weight: 700;
     color: #5c0a18;
     text-decoration: none;
     white-space: nowrap;
+    transition: color 0.15s ease;
 }
 
-.dash-link:hover {
+.panel-action-link i {
+    font-size: 0.74rem;
+    transition: transform 0.15s ease;
+}
+
+.panel-action-link:hover {
+    color: #480712;
     text-decoration: underline;
 }
 
-.chart-legend {
-    display: inline-flex;
-    align-items: center;
-    font-size: 0.73rem;
-    color: #57534e;
-    font-weight: 600;
-    white-space: nowrap;
+.panel-action-link:hover i {
+    transform: translateX(3px);
 }
 
-.swatch-gap {
-    width: 10px;
+/* Row 2: Category Breakdown Bar Graph + Pending Staffer Approvals */
+.middle-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: stretch;
 }
 
-.legend-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+@media (max-width: 960px) {
+    .middle-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
-.swatch {
-    width: 9px;
-    height: 9px;
-    border-radius: 3px;
-}
-
-.swatch-views {
-    background: #5c0a18;
-}
-
-.swatch-articles {
-    background: #d97706;
-}
-
-.trend-chart-wrap {
-    height: 180px;
+.cat-bar-chart {
+    flex: 1;
+    min-height: 240px;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
+    padding-top: 8px;
 }
 
-.trend-bars-row {
+.cat-bars-grid {
+    flex: 1;
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 10px;
-    align-items: end;
+    gap: 12px;
+    align-items: stretch;
     height: 100%;
 }
 
-.trend-col {
+.cat-bar-col {
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 8px;
     height: 100%;
     outline: none;
+    min-width: 0;
 }
 
-.trend-tooltip {
+.cat-tooltip {
     position: absolute;
-    top: 0;
+    top: -4px;
     left: 50%;
     transform: translateX(-50%);
-    background: #1c1917;
+    background: #101828;
     color: #ffffff;
     border-radius: 7px;
     padding: 5px 9px;
@@ -978,219 +1531,73 @@ onUnmounted(() => {
     pointer-events: none;
 }
 
-.trend-bar-stage {
+.cat-bar-stage {
     width: 100%;
-    height: 142px;
-    border-bottom: 1px solid #e7e2dc;
+    flex: 1;
+    min-height: 175px;
+    border-bottom: 1px solid #eaecf0;
+    background-image: linear-gradient(to top, rgba(234, 236, 240, 0.55) 1px, transparent 1px);
+    background-size: 100% 25%;
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    padding: 18px 2px 0;
+    padding: 24px 4px 0;
 }
 
-.bar-pair {
-    display: flex;
-    align-items: flex-end;
-    gap: 5px;
-    height: 100%;
-    width: 100%;
-    max-width: 50px;
-}
-
-.bar-col {
-    flex: 1;
-    border-radius: 5px 5px 0 0;
+.cat-bar-pillar {
+    width: 38px;
+    max-width: 80%;
+    background: #5c0a18;
+    border-radius: 6px 6px 0 0;
     position: relative;
-    transition: opacity 0.15s, transform 0.15s;
+    transition: opacity 0.15s ease, transform 0.15s ease;
     min-height: 6px;
 }
 
-.trend-col:hover .bar-col,
-.trend-col:focus-visible .bar-col {
+.cat-bar-col:hover .cat-bar-pillar,
+.cat-bar-col:focus-visible .cat-bar-pillar {
     opacity: 0.88;
     transform: translateY(-2px);
 }
 
-.bar-views {
-    background: #5c0a18;
-}
-
-.bar-articles {
-    background: #d97706;
-}
-
-.bar-val {
+.cat-bar-top-val {
     position: absolute;
-    bottom: calc(100% + 3px);
+    bottom: calc(100% + 4px);
     left: 50%;
     transform: translateX(-50%);
-    font-size: 0.66rem;
-    font-weight: 700;
-    color: #44403c;
-    white-space: nowrap;
-}
-
-.trend-month-label {
-    font-size: 0.73rem;
-    font-weight: 700;
-    color: #57534e;
-}
-
-.category-bar-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 11px;
-    min-height: 180px;
-}
-
-.category-bar-row {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-}
-
-.category-bar-meta {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: 0.78rem;
-}
-
-.cat-name {
-    font-weight: 700;
-    color: #1c1917;
-}
-
-.cat-numbers {
-    font-size: 0.73rem;
-    color: #57534e;
-}
-
-.category-progress-track {
-    width: 100%;
-    height: 8px;
-    background: #f5f3f0;
-    border-radius: 999px;
-    overflow: hidden;
-}
-
-.category-progress-fill {
-    height: 100%;
-    background: #5c0a18;
-    border-radius: 999px;
-    transition: width 0.3s ease;
-}
-
-/* Compact Top 5 Articles Table */
-.leaderboard-table-wrap {
-    overflow-x: auto;
-}
-
-.leaderboard-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.82rem;
-}
-
-.leaderboard-table th {
-    text-align: left;
     font-size: 0.72rem;
     font-weight: 700;
-    color: #57534e;
-    padding: 8px 12px;
-    border-bottom: 1px solid #e7e2dc;
+    color: #344054;
     white-space: nowrap;
 }
 
-.leaderboard-table td {
-    padding: 10px 12px;
-    border-bottom: 1px solid #f2efeb;
-    vertical-align: middle;
-}
-
-.leaderboard-table th.num,
-.leaderboard-table td.num {
-    text-align: right;
-    white-space: nowrap;
-}
-
-.leaderboard-table td.strong {
-    font-weight: 800;
-    color: #5c0a18;
-}
-
-.leaderboard-row {
-    cursor: pointer;
-    transition: background-color 0.12s;
-}
-
-.leaderboard-row:hover {
-    background: #faf9f7;
-}
-
-.leaderboard-row:last-child td {
-    border-bottom: none;
-}
-
-.story-cell {
+.cat-bar-label-group {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-}
-
-.story-title-row {
-    display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 1px;
     min-width: 0;
+    width: 100%;
 }
 
-.story-title {
-    font-size: 0.84rem;
-    color: #1c1917;
+.cat-bar-name {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #101828;
+    text-align: center;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    max-width: 100%;
 }
 
-.story-meta {
-    font-size: 0.72rem;
-    color: #78716c;
+.cat-bar-stories {
+    font-size: 0.68rem;
+    color: #667085;
 }
 
-.cat-badge {
-    font-size: 0.67rem;
-    font-weight: 700;
-    color: #5c0a18;
-    background: #f3e8ea;
-    padding: 2px 7px;
-    border-radius: 999px;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-/* Compact Recent Activity Feed */
-.dash-empty {
-    text-align: center;
-    padding: 28px 10px;
-    color: #78716c;
-    font-size: 0.84rem;
-}
-
-.dash-empty i {
-    font-size: 1.25rem;
-    margin-bottom: 5px;
-    display: block;
-    color: #a8a29e;
-}
-
-.dash-activity-list {
+/* Pending Staffer Approvals Queue (Top 3 Latest + Shortcut Buttons) */
+.pending-list {
     list-style: none;
     padding: 0;
     margin: 0;
@@ -1199,46 +1606,842 @@ onUnmounted(() => {
     gap: 10px;
 }
 
-.dash-activity-row {
+.pending-item {
     display: flex;
-    align-items: flex-start;
-    gap: 9px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid #f2efeb;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid #eaecf0;
+    border-radius: 10px;
+    background: #ffffff;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.dash-activity-row:last-child {
-    border-bottom: none;
-    padding-bottom: 0;
+.pending-item:hover {
+    border-color: #5c0a18;
+    background: #fafbfc;
 }
 
-.activity-mini-avatar {
-    width: 30px;
-    height: 30px;
+.pending-avatar {
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     object-fit: cover;
+    border: 1px solid #eaecf0;
     flex-shrink: 0;
 }
 
-.activity-mini-body {
+.pending-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.pending-cat-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.pending-cat {
+    font-size: 0.67rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #5c0a18;
+}
+
+.pending-title {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif);
+    font-size: 0.91rem;
+    font-weight: 700;
+    line-height: 1.35;
+    color: #101828;
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: color 0.15s ease;
+}
+
+.pending-item:hover .pending-title {
+    color: #5c0a18;
+}
+
+.pending-meta {
+    font-size: 0.72rem;
+    color: #667085;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.status-pill-pending {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #b06000;
+    background: transparent;
+    padding: 0;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.pending-shortcuts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+@media (max-width: 520px) {
+    .pending-item {
+        flex-wrap: wrap;
+    }
+
+    .pending-shortcuts {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+
+.btn-shortcut {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 7px;
+    border: 1px solid #d0d5dd;
+    background: #ffffff;
+    font-size: 0.8rem;
+    color: #344054;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.14s ease;
+}
+
+.btn-shortcut:hover:not(:disabled) {
+    border-color: #5c0a18;
+    color: #5c0a18;
+    background: #fdf2f4;
+}
+
+.btn-shortcut.warn {
+    color: #b54708;
+    border-color: #fedf89;
+    background: #fffaeb;
+}
+
+.btn-shortcut.warn:hover:not(:disabled) {
+    background: #fef0c7;
+    border-color: #b54708;
+}
+
+.btn-shortcut.primary {
+    background: #5c0a18;
+    color: #ffffff;
+    border-color: #5c0a18;
+}
+
+.btn-shortcut.primary:hover:not(:disabled) {
+    background: #480712;
+    border-color: #480712;
+    color: #ffffff;
+}
+
+.btn-shortcut:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Row 3: Top Performing Articles + Activity Logs */
+.bottom-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: start;
+}
+
+@media (max-width: 1024px) {
+    .bottom-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Ranked List (Top Performing Articles) */
+.ranked-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.ranked-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #f2f4f7;
+    transition: transform 0.15s ease;
+}
+
+.ranked-item:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.ranked-item:hover {
+    transform: translateX(3px);
+}
+
+.rank-number {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #667085;
+    min-width: 20px;
+    padding-top: 2px;
+}
+
+.rank-number.top-rank {
+    color: #5c0a18;
+}
+
+.ranked-content {
+    flex: 1;
     min-width: 0;
 }
 
-.activity-mini-body p {
-    font-size: 0.8rem;
-    color: #1c1917;
-    margin: 0 0 2px;
-    line-height: 1.35;
-    word-break: break-word;
-}
-
-.activity-subject-quote {
-    color: #5c0a18;
+.ranked-category-tag {
+    font-size: 0.68rem;
     font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #5c0a18;
+    margin-bottom: 3px;
+    line-height: 1.2;
 }
 
-.activity-time {
-    font-size: 0.71rem;
-    color: #78716c;
+.ranked-title-btn {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif);
+    font-size: 0.91rem;
+    font-weight: 700;
+    color: #101828;
+    line-height: 1.38;
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    word-break: break-word;
+    transition: color 0.15s ease;
+}
+
+.ranked-title-btn:hover {
+    color: #5c0a18;
+    text-decoration: underline;
+}
+
+.ranked-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+    font-size: 0.74rem;
+}
+
+.ranked-author-maroon {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #5c0a18;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ranked-author-maroon i {
+    font-size: 0.7rem;
+}
+
+.ranked-stats {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.stat-metric {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 600;
+    color: #475467;
+    white-space: nowrap;
+}
+
+/* Activity Logs Timeline (Consistent with ActivityLogs.vue) */
+.activity-stream-timeline {
+    position: relative;
+    padding-left: 24px;
+}
+
+.activity-stream-timeline::before {
+    content: '';
+    position: absolute;
+    left: 9px;
+    top: 14px;
+    bottom: 18px;
+    width: 2px;
+    background-color: #e2e8f0;
+    border-radius: 2px;
+}
+
+.activity-event-card {
+    position: relative;
+    background: #ffffff;
+    border: 1px solid #eaecf0;
+    border-radius: 11px;
+    padding: 13px 15px;
+    margin-bottom: 10px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+    transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.activity-event-card:last-child {
+    margin-bottom: 0;
+}
+
+.activity-event-card:hover {
+    border-color: #d0d5dd;
+    box-shadow: 0 3px 8px -1px rgba(16, 24, 40, 0.06);
+}
+
+.activity-event-node {
+    position: absolute;
+    left: -20px;
+    top: 19px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    border: 2.5px solid #5c0a18;
+    box-shadow: 0 0 0 2px #ffffff;
+    z-index: 2;
+}
+
+.activity-card-inner {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.activity-avatar-wrap {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    overflow: hidden;
+    flex-shrink: 0;
+    background-color: #f2f4f7;
+    border: 1px solid #eaecf0;
+}
+
+.activity-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.activity-content-col {
+    flex: 1;
+    min-width: 0;
+}
+
+.activity-sentence-statement {
+    font-size: 0.86rem;
+    line-height: 1.48;
+    color: #1f2937;
+    margin: 0 0 4px 0;
+    word-break: break-word;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.causer-name-token {
+    font-weight: 700;
+    color: #101828;
+    margin-right: 4px;
+    display: inline;
+}
+
+.subject-name-token {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif);
+    font-weight: 700;
+    color: #101828;
+}
+
+.subject-name-inner {
+    color: #5c0a18;
+}
+
+.activity-subrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.74rem;
+    color: #667085;
+    flex-wrap: wrap;
+}
+
+.activity-role-text {
+    font-weight: 600;
+    color: #475467;
+}
+
+.activity-subrow-dot {
+    color: #98a2b3;
+    font-size: 0.68rem;
+}
+
+.activity-exact-time {
+    color: #98a2b3;
+    font-weight: 400;
+}
+
+/* Empty State */
+.dash-empty {
+    text-align: center;
+    padding: 32px 12px;
+    color: #667085;
+    font-size: 0.85rem;
+}
+
+.dash-empty i {
+    font-size: 1.3rem;
+    margin-bottom: 6px;
+    display: block;
+    color: #98a2b3;
+}
+
+/* Standard Modals (Aligned with ManageArticles & StafferSubmissions) */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    z-index: 1200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.modal-card-wide {
+    position: relative;
+    background: #ffffff;
+    border: 1px solid #5c0a18;
+    border-radius: 14px;
+    width: 96%;
+    max-width: 920px;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22);
+}
+
+.edit-modal-card {
+    width: 96vw !important;
+    max-width: 1400px !important;
+    min-height: 82vh;
+    max-height: 94vh;
+}
+
+.revision-modal-card {
+    max-width: 540px;
+}
+
+.revision-modal-form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.modal-head {
+    position: relative;
+    padding: 24px 62px 20px 28px;
+    border-bottom: 1px solid #eaecf0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    background: #ffffff;
+}
+
+.viewer-top-badges {
+    margin-bottom: 14px;
+}
+
+.modal-head .logout-modal-close-btn {
+    transition: transform 0.2s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.modal-head .logout-modal-close-btn:hover {
+    transform: rotate(90deg) scale(1.06);
+}
+
+.edit-modal-title {
+    margin: 0;
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif);
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: #101828;
+}
+
+.viewer-headline {
+    margin: 0;
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif);
+    font-size: 1.45rem;
+    font-weight: 800;
+    line-height: 1.38;
+    color: #101828;
+}
+
+.viewer-meta-line {
+    margin-top: 12px;
+    font-size: 0.8rem;
+    color: #667085;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.meta-sep {
+    color: #98a2b3;
+}
+
+.card-top-badges {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.cat-badge {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #5c0a18;
+    background: #fdf2f2;
+    border: 1px solid #fde8e8;
+    padding: 2px 7px;
+    border-radius: 4px;
+}
+
+.status-badge.state-published {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: #ecfdf3;
+    color: #027a48;
+    border: 1px solid #abefc6;
+}
+
+.card-stat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #475467;
+    font-weight: 600;
+    font-size: 0.78rem;
+}
+
+.modal-scroll-body {
+    padding: 22px 26px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.modal-foot {
+    padding: 14px 26px;
+    border-top: 1px solid #eaecf0;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: #fafbfc;
+}
+
+.viewer-cover-img {
+    width: auto;
+    max-width: 100%;
+    max-height: 420px;
+    object-fit: contain;
+    display: block;
+    margin: 0 auto;
+    border-radius: 10px;
+}
+
+.viewer-excerpt {
+    font-style: italic;
+    color: #475467;
+    margin: 0;
+    padding: 12px 16px;
+    border-left: 3px solid #5c0a18;
+    background: #fdfafb;
+    border-radius: 0 8px 8px 0;
+    font-size: 0.94rem;
+    line-height: 1.6;
+}
+
+.viewer-loading-body {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #667085;
+    padding: 24px 0;
+    font-size: 0.9rem;
+}
+
+.viewer-loading-body i {
+    color: #5c0a18;
+}
+
+.viewer-html-body {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 1.02rem;
+    line-height: 1.75;
+    color: #1f2937;
+    text-align: justify;
+    text-justify: inter-word;
+}
+
+.viewer-html-body :deep(p),
+.viewer-html-body :deep(div) {
+    margin: 0;
+    padding: 0;
+    line-height: inherit;
+    min-height: 1.75em;
+    text-align: justify;
+    text-justify: inter-word;
+}
+
+.edit-composer-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    background: #ffffff;
+    border: 1px solid #eaecf0;
+    border-radius: 12px;
+    padding: 20px 22px;
+}
+
+.edit-category-dropdown-wrap {
+    max-width: 280px;
+}
+
+.edit-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.edit-field label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #475467;
+}
+
+.edit-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 13px;
+    border: 1.5px solid #d0d5dd;
+    border-radius: 9px;
+    font-size: 0.9rem;
+    font-family: 'DM Sans', sans-serif;
+    color: #101828;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.edit-input:focus {
+    border-color: #5c0a18;
+    box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12);
+}
+
+.edit-autoresize {
+    resize: none;
+    overflow: hidden;
+    line-height: 1.45;
+}
+
+.edit-headline-input {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif);
+    font-weight: 700;
+    font-size: 1.18rem;
+    padding: 12px 14px;
+}
+
+.edit-cover-box {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    border: 1.5px dashed #d0d5dd;
+    border-radius: 10px;
+    padding: 12px 14px;
+    background: #fafbfc;
+}
+
+.edit-cover-thumb {
+    width: 92px;
+    height: 68px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid #eaecf0;
+}
+
+.edit-cover-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.edit-editor-box {
+    border: 1.5px solid #d0d5dd;
+    border-radius: 10px;
+    overflow: visible;
+    background: #ffffff;
+}
+
+.edit-editor-box:focus-within {
+    border-color: #5c0a18;
+    box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12);
+}
+
+.edit-rich-body {
+    min-height: 440px;
+    padding: 18px 20px;
+    outline: none;
+    font-family: 'DM Sans', sans-serif !important;
+    font-size: 1.05rem !important;
+    line-height: 1.75 !important;
+    color: #1f2937 !important;
+    text-align: justify;
+    text-justify: inter-word;
+}
+
+.req-star {
+    color: #dc2626;
+}
+
+.edit-input.field-invalid {
+    border-color: #dc2626 !important;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12) !important;
+}
+
+.field-error-msg {
+    margin: 4px 0 0;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #dc2626;
+}
+
+@keyframes shakeField {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-6px); }
+    40% { transform: translateX(6px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+}
+
+.field-shake {
+    animation: shakeField 0.36s ease both;
+}
+
+.edit-rich-body :deep(p),
+.edit-rich-body :deep(div) {
+    margin: 0;
+    padding: 0;
+    line-height: inherit;
+    min-height: 1.75em;
+    text-align: justify;
+    text-justify: inter-word;
+}
+
+.btn-act {
+    padding: 8px 14px;
+    border-radius: 7px;
+    border: 1px solid #d0d5dd;
+    background: #ffffff;
+    font-weight: 600;
+    font-size: 0.82rem;
+    color: #344054;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s ease;
+}
+
+.btn-act:hover:not(:disabled) {
+    background: #fdf2f4;
+    border-color: #5c0a18;
+    color: #5c0a18;
+}
+
+.btn-act.warn {
+    color: #b54708;
+    border-color: #fedf89;
+    background: #fffaeb;
+}
+
+.btn-act.warn:hover:not(:disabled) {
+    background: #fef0c7;
+    border-color: #b54708;
+}
+
+.btn-act.primary {
+    background: #5c0a18;
+    color: #ffffff;
+    border-color: #5c0a18;
+}
+
+.btn-act.primary:hover:not(:disabled) {
+    background: #480712;
+    border-color: #480712;
+    color: #ffffff;
+}
+
+.btn-act.danger {
+    color: #b42318;
+    border-color: #fecaca;
+    background: #fef2f2;
+}
+
+.btn-act:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 </style>
