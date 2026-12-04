@@ -4,8 +4,10 @@ import { useRoute, useRouter } from 'vue-router';
 import PublicLayout from '../../layouts/PublicLayout.vue';
 import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
+import ArticleByline from '../../components/ArticleByline.vue';
 import { getPublicSearch, shareArticle } from '../../services/api.js';
 import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
+import { formatPublicCategory } from '../../utils/categoryFormat.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -176,7 +178,7 @@ onMounted(() => {
                         <div class="category-list-copy">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="article-meta">
-                                    <span class="article-category-label">{{ article.category || 'The Lens' }}</span>
+                                    <span class="article-category-label">{{ formatPublicCategory(article.category, 'The Lens') }}</span>
                                     <span
                                         v-if="article.isArchived"
                                         class="ml-1.5 px-2 py-0.5 rounded bg-stone-100 text-stone-600 border border-stone-200 text-[10px] font-bold uppercase tracking-wide"
@@ -193,18 +195,7 @@ onMounted(() => {
                                     {{ article.title }}
                                 </router-link>
                             </h3>
-                            <p class="article-byline">
-                                <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                <span>By 
-                                    <template v-if="article.author">
-                                        <router-link v-if="article.authorId" class="author-profile-link" :to="'/author/' + article.authorId">
-                                            {{ article.author }}
-                                        </router-link>
-                                        <span v-else class="author-name-label">{{ article.author }}</span>
-                                    </template>
-                                    <strong v-else class="author-name-label">The Lens Staff</strong>
-                                </span>
-                            </p>
+                            <ArticleByline :article="article" />
                             <div class="article-stats" aria-label="Article engagement">
                                 <span class="article-like-count" :title="Number(article.likes || 0) === 1 ? '1 like' : `${Number(article.likes || 0).toLocaleString()} likes`">
                                     <i class="fa-regular fa-heart" aria-hidden="true"></i>

@@ -234,7 +234,7 @@ watch(() => route?.path, () => {
                                         <option value="News">News</option>
                                         <option value="Feature">Feature</option>
                                         <option value="Opinion">Opinion</option>
-                                        <option value="Science & Technology">Science &amp; Technology</option>
+                                        <option value="Science & Technology">SCI-TECH</option>
                                         <option value="Literature">Literature</option>
                                     </select>
                                 </div>
@@ -321,7 +321,7 @@ watch(() => route?.path, () => {
                             <router-link to="/category/opinion" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/opinion') || route?.path === '/opinion' }">Opinion</router-link>
                         </li>
                         <li>
-                            <router-link to="/category/science-technology" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/science') || route?.path === '/science' }">Science &amp; Technology</router-link>
+                            <router-link to="/category/science-technology" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/science') || route?.path === '/science' }">SCI-TECH</router-link>
                         </li>
                         <li>
                             <router-link to="/category/literature" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/literature') || route?.path === '/literature' }">Literature</router-link>
@@ -391,7 +391,7 @@ watch(() => route?.path, () => {
                         <router-link to="/category/news" class="footer-link hover:text-white transition-colors">News</router-link>
                         <router-link to="/category/feature" class="footer-link hover:text-white transition-colors">Feature</router-link>
                         <router-link to="/category/opinion" class="footer-link hover:text-white transition-colors">Opinion</router-link>
-                        <router-link to="/category/science-technology" class="footer-link hover:text-white transition-colors">Science &amp; Technology</router-link>
+                        <router-link to="/category/science-technology" class="footer-link hover:text-white transition-colors">SCI-TECH</router-link>
                         <router-link to="/category/literature" class="footer-link hover:text-white transition-colors">Literature</router-link>
                     </div>
                 </div>

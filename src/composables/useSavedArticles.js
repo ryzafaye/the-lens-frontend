@@ -19,6 +19,7 @@ function normalizeArticleSnapshot(article) {
         publishedAt: article.publishedAt || '',
         author: article.author?.name || article.author || 'The Lens Staff',
         authorId: article.author?.id ?? article.authorId ?? null,
+        authors: Array.isArray(article.authors) ? article.authors : [],
         likes: Number(article.likes || 0),
         views: Number(article.views || 0),
         shares: Number(article.shares || 0),

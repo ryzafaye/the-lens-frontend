@@ -6,6 +6,7 @@ import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicAuthor } from '../../services/api.js';
 import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
+import { formatPublicCategory } from '../../utils/categoryFormat.js';
 
 const route = useRoute();
 
@@ -172,7 +173,7 @@ onMounted(() => {
                                     :aria-selected="activeFilter === String(beatName).toLowerCase().replace(/[^a-z0-9]+/g, '-')"
                                     @click="activeFilter = String(beatName).toLowerCase().replace(/[^a-z0-9]+/g, '-')"
                                 >
-                                    <span>{{ beatName }}</span>
+                                    <span>{{ formatPublicCategory(beatName, beatName) }}</span>
                                     <span class="tab-count">({{ count }})</span>
                                 </button>
                             </div>
@@ -186,16 +187,18 @@ onMounted(() => {
                                 class="author-story-card"
                                 :data-category="article.categorySlug"
                             >
-                                <router-link v-if="hasArticleImage(article.imageUrl)" :to="'/article/' + (article.slug || article.id)" class="author-story-thumb-frame" :aria-label="'Read story: ' + article.title">
-                                    <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 })" :alt="article.title" loading="lazy" decoding="async">
+                                <router-link :to="'/article/' + (article.slug || article.id)" class="author-story-thumb-frame" :aria-label="'Read story: ' + article.title">
+                                    <img v-if="hasArticleImage(article.imageUrl)" :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 })" :alt="article.title" loading="lazy" decoding="async">
+                                    <div v-else class="lens-logo-fallback">
+                                        <img src="/images/logo.jpg" alt="The Lens Publication" class="lens-logo-fallback-img" loading="lazy">
+                                    </div>
                                     <span class="story-category-tag">
-                                        {{ article.category || 'The Lens' }}
+                                        {{ formatPublicCategory(article.category, 'The Lens') }}
                                     </span>
                                 </router-link>
                                 <div class="author-story-body">
                                     <div class="story-meta-row justify-between">
                                         <span class="story-meta-date">
-                                            <span v-if="!hasArticleImage(article.imageUrl)" class="article-category-label mr-1.5">{{ article.category || 'The Lens' }} ·</span>
                                             <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                             <time>{{ article.publishedAt }}</time>
                                         </span>

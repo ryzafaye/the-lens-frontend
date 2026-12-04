@@ -12,3 +12,17 @@ export function formatCategoryDisplay(categoryName) {
     }
     return trimmed;
 }
+
+/**
+ * Formats category names for public website display.
+ * Displays "Science & Technology" as "SCI-TECH" so navbars, badges, and headings stay compact.
+ */
+export function formatPublicCategory(categoryName, fallback = 'The Lens') {
+    if (!categoryName) return fallback;
+    const trimmed = String(categoryName).trim();
+    if (!trimmed) return fallback;
+    if (/^science\s*(&|and)\s*tech(nology)?$/i.test(trimmed) || /^sci[\s-]?tech$/i.test(trimmed)) {
+        return 'SCI-TECH';
+    }
+    return trimmed;
+}

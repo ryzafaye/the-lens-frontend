@@ -3,10 +3,12 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getPublicArticle, shareArticle } from '../../services/api.js';
 import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
+import { formatPublicCategory } from '../../utils/categoryFormat.js';
 import { formatCleanArticleContent } from '../../utils/articleContent.js';
 import { useSavedArticles } from '../../composables/useSavedArticles.js';
 import { useArticleView } from '../../composables/useArticleView.js';
 import FavoriteButton from '../../components/FavoriteButton.vue';
+import ArticleByline from '../../components/ArticleByline.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -214,7 +216,7 @@ onUnmounted(() => {
                         <span class="modal-category">
                             <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
                             <router-link :to="'/category/' + (article.category?.slug || 'news')">
-                                {{ article.category?.name || 'The Lens' }}
+                                {{ formatPublicCategory(article.category?.name, 'The Lens') }}
                             </router-link>
                             <span v-if="article.isArchived" class="ml-2 px-2 py-0.5 rounded bg-stone-100 text-stone-600 border border-stone-200 text-[10px] font-bold tracking-wide">
                                 ARCHIVED
@@ -286,7 +288,7 @@ onUnmounted(() => {
                                     {{ article.coverImageType === 'cartoon' ? 'Illustration' : 'Photo' }} by <strong>The Lens Media Team</strong>
                                 </template>
                             </span>
-                            <span>THE LENS / {{ (article.category?.name || 'COVER MEDIA').toUpperCase() }}</span>
+                            <span>THE LENS / {{ formatPublicCategory(article.category?.name, 'COVER MEDIA').toUpperCase() }}</span>
                         </figcaption>
                     </figure>
 
@@ -331,7 +333,7 @@ onUnmounted(() => {
                         </div>
                         <div>
                             <router-link :to="'/category/' + (article.category?.slug || 'news')" class="more-in-category-link">
-                                More in {{ article.category?.name || 'Section' }} →
+                                More in {{ formatPublicCategory(article.category?.name, 'Section') }} →
                             </router-link>
                         </div>
                     </div>
@@ -344,16 +346,19 @@ onUnmounted(() => {
                             <p>Explore more campus stories selected for you.</p>
                         </div>
                         <div class="continue-reading-grid">
-                            <article v-for="rel in relatedArticles" :key="rel.id" class="continue-story-card" :class="{ 'no-image': !hasArticleImage(rel.imageUrl) }" :data-article-id="rel.id">
-                                <router-link v-if="hasArticleImage(rel.imageUrl)" :to="'/article/' + (rel.slug || rel.id)" replace class="continue-story-image" :aria-label="'Read article: ' + rel.title">
-                                    <div class="continue-story-thumb">
+                            <article v-for="rel in relatedArticles" :key="rel.id" class="continue-story-card" :data-article-id="rel.id">
+                                <router-link :to="'/article/' + (rel.slug || rel.id)" replace class="continue-story-image" :aria-label="'Read article: ' + rel.title">
+                                    <div v-if="hasArticleImage(rel.imageUrl)" class="continue-story-thumb">
                                         <img :src="optimizeCloudinaryUrl(rel.imageUrl, { width: 600 })" :alt="rel.title" loading="lazy" decoding="async">
+                                    </div>
+                                    <div v-else class="continue-story-thumb lens-logo-fallback">
+                                        <img src="/images/logo.jpg" alt="The Lens Publication" class="lens-logo-fallback-img" loading="lazy">
                                     </div>
                                 </router-link>
                                 <div class="continue-story-copy">
                                     <div class="flex items-start justify-between gap-2 mb-1.5">
                                         <p class="continue-story-category">
-                                            {{ rel.category || 'The Lens' }}
+                                            {{ formatPublicCategory(rel.category, 'The Lens') }}
                                             <span class="font-semibold text-[#85757b] normal-case tracking-normal ml-1">· {{ rel.publishedAt }}</span>
                                         </p>
                                         <FavoriteButton :article="rel" compact />
@@ -363,18 +368,7 @@ onUnmounted(() => {
                                             {{ rel.title }}
                                         </router-link>
                                     </h3>
-                                    <p class="article-byline continue-story-byline">
-                                        <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                        <span>By
-                                            <template v-if="rel.author">
-                                                <router-link v-if="rel.authorId" class="author-profile-link" :to="'/author/' + rel.authorId">
-                                                    {{ rel.author }}
-                                                </router-link>
-                                                <span v-else class="author-name-label">{{ rel.author }}</span>
-                                            </template>
-                                            <strong v-else class="author-name-label">The Lens Staff</strong>
-                                        </span>
-                                    </p>
+                                    <ArticleByline :article="rel" extra-class="continue-story-byline" />
                                     <div class="continue-story-meta font-bold text-[#7c6d73]">
                                         <span :title="Number(rel.likes || 0) === 1 ? '1 like' : `${Number(rel.likes || 0).toLocaleString()} likes`"><i class="fa-regular fa-heart mr-1" aria-hidden="true"></i> {{ Number(rel.likes || 0).toLocaleString() }}</span>
                                         <span :title="Number(rel.views || 0) === 1 ? '1 view' : `${Number(rel.views || 0).toLocaleString()} views`"><i class="fa-regular fa-eye mr-1" aria-hidden="true"></i> {{ Number(rel.views || 0).toLocaleString() }}</span>

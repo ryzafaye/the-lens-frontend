@@ -4,8 +4,10 @@ import { useRoute, useRouter } from 'vue-router';
 import PublicLayout from '../../layouts/PublicLayout.vue';
 import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
+import ArticleByline from '../../components/ArticleByline.vue';
 import { getPublicArchives, shareArticle } from '../../services/api.js';
 import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
+import { formatPublicCategory } from '../../utils/categoryFormat.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -330,7 +332,7 @@ onUnmounted(() => {
                                 <div>
                                     <div class="flex items-start justify-between gap-2 mb-1">
                                         <div class="article-meta !m-0 text-xs text-stone-500">
-                                            <span class="article-category-label font-bold text-wine">{{ article.category || 'The Lens' }}</span>
+                                            <span class="article-category-label font-bold text-wine">{{ formatPublicCategory(article.category, 'The Lens') }}</span>
                                             <span class="article-meta-separator" aria-hidden="true">·</span>
                                             <time>{{ article.publishedAt }}</time>
                                         </div>
@@ -343,18 +345,7 @@ onUnmounted(() => {
                                     </h3>
                                 </div>
                                 <div>
-                                    <p class="article-byline mb-2">
-                                        <i class="fa-solid fa-pen-nib text-stone-400 mr-1" aria-hidden="true"></i>
-                                        <span>By 
-                                            <template v-if="article.author">
-                                                <router-link v-if="article.authorId" class="author-profile-link" :to="'/author/' + article.authorId">
-                                                    {{ article.author }}
-                                                </router-link>
-                                                <span v-else class="author-name-label">{{ article.author }}</span>
-                                            </template>
-                                            <strong v-else class="author-name-label">The Lens Staff</strong>
-                                        </span>
-                                    </p>
+                                    <ArticleByline :article="article" extra-class="mb-2" />
                                     <div class="article-stats flex items-center gap-4 text-[11px] text-[#7c6d73] font-bold">
                                         <span class="article-like-count" :title="Number(article.likes || 0) === 1 ? '1 like' : `${Number(article.likes || 0).toLocaleString()} likes`"><i class="fa-regular fa-heart mr-1"></i> {{ Number(article.likes || 0).toLocaleString() }}</span>
                                         <span class="article-view-count" :title="Number(article.views || 0) === 1 ? '1 view' : `${Number(article.views || 0).toLocaleString()} views`"><i class="fa-regular fa-eye mr-1"></i> {{ Number(article.views || 0).toLocaleString() }}</span>

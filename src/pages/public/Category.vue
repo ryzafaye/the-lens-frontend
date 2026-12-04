@@ -3,8 +3,10 @@ import { ref, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PublicLayout from '../../layouts/PublicLayout.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
+import ArticleByline from '../../components/ArticleByline.vue';
 import { getPublicCategory, shareArticle } from '../../services/api.js';
 import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
+import { formatPublicCategory } from '../../utils/categoryFormat.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -57,7 +59,7 @@ async function fetchCategory(page = 1) {
         currentCategory.value = data.currentCategory || { name: 'Section', slug };
         articles.value = data.articles || [];
         pagination.value = data.pagination || [];
-        currentPage.value = data.currentPage || 1;
+        currentPage.value = Number(data.currentPage) || Number(page) || 1;
         totalArticles.value = data.total || 0;
     } catch (err) {
         console.error('Failed to load category:', err);
@@ -67,9 +69,27 @@ async function fetchCategory(page = 1) {
     }
 }
 
+function resolvePageFromLink(link) {
+    if (link?.url) {
+        try {
+            const parsed = new URL(link.url, window.location.origin);
+            const fromUrl = parseInt(parsed.searchParams.get('page'), 10);
+            if (!Number.isNaN(fromUrl) && fromUrl >= 1) return fromUrl;
+        } catch {
+            // Fall through to label parsing
+        }
+    }
+    const labelStr = String(link?.label || '');
+    const numeric = parseInt(labelStr.replace(/[^0-9]/g, ''), 10);
+    if (!Number.isNaN(numeric) && numeric >= 1) return numeric;
+    if (/previous|laquo/i.test(labelStr)) return Math.max(1, currentPage.value - 1);
+    return currentPage.value + 1;
+}
+
 function goToPage(page) {
-    if (!page || page === currentPage.value) return;
-    fetchCategory(page);
+    const targetPage = Number(page);
+    if (!targetPage || targetPage < 1 || targetPage === currentPage.value) return;
+    fetchCategory(targetPage);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -96,7 +116,7 @@ onMounted(() => {
             <!-- Category Header -->
             <section class="mb-6 pb-4 border-b border-stone-200">
                 <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine">
-                    {{ currentCategory.name }}
+                    {{ formatPublicCategory(currentCategory.name, currentCategory.name) }}
                 </h1>
             </section>
 
@@ -137,18 +157,20 @@ onMounted(() => {
                         <article
                             v-if="articles[0]"
                             class="category-hero-card"
-                            :class="{ 'no-image': !hasArticleImage(articles[0].imageUrl) }"
                             :data-article-id="articles[0].id"
                         >
-                            <router-link v-if="hasArticleImage(articles[0].imageUrl)" :to="'/article/' + (articles[0].slug || articles[0].id)" class="category-hero-image article-clickable" :aria-label="'Read article: ' + articles[0].title">
-                                <div class="article-image category-hero-thumb">
+                            <router-link :to="'/article/' + (articles[0].slug || articles[0].id)" class="category-hero-image article-clickable" :aria-label="'Read article: ' + articles[0].title">
+                                <div v-if="hasArticleImage(articles[0].imageUrl)" class="article-image category-hero-thumb">
                                     <img :src="optimizeCloudinaryUrl(articles[0].imageUrl, { width: 1000 })" :alt="articles[0].title" loading="eager" decoding="async">
+                                </div>
+                                <div v-else class="article-image category-hero-thumb lens-logo-fallback">
+                                    <img src="/images/logo.jpg" alt="The Lens Publication" class="lens-logo-fallback-img" loading="lazy">
                                 </div>
                             </router-link>
                             <div class="category-hero-copy">
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="article-meta">
-                                        <span class="article-category-label">{{ articles[0].category || currentCategory.name }}</span>
+                                        <span class="article-category-label">{{ formatPublicCategory(articles[0].category || currentCategory.name) }}</span>
                                         <span class="article-meta-separator" aria-hidden="true">·</span>
                                         <time>{{ articles[0].publishedAt }}</time>
                                     </div>
@@ -159,18 +181,7 @@ onMounted(() => {
                                         {{ articles[0].title }}
                                     </router-link>
                                 </h2>
-                                <p class="article-byline">
-                                    <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                    <span>By 
-                                        <template v-if="articles[0].author">
-                                            <router-link v-if="articles[0].authorId" class="author-profile-link" :to="'/author/' + articles[0].authorId">
-                                                {{ articles[0].author }}
-                                            </router-link>
-                                            <span v-else class="author-name-label">{{ articles[0].author }}</span>
-                                        </template>
-                                        <strong v-else class="author-name-label">The Lens Staff</strong>
-                                    </span>
-                                </p>
+                                <ArticleByline :article="articles[0]" />
                                 <div class="article-stats" aria-label="Article engagement">
                                     <span class="article-like-count" :title="Number(articles[0].likes || 0) === 1 ? '1 like' : `${Number(articles[0].likes || 0).toLocaleString()} likes`">
                                         <i class="fa-regular fa-heart" aria-hidden="true"></i>
@@ -209,7 +220,7 @@ onMounted(() => {
                                 <div class="category-list-copy">
                                     <div class="flex items-start justify-between gap-2">
                                         <div class="article-meta">
-                                            <span class="article-category-label">{{ article.category || currentCategory.name }}</span>
+                                            <span class="article-category-label">{{ formatPublicCategory(article.category || currentCategory.name) }}</span>
                                             <span class="article-meta-separator" aria-hidden="true">·</span>
                                             <time>{{ article.publishedAt }}</time>
                                         </div>
@@ -220,18 +231,7 @@ onMounted(() => {
                                             {{ article.title }}
                                         </router-link>
                                     </h3>
-                                    <p class="article-byline">
-                                        <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                        <span>By 
-                                            <template v-if="article.author">
-                                                <router-link v-if="article.authorId" class="author-profile-link" :to="'/author/' + article.authorId">
-                                                    {{ article.author }}
-                                                </router-link>
-                                                <span v-else class="author-name-label">{{ article.author }}</span>
-                                            </template>
-                                            <strong v-else class="author-name-label">The Lens Staff</strong>
-                                        </span>
-                                    </p>
+                                    <ArticleByline :article="article" />
                                     <div class="article-stats" aria-label="Article engagement">
                                         <span class="article-like-count" :title="Number(article.likes || 0) === 1 ? '1 like' : `${Number(article.likes || 0).toLocaleString()} likes`">
                                             <i class="fa-regular fa-heart" aria-hidden="true"></i>
@@ -276,7 +276,7 @@ onMounted(() => {
                             <div class="category-card-copy">
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="article-meta">
-                                        <span class="article-category-label">{{ article.category || currentCategory.name }}</span>
+                                        <span class="article-category-label">{{ formatPublicCategory(article.category || currentCategory.name) }}</span>
                                         <span class="article-meta-separator" aria-hidden="true">·</span>
                                         <time>{{ article.publishedAt }}</time>
                                     </div>
@@ -287,18 +287,7 @@ onMounted(() => {
                                         {{ article.title }}
                                     </router-link>
                                 </h3>
-                                <p class="article-byline">
-                                    <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                    <span>By 
-                                        <template v-if="article.author">
-                                            <router-link v-if="article.authorId" class="author-profile-link" :to="'/author/' + article.authorId">
-                                                {{ article.author }}
-                                            </router-link>
-                                            <span v-else class="author-name-label">{{ article.author }}</span>
-                                        </template>
-                                        <strong v-else class="author-name-label">The Lens Staff</strong>
-                                    </span>
-                                </p>
+                                <ArticleByline :article="article" />
                                 <div class="article-stats" aria-label="Article engagement">
                                     <span class="article-like-count" :title="Number(article.likes || 0) === 1 ? '1 like' : `${Number(article.likes || 0).toLocaleString()} likes`">
                                         <i class="fa-regular fa-heart" aria-hidden="true"></i>
@@ -330,7 +319,7 @@ onMounted(() => {
                             type="button"
                             class="min-w-[40px] min-h-[40px] px-3 py-2 text-xs font-semibold rounded border transition-colors"
                             :class="link.active ? 'bg-wine text-white border-wine' : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'"
-                            @click="goToPage(parseInt(link.label) || (link.label.includes('Previous') ? currentPage - 1 : currentPage + 1))"
+                            @click="goToPage(resolvePageFromLink(link))"
                             v-html="link.label"
                         ></button>
                         <span
