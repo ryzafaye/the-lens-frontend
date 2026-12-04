@@ -346,7 +346,7 @@ onUnmounted(() => {
                                     </p>
                                 </div>
                                 <div>
-                                    <p class="article-byline text-[11px] mb-2">
+                                    <p class="article-byline mb-2">
                                         <i class="fa-solid fa-pen-nib text-stone-400 mr-1" aria-hidden="true"></i>
                                         <span>By 
                                             <template v-if="article.author">
