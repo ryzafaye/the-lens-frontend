@@ -5,11 +5,13 @@ import { getPublicArticle, shareArticle } from '../../services/api.js';
 import { optimizeCloudinaryUrl } from '../../utils/image.js';
 import { formatCleanArticleContent } from '../../utils/articleContent.js';
 import { useSavedArticles } from '../../composables/useSavedArticles.js';
+import { useArticleView } from '../../composables/useArticleView.js';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 
 const route = useRoute();
 const router = useRouter();
 const { isLiked, isFavorite, toggleLike, toggleFavorite } = useSavedArticles();
+const { scheduleArticleView, cancelPendingView } = useArticleView();
 
 const loading = ref(true);
 const error = ref(null);
@@ -86,6 +88,7 @@ async function handleShare() {
 async function fetchArticle() {
     const slug = route.params.slug;
     if (!slug) return;
+    cancelPendingView();
     loading.value = true;
     error.value = null;
     try {
@@ -95,6 +98,13 @@ async function fetchArticle() {
         relatedArticles.value = data.relatedArticles || [];
         if (!article.value) {
             error.value = 'Article not found.';
+        } else {
+            const loadedSlug = article.value.slug || slug;
+            scheduleArticleView(article.value, (views) => {
+                if (article.value && (article.value.slug === loadedSlug || String(article.value.id) === String(loadedSlug))) {
+                    article.value.views = views;
+                }
+            });
         }
     } catch (err) {
         console.error('Failed to load article:', err);

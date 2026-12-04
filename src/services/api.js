@@ -378,6 +378,20 @@ export async function getPublicArticle(slug, forceFresh = false) {
     );
 }
 
+export async function recordArticleView(slug, visitorId = '') {
+    const headers = visitorId ? { 'X-Visitor-Id': visitorId } : {};
+    const response = await apiClient.post(
+        `/api/public/articles/${encodeURIComponent(slug)}/view`,
+        visitorId ? { visitor_id: visitorId } : {},
+        { headers }
+    );
+    if (response.data?.counted) {
+        clearApiCache(`public_article_${slug}`);
+        clearApiCache('public_home');
+    }
+    return response.data;
+}
+
 export async function likeArticle(id, liked = true) {
     const response = await apiClient.post(`/api/public/article/${id}/like`, { liked });
     clearApiCache('public_home');
