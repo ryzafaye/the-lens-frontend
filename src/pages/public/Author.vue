@@ -5,7 +5,7 @@ import PublicLayout from '../../layouts/PublicLayout.vue';
 import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicAuthor } from '../../services/api.js';
-import { optimizeCloudinaryUrl } from '../../utils/image.js';
+import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
 
 const route = useRoute();
 
@@ -186,8 +186,8 @@ onMounted(() => {
                                 class="author-story-card"
                                 :data-category="article.categorySlug"
                             >
-                                <router-link :to="'/article/' + (article.slug || article.id)" class="author-story-thumb-frame" :aria-label="'Read story: ' + article.title">
-                                    <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 }) || '/images/maroon.jpg'" :alt="article.title" loading="lazy" decoding="async">
+                                <router-link v-if="hasArticleImage(article.imageUrl)" :to="'/article/' + (article.slug || article.id)" class="author-story-thumb-frame" :aria-label="'Read story: ' + article.title">
+                                    <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 })" :alt="article.title" loading="lazy" decoding="async">
                                     <span class="story-category-tag">
                                         {{ article.category || 'The Lens' }}
                                     </span>
@@ -195,6 +195,7 @@ onMounted(() => {
                                 <div class="author-story-body">
                                     <div class="story-meta-row justify-between">
                                         <span class="story-meta-date">
+                                            <span v-if="!hasArticleImage(article.imageUrl)" class="article-category-label mr-1.5">{{ article.category || 'The Lens' }} ·</span>
                                             <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                             <time>{{ article.publishedAt }}</time>
                                         </span>
@@ -216,6 +217,7 @@ onMounted(() => {
                                             <span><i class="fa-regular fa-heart" aria-hidden="true"></i> {{ Number(article.likes || 0).toLocaleString() }} likes</span>
                                             <span><i class="fa-regular fa-eye" aria-hidden="true"></i> {{ Number(article.views || 0).toLocaleString() }} views</span>
                                             <span><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ Number(article.shares || 0).toLocaleString() }} shares</span>
+                                            <span title="Favorites"><i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ Number(article.favorites || 0).toLocaleString() }}</span>
                                         </div>
                                         <router-link :to="'/article/' + (article.slug || article.id)" class="read-story-link" :aria-label="'Read full article ' + article.title">
                                             <span>Read Dispatch</span>

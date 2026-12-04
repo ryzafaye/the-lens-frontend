@@ -10,6 +10,13 @@
  * @param {string} [options.gravity] - Gravity anchor ('face', 'center', etc.)
  * @returns {string}
  */
+export function hasArticleImage(url) {
+    if (!url || typeof url !== 'string') return false;
+    const trimmed = url.trim();
+    if (!trimmed) return false;
+    return !trimmed.toLowerCase().includes('/images/maroon.jpg');
+}
+
 export function optimizeCloudinaryUrl(url, { width = null, height = null, crop = 'limit', gravity = null } = {}) {
     if (!url || typeof url !== 'string') return url || '';
 

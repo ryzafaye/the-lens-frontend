@@ -197,3 +197,81 @@ button.article-title-button:hover {
 .public-site-shell .category-card .article-byline {
     font-size: 11px !important;
 }
+
+/* =====================================================
+   NO-IMAGE CARD LAYOUTS (NO EMPTY MAROON FRAME OR GAP)
+   ===================================================== */
+.public-site-shell .latest-item.no-image,
+.public-site-shell .category-card.no-image,
+.public-site-shell .category-list-card.no-image,
+.public-site-shell .archive-item.no-image,
+.article-reader-fullscreen .continue-story-card.no-image {
+    grid-template-columns: minmax(0, 1fr) !important;
+}
+
+/* =====================================================
+   CONSISTENT HEADLINE SIZE ACROSS ALL PUBLIC TABS
+   Matches Home's story-card-title (21px) on Category,
+   Search, Archives, Saved, and Favorites tabs.
+   ===================================================== */
+.public-site-shell .category-list-title,
+.public-site-shell .archive-item h3 {
+    font-size: 21px !important;
+    line-height: 1.25 !important;
+}
+
+@media (max-width: 767px) {
+    .public-site-shell .category-list-title,
+    .public-site-shell .archive-item h3 {
+        font-size: 18px !important;
+    }
+}
+
+/* =====================================================
+   CONSISTENT TITLE HOVER ACROSS ALL TABS & CARDS
+   Matches Top Headline:
+   - Card hover: maroon title color only (no underline)
+   - Title hover/focus: maroon title + maroon underline
+   ===================================================== */
+.featured-story:hover .featured-title a,
+.latest-item:hover .latest-title a,
+.story-card:hover .story-card-title a,
+.category-card:hover .category-card-title a,
+.category-list-card:hover .category-list-title a,
+.archive-item:hover h3 a,
+.author-story-card:hover .author-story-title a,
+.continue-story-card:hover .continue-story-title {
+    color: #700f2b !important;
+    text-decoration: none !important;
+}
+
+.featured-title a:hover,
+.featured-title a:focus-visible,
+.latest-title a:hover,
+.latest-title a:focus-visible,
+.story-card-title a:hover,
+.story-card-title a:focus-visible,
+.category-card-title a:hover,
+.category-card-title a:focus-visible,
+.category-list-title a:hover,
+.category-list-title a:focus-visible,
+.archive-item h3 a:hover,
+.archive-item h3 a:focus-visible,
+.author-story-title a:hover,
+.author-story-title a:focus-visible,
+.continue-story-title:hover,
+.continue-story-title:focus-visible,
+.featured-story:hover .featured-title a:hover,
+.latest-item:hover .latest-title a:hover,
+.story-card:hover .story-card-title a:hover,
+.category-card:hover .category-card-title a:hover,
+.category-list-card:hover .category-list-title a:hover,
+.archive-item:hover h3 a:hover,
+.author-story-card:hover .author-story-title a:hover,
+.continue-story-card:hover .continue-story-title:hover {
+    color: #700f2b !important;
+    text-decoration: underline !important;
+    text-decoration-color: #700f2b !important;
+    text-decoration-thickness: 1.5px !important;
+    text-underline-offset: 4px !important;
+}

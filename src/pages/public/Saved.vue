@@ -6,7 +6,7 @@ import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import { useSavedArticles } from '../../composables/useSavedArticles.js';
 import { shareArticle } from '../../services/api.js';
-import { optimizeCloudinaryUrl } from '../../utils/image.js';
+import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -270,11 +270,12 @@ onMounted(async () => {
                         v-for="article in filteredArticles"
                         :key="article.slug || article.id"
                         class="category-list-card"
+                        :class="{ 'no-image': !hasArticleImage(article.imageUrl) }"
                         :data-article-id="article.id"
                     >
-                        <router-link :to="'/article/' + (article.slug || article.id)" class="category-list-image article-clickable" :aria-label="'Read article: ' + article.title">
+                        <router-link v-if="hasArticleImage(article.imageUrl)" :to="'/article/' + (article.slug || article.id)" class="category-list-image article-clickable" :aria-label="'Read article: ' + article.title">
                             <div class="article-image category-list-thumb">
-                                <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 }) || '/images/maroon.jpg'" :alt="article.title" loading="lazy" decoding="async">
+                                <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 })" :alt="article.title" loading="lazy" decoding="async">
                             </div>
                         </router-link>
                         <div class="category-list-copy">
@@ -317,6 +318,10 @@ onMounted(async () => {
                                     <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
                                     <span>{{ Number(article.shares || 0).toLocaleString() }} shares</span>
                                 </button>
+                                <span class="article-favorite-count" title="Favorites">
+                                    <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
+                                    <span>{{ Number(article.favorites || 0).toLocaleString() }}</span>
+                                </span>
                             </div>
                         </div>
                     </article>

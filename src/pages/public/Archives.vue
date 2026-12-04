@@ -5,7 +5,7 @@ import PublicLayout from '../../layouts/PublicLayout.vue';
 import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicArchives, shareArticle } from '../../services/api.js';
-import { optimizeCloudinaryUrl } from '../../utils/image.js';
+import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -320,10 +320,10 @@ onUnmounted(() => {
                 <!-- Archived Articles Grid -->
                 <template v-else>
                     <div id="archive-articles" class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-8">
-                        <article v-for="article in articles" :key="article.id" class="archive-item flex flex-col sm:flex-row gap-5 p-4 rounded-xl border border-stone-100 hover:border-stone-200 hover:shadow-sm transition-all bg-white" :data-article-id="article.id">
-                            <router-link :to="'/article/' + (article.slug || article.id)" class="archive-image-trigger w-full sm:w-44 h-36 flex-shrink-0 rounded-lg overflow-hidden bg-stone-100" :aria-label="'Read article: ' + article.title">
+                        <article v-for="article in articles" :key="article.id" class="archive-item flex flex-col sm:flex-row gap-5 p-4 rounded-xl border border-stone-100 hover:border-stone-200 hover:shadow-sm transition-all bg-white" :class="{ 'no-image': !hasArticleImage(article.imageUrl) }" :data-article-id="article.id">
+                            <router-link v-if="hasArticleImage(article.imageUrl)" :to="'/article/' + (article.slug || article.id)" class="archive-image-trigger w-full sm:w-44 h-36 flex-shrink-0 rounded-lg overflow-hidden bg-stone-100" :aria-label="'Read article: ' + article.title">
                                 <div class="article-image archive-image w-full h-full">
-                                    <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 600 }) || '/images/maroon.jpg'" :alt="article.title" class="w-full h-full object-cover hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async">
+                                    <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 600 })" :alt="article.title" class="w-full h-full object-cover hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async">
                                 </div>
                             </router-link>
                             <div class="archive-item-copy flex flex-col justify-between flex-grow min-w-0">
@@ -336,7 +336,7 @@ onUnmounted(() => {
                                         </div>
                                         <FavoriteButton :article="article" compact />
                                     </div>
-                                    <h3 class="font-display font-bold text-base text-stone-900 line-clamp-2 mb-2">
+                                    <h3 class="font-display font-bold text-stone-900 line-clamp-2 mb-2">
                                         <router-link :to="'/article/' + (article.slug || article.id)" class="article-title-button">
                                             {{ article.title }}
                                         </router-link>
@@ -364,6 +364,7 @@ onUnmounted(() => {
                                         <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(article, $event)">
                                             <i class="fa-solid fa-share-nodes mr-1"></i> {{ Number(article.shares || 0).toLocaleString() }} shares
                                         </button>
+                                        <span class="article-favorite-count" title="Favorites"><i class="fa-regular fa-bookmark mr-1"></i> {{ Number(article.favorites || 0).toLocaleString() }}</span>
                                     </div>
                                 </div>
                             </div>

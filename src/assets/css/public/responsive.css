@@ -35,8 +35,8 @@
 }
 .article-byline .author-profile-link:hover { text-decoration: underline; }
 .article-stats { display: flex; align-items: center; flex-wrap: wrap; gap: 13px; margin-top: 11px; color: #7c6d73; font-size: 10px; font-weight: 700; }
-.article-like-count, .article-view-count, .article-share-button, .article-share-stat { display: inline-flex; align-items: center; gap: 5px; color: #7c6d73; font-weight: 700; }
-.article-like-count i, .article-view-count i, .article-share-stat i { color: #7c6d73; font-size: 11px; }
+.article-like-count, .article-view-count, .article-favorite-count, .article-share-button, .article-share-stat { display: inline-flex; align-items: center; gap: 5px; color: #7c6d73; font-weight: 700; }
+.article-like-count i, .article-view-count i, .article-favorite-count i, .article-share-stat i { color: #7c6d73; font-size: 11px; }
 
 /* Standard animated close/clear X controls across the public website */
 .public-site-shell button i.fa-xmark,

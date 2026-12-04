@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getPublicArticle, shareArticle } from '../../services/api.js';
-import { optimizeCloudinaryUrl } from '../../utils/image.js';
+import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
 import { formatCleanArticleContent } from '../../utils/articleContent.js';
 import { useSavedArticles } from '../../composables/useSavedArticles.js';
 import { useArticleView } from '../../composables/useArticleView.js';
@@ -245,9 +245,9 @@ onUnmounted(() => {
                     </p>
 
                     <!-- Cover Image Figure -->
-                    <figure class="modal-figure">
+                    <figure v-if="hasArticleImage(article.coverUrl)" class="modal-figure">
                         <div class="modal-image">
-                            <img :src="article.coverUrl || '/images/maroon.jpg'" :alt="article.coverImageTitle || article.title" loading="eager">
+                            <img :src="article.coverUrl" :alt="article.coverImageTitle || article.title" loading="eager">
                         </div>
                         <figcaption class="modal-caption">
                             <span>
@@ -299,6 +299,7 @@ onUnmounted(() => {
                             >
                                 <i :class="isArticleFavorited ? 'fa-solid fa-bookmark text-[#700f2b]' : 'fa-regular fa-bookmark'" aria-hidden="true"></i>
                                 <span>{{ isArticleFavorited ? 'Saved in Favorites' : 'Add to favorites?' }}</span>
+                                <span class="text-[11px] font-bold tabular-nums">({{ Number(article.favorites || 0).toLocaleString() }})</span>
                             </button>
                         </div>
                         <div>
@@ -316,10 +317,10 @@ onUnmounted(() => {
                             <p>Explore more campus stories selected for you.</p>
                         </div>
                         <div class="continue-reading-grid">
-                            <article v-for="rel in relatedArticles" :key="rel.id" class="continue-story-card" :data-article-id="rel.id">
-                                <router-link :to="'/article/' + (rel.slug || rel.id)" class="continue-story-image" :aria-label="'Read article: ' + rel.title">
+                            <article v-for="rel in relatedArticles" :key="rel.id" class="continue-story-card" :class="{ 'no-image': !hasArticleImage(rel.imageUrl) }" :data-article-id="rel.id">
+                                <router-link v-if="hasArticleImage(rel.imageUrl)" :to="'/article/' + (rel.slug || rel.id)" class="continue-story-image" :aria-label="'Read article: ' + rel.title">
                                     <div class="continue-story-thumb">
-                                        <img :src="optimizeCloudinaryUrl(rel.imageUrl, { width: 600 }) || '/images/maroon.jpg'" :alt="rel.title" loading="lazy" decoding="async">
+                                        <img :src="optimizeCloudinaryUrl(rel.imageUrl, { width: 600 })" :alt="rel.title" loading="lazy" decoding="async">
                                     </div>
                                 </router-link>
                                 <div class="continue-story-copy">
@@ -342,6 +343,7 @@ onUnmounted(() => {
                                         <span><i class="fa-regular fa-heart mr-1" aria-hidden="true"></i> {{ Number(rel.likes || 0).toLocaleString() }} likes</span>
                                         <span><i class="fa-regular fa-eye mr-1" aria-hidden="true"></i> {{ Number(rel.views || 0).toLocaleString() }} views</span>
                                         <span><i class="fa-solid fa-share-nodes mr-1" aria-hidden="true"></i> {{ Number(rel.shares || 0).toLocaleString() }} shares</span>
+                                        <span title="Favorites"><i class="fa-regular fa-bookmark mr-1" aria-hidden="true"></i> {{ Number(rel.favorites || 0).toLocaleString() }}</span>
                                     </div>
                                 </div>
                             </article>

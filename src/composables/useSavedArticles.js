@@ -1,5 +1,6 @@
 import { ref, computed } from 'vue';
 import { getPublicFavorites, likeArticle, favoriteArticle } from '../services/api.js';
+import { hasArticleImage } from '../utils/image.js';
 
 const SAVED_STORAGE_KEY = 'the_lens_reader_saved_v2';
 const LEGACY_FAVORITES_KEY = 'the_lens_reader_favorites_v1';
@@ -14,7 +15,7 @@ function normalizeArticleSnapshot(article) {
         title: article.title || 'Untitled Article',
         category: article.category?.name || article.category || 'The Lens',
         excerpt: article.excerpt || '',
-        imageUrl: article.imageUrl || article.coverUrl || '/images/maroon.jpg',
+        imageUrl: hasArticleImage(article.imageUrl || article.coverUrl) ? (article.imageUrl || article.coverUrl) : '',
         publishedAt: article.publishedAt || '',
         author: article.author?.name || article.author || 'The Lens Staff',
         authorId: article.author?.id ?? article.authorId ?? null,
@@ -123,9 +124,16 @@ export function useSavedArticles() {
             const next = [...favoriteItems.value];
             next.splice(idx, 1);
             favoriteItems.value = next;
+            if (article && typeof article === 'object') {
+                article.favorites = Math.max(0, Number(article.favorites || 0) - 1);
+            }
             persistSavedState();
         } else {
-            entry.favorites = Number(entry.favorites || 0) + 1;
+            const nextCount = Number(entry.favorites || 0) + 1;
+            entry.favorites = nextCount;
+            if (article && typeof article === 'object') {
+                article.favorites = nextCount;
+            }
             favoriteItems.value = [{ ...entry, savedAt: Date.now() }, ...favoriteItems.value];
             persistSavedState();
         }
@@ -136,6 +144,9 @@ export function useSavedArticles() {
                 .then((res) => {
                     if (res && res.favorites !== undefined) {
                         const updatedFavorites = Number(res.favorites);
+                        if (article && typeof article === 'object') {
+                            article.favorites = updatedFavorites;
+                        }
                         favoriteItems.value = favoriteItems.value.map((item) =>
                             matchesArticle(item, entry) ? { ...item, favorites: updatedFavorites } : item
                         );

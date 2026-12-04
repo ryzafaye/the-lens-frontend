@@ -4,8 +4,7 @@ import { useRouter } from 'vue-router';
 import PublicLayout from '../../layouts/PublicLayout.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicHome, shareArticle } from '../../services/api.js';
-import { optimizeCloudinaryUrl } from '../../utils/image.js';
-const maroonImg = '/images/maroon.jpg';
+import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
 
 const router = useRouter();
 
@@ -105,9 +104,9 @@ onMounted(() => {
                 <section class="home-feature-layout">
                     <div id="featured-article">
                         <article v-if="featuredArticle" class="featured-story" :data-article-id="featuredArticle.id">
-                            <router-link :to="'/article/' + (featuredArticle.slug || featuredArticle.id || '')" class="featured-image-trigger article-clickable" :aria-label="'Read article: ' + (featuredArticle.title || 'Featured Article')">
+                            <router-link v-if="hasArticleImage(featuredArticle.imageUrl)" :to="'/article/' + (featuredArticle.slug || featuredArticle.id || '')" class="featured-image-trigger article-clickable" :aria-label="'Read article: ' + (featuredArticle.title || 'Featured Article')">
                                 <div class="article-image featured-image">
-                                    <img :src="optimizeCloudinaryUrl(featuredArticle.imageUrl, { width: 1200 }) || maroonImg" :alt="featuredArticle.title || 'Featured Article'" loading="lazy" decoding="async">
+                                    <img :src="optimizeCloudinaryUrl(featuredArticle.imageUrl, { width: 1200 })" :alt="featuredArticle.title || 'Featured Article'" loading="lazy" decoding="async">
                                 </div>
                             </router-link>
                             <div class="article-meta">
@@ -147,6 +146,10 @@ onMounted(() => {
                                     <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
                                     <span>{{ Number(featuredArticle.shares || 0).toLocaleString() }} shares</span>
                                 </button>
+                                <span class="article-favorite-count" title="Favorites">
+                                    <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
+                                    <span>{{ Number(featuredArticle.favorites || 0).toLocaleString() }}</span>
+                                </span>
                                 <FavoriteButton :article="featuredArticle" show-label compact />
                             </div>
                         </article>
@@ -161,7 +164,7 @@ onMounted(() => {
                     <aside id="latest" class="latest-section">
                         <h2 class="section-label">LATEST RELEASES</h2>
                         <div id="latest-articles" class="space-y-7 mt-6">
-                            <article v-for="latest in latestArticles" :key="latest.id" class="latest-item" :data-article-id="latest.id">
+                            <article v-for="latest in latestArticles" :key="latest.id" class="latest-item" :class="{ 'no-image': !hasArticleImage(latest.imageUrl) }" :data-article-id="latest.id">
                                 <div class="latest-item-copy">
                                     <div class="flex items-center justify-between gap-2">
                                         <p class="latest-category">{{ latest.category || 'Campus' }}</p>
@@ -194,11 +197,14 @@ onMounted(() => {
                                         <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(latest, $event)">
                                             <i class="fa-solid fa-share-nodes"></i> <span>{{ Number(latest.shares || 0).toLocaleString() }} shares</span>
                                         </button>
+                                        <span class="article-favorite-count" title="Favorites">
+                                            <i class="fa-regular fa-bookmark"></i> <span>{{ Number(latest.favorites || 0).toLocaleString() }}</span>
+                                        </span>
                                     </div>
                                 </div>
-                                <router-link :to="'/article/' + (latest.slug || latest.id)" class="latest-image-trigger article-clickable" :aria-label="'Read article: ' + latest.title">
+                                <router-link v-if="hasArticleImage(latest.imageUrl)" :to="'/article/' + (latest.slug || latest.id)" class="latest-image-trigger article-clickable" :aria-label="'Read article: ' + latest.title">
                                     <div class="article-image latest-image">
-                                        <img :src="optimizeCloudinaryUrl(latest.imageUrl, { width: 500 }) || maroonImg" :alt="latest.title" loading="lazy" decoding="async">
+                                        <img :src="optimizeCloudinaryUrl(latest.imageUrl, { width: 500 })" :alt="latest.title" loading="lazy" decoding="async">
                                     </div>
                                 </router-link>
                             </article>
@@ -215,9 +221,9 @@ onMounted(() => {
                     </div>
                     <div id="more-articles" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                         <article v-for="story in moreStories" :key="story.id" class="story-card" :data-article-id="story.id">
-                            <router-link :to="'/article/' + (story.slug || story.id)" class="story-card-image-trigger article-clickable" :aria-label="'Read article: ' + story.title">
+                            <router-link v-if="hasArticleImage(story.imageUrl)" :to="'/article/' + (story.slug || story.id)" class="story-card-image-trigger article-clickable" :aria-label="'Read article: ' + story.title">
                                 <div class="article-image story-card-image">
-                                    <img :src="optimizeCloudinaryUrl(story.imageUrl, { width: 700 }) || maroonImg" :alt="story.title" loading="lazy" decoding="async">
+                                    <img :src="optimizeCloudinaryUrl(story.imageUrl, { width: 700 })" :alt="story.title" loading="lazy" decoding="async">
                                 </div>
                             </router-link>
                             <div class="flex items-center justify-between gap-2 mt-3">
@@ -256,6 +262,9 @@ onMounted(() => {
                                 <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(story, $event)">
                                     <i class="fa-solid fa-share-nodes"></i> <span>{{ Number(story.shares || 0).toLocaleString() }} shares</span>
                                 </button>
+                                <span class="article-favorite-count" title="Favorites">
+                                    <i class="fa-regular fa-bookmark"></i> <span>{{ Number(story.favorites || 0).toLocaleString() }}</span>
+                                </span>
                             </div>
                         </article>
                     </div>
@@ -268,10 +277,10 @@ onMounted(() => {
                         <router-link :to="'/category/' + section.slug" class="category-button">View all →</router-link>
                     </div>
                     <div class="category-grid">
-                        <article v-for="catArticle in section.articles" :key="catArticle.id" class="category-card" :data-article-id="catArticle.id">
-                            <router-link :to="'/article/' + (catArticle.slug || catArticle.id)" class="category-image-trigger article-clickable" :aria-label="'Read article: ' + catArticle.title">
+                        <article v-for="catArticle in section.articles" :key="catArticle.id" class="category-card" :class="{ 'no-image': !hasArticleImage(catArticle.imageUrl) }" :data-article-id="catArticle.id">
+                            <router-link v-if="hasArticleImage(catArticle.imageUrl)" :to="'/article/' + (catArticle.slug || catArticle.id)" class="category-image-trigger article-clickable" :aria-label="'Read article: ' + catArticle.title">
                                 <div class="article-image small-image">
-                                    <img :src="optimizeCloudinaryUrl(catArticle.imageUrl, { width: 700 }) || maroonImg" :alt="catArticle.title" loading="lazy" decoding="async">
+                                    <img :src="optimizeCloudinaryUrl(catArticle.imageUrl, { width: 700 })" :alt="catArticle.title" loading="lazy" decoding="async">
                                 </div>
                             </router-link>
                             <div class="category-card-copy">
@@ -311,6 +320,9 @@ onMounted(() => {
                                     <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(catArticle, $event)">
                                         <i class="fa-solid fa-share-nodes"></i> <span>{{ Number(catArticle.shares || 0).toLocaleString() }} shares</span>
                                     </button>
+                                    <span class="article-favorite-count" title="Favorites">
+                                        <i class="fa-regular fa-bookmark"></i> <span>{{ Number(catArticle.favorites || 0).toLocaleString() }}</span>
+                                    </span>
                                 </div>
                             </div>
                         </article>
