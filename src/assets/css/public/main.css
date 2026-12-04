@@ -137,3 +137,63 @@ button.article-title-button:hover {
     letter-spacing: 0em !important;
     line-height: 1.25 !important;
 }
+
+/* =====================================================
+   PUBLIC HEADLINE & EXCERPT LINE CLAMPING (WITH ELLIPSIS)
+   - Top headline: max 3 lines
+   - All other headlines: max 2 lines
+   - All excerpts: max 2 lines
+   ===================================================== */
+.public-site-shell .featured-title {
+    display: -webkit-box !important;
+    -webkit-box-orient: vertical !important;
+    -webkit-line-clamp: 3 !important;
+    line-clamp: 3 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+.public-site-shell .latest-title,
+.public-site-shell .story-card-title,
+.public-site-shell .category-card-title,
+.public-site-shell .category-list-title,
+.public-site-shell .archive-item h3,
+.public-site-shell .author-story-title,
+.article-reader-fullscreen .continue-story-copy h3 {
+    display: -webkit-box !important;
+    -webkit-box-orient: vertical !important;
+    -webkit-line-clamp: 2 !important;
+    line-clamp: 2 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+.public-site-shell .featured-excerpt,
+.public-site-shell .story-card-excerpt,
+.public-site-shell .category-card-excerpt,
+.public-site-shell .category-list-excerpt,
+.public-site-shell .archive-excerpt,
+.public-site-shell .author-story-excerpt,
+.article-reader-fullscreen .continue-story-excerpt {
+    display: -webkit-box !important;
+    -webkit-box-orient: vertical !important;
+    -webkit-line-clamp: 2 !important;
+    line-clamp: 2 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+/* Keep author byline readable (slightly larger than original 9-10px) */
+.public-site-shell .article-byline {
+    font-size: 12px !important;
+    line-height: 1.5 !important;
+}
+
+.public-site-shell .article-byline i {
+    font-size: 11px !important;
+}
+
+.public-site-shell .latest-item .article-byline,
+.public-site-shell .category-card .article-byline {
+    font-size: 11px !important;
+}

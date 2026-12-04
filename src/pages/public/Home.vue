@@ -172,7 +172,7 @@ onMounted(() => {
                                             {{ latest.title }}
                                         </router-link>
                                     </h3>
-                                    <p class="article-byline text-xs">
+                                    <p class="article-byline">
                                         <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
                                         <span>By 
                                             <template v-if="latest.author">
@@ -184,7 +184,7 @@ onMounted(() => {
                                             <strong v-else>The Lens Staff</strong>
                                         </span>
                                     </p>
-                                    <div class="article-stats text-xs">
+                                    <div class="article-stats">
                                         <span class="article-like-count">
                                             <i class="fa-regular fa-heart"></i> <span>{{ Number(latest.likes || 0).toLocaleString() }} likes</span>
                                         </span>
@@ -234,7 +234,7 @@ onMounted(() => {
                                 </router-link>
                             </h3>
                             <p class="story-card-excerpt">{{ story.excerpt }}</p>
-                            <p class="article-byline text-xs">
+                            <p class="article-byline">
                                 <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
                                 <span>By 
                                     <template v-if="story.author">
@@ -246,7 +246,7 @@ onMounted(() => {
                                     <strong v-else>The Lens Staff</strong>
                                 </span>
                             </p>
-                            <div class="article-stats text-xs">
+                            <div class="article-stats">
                                 <span class="article-like-count">
                                     <i class="fa-regular fa-heart"></i> <span>{{ Number(story.likes || 0).toLocaleString() }} likes</span>
                                 </span>
@@ -289,7 +289,7 @@ onMounted(() => {
                                     </router-link>
                                 </h3>
                                 <p class="category-card-excerpt">{{ catArticle.excerpt }}</p>
-                                <p class="article-byline text-xs">
+                                <p class="article-byline">
                                     <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
                                     <span>By 
                                         <template v-if="catArticle.author">
@@ -301,7 +301,7 @@ onMounted(() => {
                                         <strong v-else>The Lens Staff</strong>
                                     </span>
                                 </p>
-                                <div class="article-stats text-xs">
+                                <div class="article-stats">
                                     <span class="article-like-count">
                                         <i class="fa-regular fa-heart"></i> <span>{{ Number(catArticle.likes || 0).toLocaleString() }} likes</span>
                                     </span>
