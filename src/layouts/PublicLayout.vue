@@ -232,7 +232,7 @@ watch(() => route?.path, () => {
                                     <select id="category-select" v-model="categoryFilter" class="archive-select">
                                         <option value="All">All categories</option>
                                         <option value="News">News</option>
-                                        <option value="Feature">Features</option>
+                                        <option value="Feature">Feature</option>
                                         <option value="Opinion">Opinion</option>
                                         <option value="Science & Technology">Science &amp; Technology</option>
                                         <option value="Literature">Literature</option>
@@ -315,7 +315,7 @@ watch(() => route?.path, () => {
                             <router-link to="/category/news" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/news') || route?.path === '/news' }">News</router-link>
                         </li>
                         <li>
-                            <router-link to="/category/feature" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/feature') || route?.path === '/features' }">Features</router-link>
+                            <router-link to="/category/feature" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/feature') || route?.path === '/features' }">Feature</router-link>
                         </li>
                         <li>
                             <router-link to="/category/opinion" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/opinion') || route?.path === '/opinion' }">Opinion</router-link>
@@ -389,7 +389,7 @@ watch(() => route?.path, () => {
                     <h3 class="footer-heading text-sm font-semibold text-white uppercase tracking-wider mb-3">Explore</h3>
                     <div class="flex flex-col space-y-2 text-xs text-stone-400">
                         <router-link to="/category/news" class="footer-link hover:text-white transition-colors">News</router-link>
-                        <router-link to="/category/feature" class="footer-link hover:text-white transition-colors">Features</router-link>
+                        <router-link to="/category/feature" class="footer-link hover:text-white transition-colors">Feature</router-link>
                         <router-link to="/category/opinion" class="footer-link hover:text-white transition-colors">Opinion</router-link>
                         <router-link to="/category/science-technology" class="footer-link hover:text-white transition-colors">Science &amp; Technology</router-link>
                         <router-link to="/category/literature" class="footer-link hover:text-white transition-colors">Literature</router-link>

@@ -320,8 +320,8 @@ onUnmounted(() => {
                 <!-- Archived Articles Grid -->
                 <template v-else>
                     <div id="archive-articles" class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-8">
-                        <article v-for="article in articles" :key="article.id" class="archive-item flex flex-col sm:flex-row gap-5 p-4 rounded-xl border border-stone-100 hover:border-stone-200 hover:shadow-sm transition-all bg-white" :class="{ 'no-image': !hasArticleImage(article.imageUrl) }" :data-article-id="article.id">
-                            <router-link v-if="hasArticleImage(article.imageUrl)" :to="'/article/' + (article.slug || article.id)" class="archive-image-trigger w-full sm:w-44 h-36 flex-shrink-0 rounded-lg overflow-hidden bg-stone-100" :aria-label="'Read article: ' + article.title">
+                        <article v-for="article in articles" :key="article.id" class="archive-item p-4 rounded-xl border border-stone-100 hover:border-stone-200 hover:shadow-sm transition-all bg-white" :class="{ 'no-image': !hasArticleImage(article.imageUrl) }" :data-article-id="article.id">
+                            <router-link v-if="hasArticleImage(article.imageUrl)" :to="'/article/' + (article.slug || article.id)" class="archive-image-trigger rounded-lg overflow-hidden bg-stone-100" :aria-label="'Read article: ' + article.title">
                                 <div class="article-image archive-image w-full h-full">
                                     <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 600 })" :alt="article.title" class="w-full h-full object-cover hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async">
                                 </div>
@@ -341,9 +341,6 @@ onUnmounted(() => {
                                             {{ article.title }}
                                         </router-link>
                                     </h3>
-                                    <p class="archive-excerpt text-xs text-stone-500 line-clamp-2 mb-3">
-                                        {{ article.excerpt }}
-                                    </p>
                                 </div>
                                 <div>
                                     <p class="article-byline mb-2">
@@ -359,12 +356,12 @@ onUnmounted(() => {
                                         </span>
                                     </p>
                                     <div class="article-stats flex items-center gap-4 text-[11px] text-[#7c6d73] font-bold">
-                                        <span class="article-like-count"><i class="fa-regular fa-heart mr-1"></i> {{ Number(article.likes || 0).toLocaleString() }} likes</span>
-                                        <span class="article-view-count"><i class="fa-regular fa-eye mr-1"></i> {{ Number(article.views || 0).toLocaleString() }} views</span>
-                                        <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(article, $event)">
-                                            <i class="fa-solid fa-share-nodes mr-1"></i> {{ Number(article.shares || 0).toLocaleString() }} shares
+                                        <span class="article-like-count" :title="Number(article.likes || 0) === 1 ? '1 like' : `${Number(article.likes || 0).toLocaleString()} likes`"><i class="fa-regular fa-heart mr-1"></i> {{ Number(article.likes || 0).toLocaleString() }}</span>
+                                        <span class="article-view-count" :title="Number(article.views || 0) === 1 ? '1 view' : `${Number(article.views || 0).toLocaleString()} views`"><i class="fa-regular fa-eye mr-1"></i> {{ Number(article.views || 0).toLocaleString() }}</span>
+                                        <button type="button" class="article-share-button" :title="Number(article.shares || 0) === 1 ? '1 share — Copy article link' : `${Number(article.shares || 0).toLocaleString()} shares — Copy article link`" @click="handleShare(article, $event)">
+                                            <i class="fa-solid fa-share-nodes mr-1"></i> {{ Number(article.shares || 0).toLocaleString() }}
                                         </button>
-                                        <span class="article-favorite-count" title="Favorites"><i class="fa-regular fa-bookmark mr-1"></i> {{ Number(article.favorites || 0).toLocaleString() }}</span>
+                                        <span class="article-favorite-count" :title="Number(article.favorites || 0) === 1 ? '1 favorite' : `${Number(article.favorites || 0).toLocaleString()} favorites`"><i class="fa-regular fa-bookmark mr-1"></i> {{ Number(article.favorites || 0).toLocaleString() }}</span>
                                     </div>
                                 </div>
                             </div>

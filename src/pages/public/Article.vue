@@ -33,12 +33,36 @@ function showCopyNotice(msg) {
     }, 2500);
 }
 
-function closeArticleReader() {
-    if (window.history.length > 1) {
-        router.back();
-    } else {
-        router.push('/');
+const RETURN_PATH_KEY = 'lens_article_return_path';
+
+function rememberNonArticleReturnPath() {
+    try {
+        const backPath = window.history.state?.back;
+        if (typeof backPath === 'string' && backPath.startsWith('/') && !backPath.startsWith('/article/')) {
+            sessionStorage.setItem(RETURN_PATH_KEY, backPath);
+        }
+    } catch {
+        // Ignore storage errors in private browsing
     }
+}
+
+function closeArticleReader() {
+    const backPath = window.history.state?.back;
+    if (typeof backPath === 'string' && backPath.startsWith('/') && !backPath.startsWith('/article/')) {
+        router.back();
+        return;
+    }
+
+    let fallbackPath = '/';
+    try {
+        const savedPath = sessionStorage.getItem(RETURN_PATH_KEY);
+        if (savedPath && savedPath.startsWith('/') && !savedPath.startsWith('/article/')) {
+            fallbackPath = savedPath;
+        }
+    } catch {
+        // Fallback to home
+    }
+    router.push(fallbackPath);
 }
 
 function handleKeydown(e) {
@@ -115,10 +139,13 @@ async function fetchArticle() {
 }
 
 watch(() => route.params.slug, () => {
+    const container = document.getElementById('article-reader-container');
+    if (container) container.scrollTop = 0;
     fetchArticle();
 });
 
 onMounted(() => {
+    rememberNonArticleReturnPath();
     fetchArticle();
     window.addEventListener('keydown', handleKeydown);
     const container = document.getElementById('article-reader-container');
@@ -269,10 +296,10 @@ onUnmounted(() => {
                     <!-- Engagement & Sharing Row: Views -> Like -> Share -> Add to favorites? -->
                     <div class="modal-engagement-row flex flex-wrap items-center justify-between gap-4">
                         <div class="article-stats !mt-0 flex flex-wrap items-center gap-3 sm:gap-4">
-                            <span class="article-view-count flex items-center gap-1.5" title="Views">
+                            <span class="article-view-count flex items-center gap-1.5" :title="Number(article.views || 0) === 1 ? '1 view' : `${Number(article.views || 0).toLocaleString()} views`">
                                 <i class="fa-regular fa-eye text-[#7c6d73]" aria-hidden="true"></i>
                                 <strong class="font-bold text-[#7c6d73]">{{ Number(article.views || 0).toLocaleString() }}</strong>
-                                <span class="stat-label text-xs text-[#7c6d73] font-bold">views</span>
+                                <span class="stat-label text-xs text-[#7c6d73] font-bold">{{ Number(article.views || 0) === 1 ? 'view' : 'views' }}</span>
                             </span>
                             <button
                                 type="button"
@@ -318,7 +345,7 @@ onUnmounted(() => {
                         </div>
                         <div class="continue-reading-grid">
                             <article v-for="rel in relatedArticles" :key="rel.id" class="continue-story-card" :class="{ 'no-image': !hasArticleImage(rel.imageUrl) }" :data-article-id="rel.id">
-                                <router-link v-if="hasArticleImage(rel.imageUrl)" :to="'/article/' + (rel.slug || rel.id)" class="continue-story-image" :aria-label="'Read article: ' + rel.title">
+                                <router-link v-if="hasArticleImage(rel.imageUrl)" :to="'/article/' + (rel.slug || rel.id)" replace class="continue-story-image" :aria-label="'Read article: ' + rel.title">
                                     <div class="continue-story-thumb">
                                         <img :src="optimizeCloudinaryUrl(rel.imageUrl, { width: 600 })" :alt="rel.title" loading="lazy" decoding="async">
                                     </div>
@@ -332,18 +359,27 @@ onUnmounted(() => {
                                         <FavoriteButton :article="rel" compact />
                                     </div>
                                     <h3>
-                                        <router-link :to="'/article/' + (rel.slug || rel.id)" class="continue-story-title">
+                                        <router-link :to="'/article/' + (rel.slug || rel.id)" replace class="continue-story-title">
                                             {{ rel.title }}
                                         </router-link>
                                     </h3>
-                                    <p class="continue-story-excerpt">
-                                        {{ rel.excerpt || 'Read more from The Lens.' }}
+                                    <p class="article-byline continue-story-byline">
+                                        <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
+                                        <span>By
+                                            <template v-if="rel.author">
+                                                <router-link v-if="rel.authorId" class="author-profile-link" :to="'/author/' + rel.authorId">
+                                                    {{ rel.author }}
+                                                </router-link>
+                                                <span v-else class="author-name-label">{{ rel.author }}</span>
+                                            </template>
+                                            <strong v-else class="author-name-label">The Lens Staff</strong>
+                                        </span>
                                     </p>
                                     <div class="continue-story-meta font-bold text-[#7c6d73]">
-                                        <span><i class="fa-regular fa-heart mr-1" aria-hidden="true"></i> {{ Number(rel.likes || 0).toLocaleString() }} likes</span>
-                                        <span><i class="fa-regular fa-eye mr-1" aria-hidden="true"></i> {{ Number(rel.views || 0).toLocaleString() }} views</span>
-                                        <span><i class="fa-solid fa-share-nodes mr-1" aria-hidden="true"></i> {{ Number(rel.shares || 0).toLocaleString() }} shares</span>
-                                        <span title="Favorites"><i class="fa-regular fa-bookmark mr-1" aria-hidden="true"></i> {{ Number(rel.favorites || 0).toLocaleString() }}</span>
+                                        <span :title="Number(rel.likes || 0) === 1 ? '1 like' : `${Number(rel.likes || 0).toLocaleString()} likes`"><i class="fa-regular fa-heart mr-1" aria-hidden="true"></i> {{ Number(rel.likes || 0).toLocaleString() }}</span>
+                                        <span :title="Number(rel.views || 0) === 1 ? '1 view' : `${Number(rel.views || 0).toLocaleString()} views`"><i class="fa-regular fa-eye mr-1" aria-hidden="true"></i> {{ Number(rel.views || 0).toLocaleString() }}</span>
+                                        <span :title="Number(rel.shares || 0) === 1 ? '1 share' : `${Number(rel.shares || 0).toLocaleString()} shares`"><i class="fa-solid fa-share-nodes mr-1" aria-hidden="true"></i> {{ Number(rel.shares || 0).toLocaleString() }}</span>
+                                        <span :title="Number(rel.favorites || 0) === 1 ? '1 favorite' : `${Number(rel.favorites || 0).toLocaleString()} favorites`"><i class="fa-regular fa-bookmark mr-1" aria-hidden="true"></i> {{ Number(rel.favorites || 0).toLocaleString() }}</span>
                                     </div>
                                 </div>
                             </article>

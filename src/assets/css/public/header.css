@@ -459,7 +459,7 @@ body.archive-page .header-utility-links,
     .brand-lockup { grid-column: 2; grid-row: 1; gap: 10px; min-width: 0; }
     .site-logo { width: 44px; height: 44px; }
     .brand-name { font-size: 22px; }
-    .brand-tagline { margin-top: 3px; font-size: 9px; letter-spacing: .01em; }
+    .brand-tagline { margin-top: 3px; font-size: 10.5px; letter-spacing: .01em; }
     .menu-glyph { display: block; font-family: Arial, sans-serif; font-size: 21px; line-height: 1; }
     .close-glyph { display: block; font-family: Arial, sans-serif; font-size: 27px; font-weight: 400; line-height: 1; }
     .search-shell { grid-column: 1 / -1; grid-row: 2; }
@@ -556,9 +556,9 @@ body.archive-page .header-utility-links,
     .top-bar-details { display: contents; }
     .top-bar-details > .top-bar-divider,
     .campus-name { display: none !important; }
-    .top-bar-item { grid-column: 1; grid-row: 1; font-size: 9px; letter-spacing: .01em; }
-    .top-bar-actions { margin-top: 0; gap: 5px; }
-    .member-login-btn { padding: 4px 7px; font-size: 9px; }
+    .top-bar-item { grid-column: 1; grid-row: 1; font-size: 11px; letter-spacing: .01em; }
+    .top-bar-actions { margin-top: 0; gap: 6px; }
+    .member-login-btn { min-height: 34px; padding: 5px 10px; font-size: 11px; }
     .top-bar-actions > .top-bar-divider { display: none; }
     .top-bar-actions > .instagram-link,
     .top-bar-actions > .facebook-link,

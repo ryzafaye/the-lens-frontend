@@ -120,7 +120,6 @@ onMounted(() => {
                                 </router-link>
                             </h2>
                             <div class="featured-divider"></div>
-                            <p class="featured-excerpt">{{ featuredArticle.excerpt || '' }}</p>
                             <p class="article-byline">
                                 <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
                                 <span>By 
@@ -134,19 +133,19 @@ onMounted(() => {
                                 </span>
                             </p>
                             <div class="article-stats" aria-label="Article engagement">
-                                <span class="article-like-count" title="Likes">
+                                <span class="article-like-count" :title="Number(featuredArticle.likes || 0) === 1 ? '1 like' : `${Number(featuredArticle.likes || 0).toLocaleString()} likes`">
                                     <i class="fa-regular fa-heart" aria-hidden="true"></i>
-                                    <span>{{ Number(featuredArticle.likes || 0).toLocaleString() }} likes</span>
+                                    <span>{{ Number(featuredArticle.likes || 0).toLocaleString() }}</span>
                                 </span>
-                                <span class="article-view-count" title="Views">
+                                <span class="article-view-count" :title="Number(featuredArticle.views || 0) === 1 ? '1 view' : `${Number(featuredArticle.views || 0).toLocaleString()} views`">
                                     <i class="fa-regular fa-eye" aria-hidden="true"></i>
-                                    <span>{{ Number(featuredArticle.views || 0).toLocaleString() }} views</span>
+                                    <span>{{ Number(featuredArticle.views || 0).toLocaleString() }}</span>
                                 </span>
-                                <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(featuredArticle, $event)">
+                                <button type="button" class="article-share-button" :title="Number(featuredArticle.shares || 0) === 1 ? '1 share — Copy article link' : `${Number(featuredArticle.shares || 0).toLocaleString()} shares — Copy article link`" @click="handleShare(featuredArticle, $event)">
                                     <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
-                                    <span>{{ Number(featuredArticle.shares || 0).toLocaleString() }} shares</span>
+                                    <span>{{ Number(featuredArticle.shares || 0).toLocaleString() }}</span>
                                 </button>
-                                <span class="article-favorite-count" title="Favorites">
+                                <span class="article-favorite-count" :title="Number(featuredArticle.favorites || 0) === 1 ? '1 favorite' : `${Number(featuredArticle.favorites || 0).toLocaleString()} favorites`">
                                     <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
                                     <span>{{ Number(featuredArticle.favorites || 0).toLocaleString() }}</span>
                                 </span>
@@ -188,16 +187,16 @@ onMounted(() => {
                                         </span>
                                     </p>
                                     <div class="article-stats">
-                                        <span class="article-like-count">
-                                            <i class="fa-regular fa-heart"></i> <span>{{ Number(latest.likes || 0).toLocaleString() }} likes</span>
+                                        <span class="article-like-count" :title="Number(latest.likes || 0) === 1 ? '1 like' : `${Number(latest.likes || 0).toLocaleString()} likes`">
+                                            <i class="fa-regular fa-heart"></i> <span>{{ Number(latest.likes || 0).toLocaleString() }}</span>
                                         </span>
-                                        <span class="article-view-count">
-                                            <i class="fa-regular fa-eye"></i> <span>{{ Number(latest.views || 0).toLocaleString() }} views</span>
+                                        <span class="article-view-count" :title="Number(latest.views || 0) === 1 ? '1 view' : `${Number(latest.views || 0).toLocaleString()} views`">
+                                            <i class="fa-regular fa-eye"></i> <span>{{ Number(latest.views || 0).toLocaleString() }}</span>
                                         </span>
-                                        <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(latest, $event)">
-                                            <i class="fa-solid fa-share-nodes"></i> <span>{{ Number(latest.shares || 0).toLocaleString() }} shares</span>
+                                        <button type="button" class="article-share-button" :title="Number(latest.shares || 0) === 1 ? '1 share — Copy article link' : `${Number(latest.shares || 0).toLocaleString()} shares — Copy article link`" @click="handleShare(latest, $event)">
+                                            <i class="fa-solid fa-share-nodes"></i> <span>{{ Number(latest.shares || 0).toLocaleString() }}</span>
                                         </button>
-                                        <span class="article-favorite-count" title="Favorites">
+                                        <span class="article-favorite-count" :title="Number(latest.favorites || 0) === 1 ? '1 favorite' : `${Number(latest.favorites || 0).toLocaleString()} favorites`">
                                             <i class="fa-regular fa-bookmark"></i> <span>{{ Number(latest.favorites || 0).toLocaleString() }}</span>
                                         </span>
                                     </div>
@@ -239,7 +238,6 @@ onMounted(() => {
                                     {{ story.title }}
                                 </router-link>
                             </h3>
-                            <p class="story-card-excerpt">{{ story.excerpt }}</p>
                             <p class="article-byline">
                                 <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
                                 <span>By 
@@ -253,16 +251,16 @@ onMounted(() => {
                                 </span>
                             </p>
                             <div class="article-stats">
-                                <span class="article-like-count">
-                                    <i class="fa-regular fa-heart"></i> <span>{{ Number(story.likes || 0).toLocaleString() }} likes</span>
+                                <span class="article-like-count" :title="Number(story.likes || 0) === 1 ? '1 like' : `${Number(story.likes || 0).toLocaleString()} likes`">
+                                    <i class="fa-regular fa-heart"></i> <span>{{ Number(story.likes || 0).toLocaleString() }}</span>
                                 </span>
-                                <span class="article-view-count">
-                                    <i class="fa-regular fa-eye"></i> <span>{{ Number(story.views || 0).toLocaleString() }} views</span>
+                                <span class="article-view-count" :title="Number(story.views || 0) === 1 ? '1 view' : `${Number(story.views || 0).toLocaleString()} views`">
+                                    <i class="fa-regular fa-eye"></i> <span>{{ Number(story.views || 0).toLocaleString() }}</span>
                                 </span>
-                                <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(story, $event)">
-                                    <i class="fa-solid fa-share-nodes"></i> <span>{{ Number(story.shares || 0).toLocaleString() }} shares</span>
+                                <button type="button" class="article-share-button" :title="Number(story.shares || 0) === 1 ? '1 share — Copy article link' : `${Number(story.shares || 0).toLocaleString()} shares — Copy article link`" @click="handleShare(story, $event)">
+                                    <i class="fa-solid fa-share-nodes"></i> <span>{{ Number(story.shares || 0).toLocaleString() }}</span>
                                 </button>
-                                <span class="article-favorite-count" title="Favorites">
+                                <span class="article-favorite-count" :title="Number(story.favorites || 0) === 1 ? '1 favorite' : `${Number(story.favorites || 0).toLocaleString()} favorites`">
                                     <i class="fa-regular fa-bookmark"></i> <span>{{ Number(story.favorites || 0).toLocaleString() }}</span>
                                 </span>
                             </div>
@@ -297,7 +295,6 @@ onMounted(() => {
                                         {{ catArticle.title }}
                                     </router-link>
                                 </h3>
-                                <p class="category-card-excerpt">{{ catArticle.excerpt }}</p>
                                 <p class="article-byline">
                                     <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
                                     <span>By 
@@ -311,16 +308,16 @@ onMounted(() => {
                                     </span>
                                 </p>
                                 <div class="article-stats">
-                                    <span class="article-like-count">
-                                        <i class="fa-regular fa-heart"></i> <span>{{ Number(catArticle.likes || 0).toLocaleString() }} likes</span>
+                                    <span class="article-like-count" :title="Number(catArticle.likes || 0) === 1 ? '1 like' : `${Number(catArticle.likes || 0).toLocaleString()} likes`">
+                                        <i class="fa-regular fa-heart"></i> <span>{{ Number(catArticle.likes || 0).toLocaleString() }}</span>
                                     </span>
-                                    <span class="article-view-count">
-                                        <i class="fa-regular fa-eye"></i> <span>{{ Number(catArticle.views || 0).toLocaleString() }} views</span>
+                                    <span class="article-view-count" :title="Number(catArticle.views || 0) === 1 ? '1 view' : `${Number(catArticle.views || 0).toLocaleString()} views`">
+                                        <i class="fa-regular fa-eye"></i> <span>{{ Number(catArticle.views || 0).toLocaleString() }}</span>
                                     </span>
-                                    <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(catArticle, $event)">
-                                        <i class="fa-solid fa-share-nodes"></i> <span>{{ Number(catArticle.shares || 0).toLocaleString() }} shares</span>
+                                    <button type="button" class="article-share-button" :title="Number(catArticle.shares || 0) === 1 ? '1 share — Copy article link' : `${Number(catArticle.shares || 0).toLocaleString()} shares — Copy article link`" @click="handleShare(catArticle, $event)">
+                                        <i class="fa-solid fa-share-nodes"></i> <span>{{ Number(catArticle.shares || 0).toLocaleString() }}</span>
                                     </button>
-                                    <span class="article-favorite-count" title="Favorites">
+                                    <span class="article-favorite-count" :title="Number(catArticle.favorites || 0) === 1 ? '1 favorite' : `${Number(catArticle.favorites || 0).toLocaleString()} favorites`">
                                         <i class="fa-regular fa-bookmark"></i> <span>{{ Number(catArticle.favorites || 0).toLocaleString() }}</span>
                                     </span>
                                 </div>

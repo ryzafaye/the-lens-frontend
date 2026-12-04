@@ -208,16 +208,12 @@ onMounted(() => {
                                         </router-link>
                                     </h3>
 
-                                    <p class="author-story-excerpt">
-                                        {{ article.excerpt || 'Read this campus report published by The Lens Publication.' }}
-                                    </p>
-
-                                    <div class="author-story-footer">
+                                    <div class="author-story-footer mt-auto">
                                         <div class="story-footer-stats font-bold text-[#7c6d73]">
-                                            <span><i class="fa-regular fa-heart" aria-hidden="true"></i> {{ Number(article.likes || 0).toLocaleString() }} likes</span>
-                                            <span><i class="fa-regular fa-eye" aria-hidden="true"></i> {{ Number(article.views || 0).toLocaleString() }} views</span>
-                                            <span><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ Number(article.shares || 0).toLocaleString() }} shares</span>
-                                            <span title="Favorites"><i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ Number(article.favorites || 0).toLocaleString() }}</span>
+                                            <span :title="Number(article.likes || 0) === 1 ? '1 like' : `${Number(article.likes || 0).toLocaleString()} likes`"><i class="fa-regular fa-heart" aria-hidden="true"></i> {{ Number(article.likes || 0).toLocaleString() }}</span>
+                                            <span :title="Number(article.views || 0) === 1 ? '1 view' : `${Number(article.views || 0).toLocaleString()} views`"><i class="fa-regular fa-eye" aria-hidden="true"></i> {{ Number(article.views || 0).toLocaleString() }}</span>
+                                            <span :title="Number(article.shares || 0) === 1 ? '1 share' : `${Number(article.shares || 0).toLocaleString()} shares`"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ Number(article.shares || 0).toLocaleString() }}</span>
+                                            <span :title="Number(article.favorites || 0) === 1 ? '1 favorite' : `${Number(article.favorites || 0).toLocaleString()} favorites`"><i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ Number(article.favorites || 0).toLocaleString() }}</span>
                                         </div>
                                         <router-link :to="'/article/' + (article.slug || article.id)" class="read-story-link" :aria-label="'Read full article ' + article.title">
                                             <span>Read Dispatch</span>
