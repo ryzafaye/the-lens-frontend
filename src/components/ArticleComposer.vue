@@ -493,7 +493,14 @@ async function loadWorkspace(draftId = null) {
 
         categories.value = Array.isArray(data?.categories) ? data.categories : [];
         usersList.value = Array.isArray(data?.users) ? data.users : [];
-        drafts.value = Array.isArray(data?.drafts) ? data.drafts : [];
+        const rawDrafts = Array.isArray(data?.drafts) ? data.drafts : [];
+        drafts.value = isOfficer.value
+            ? rawDrafts
+            : rawDrafts.filter((d) => {
+                const statusLower = String(d?.status || '').trim().toLowerCase();
+                const hasRemarks = Boolean(String(d?.remarks || '').trim());
+                return !d?.isForRevision && !hasRemarks && !statusLower.includes('revision');
+            });
 
         if (selectedAuthorIds.value.length === 0 && defaultUserId.value) {
             selectedAuthorIds.value = [defaultUserId.value];
