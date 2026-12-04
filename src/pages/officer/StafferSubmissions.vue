@@ -724,6 +724,67 @@ onMounted(() => {
 .edit-rich-body { min-height: 440px; padding: 18px 20px; outline: none; font-family: 'DM Sans', sans-serif !important; font-size: 1.05rem !important; line-height: 1.75 !important; color: #1f2937 !important; text-align: justify; text-justify: inter-word; }
 .edit-rich-body :deep(p),
 .edit-rich-body :deep(div) { margin: 0 !important; padding: 0 !important; line-height: inherit !important; min-height: 1.75em; text-align: justify; text-justify: inter-word; }
+.edit-rich-body :deep(h2),
+.viewer-html-body :deep(h2) { font-size: 1.4rem !important; font-weight: 700 !important; line-height: 1.3 !important; margin: 1.2em 0 0.5em !important; }
+.edit-rich-body :deep(h3),
+.viewer-html-body :deep(h3) { font-size: 1.2rem !important; font-weight: 700 !important; line-height: 1.35 !important; margin: 1em 0 0.45em !important; }
+.edit-rich-body :deep(blockquote),
+.viewer-html-body :deep(blockquote) { border-left: 3px solid #5c0a18 !important; padding: 10px 16px !important; font-style: italic !important; color: #475467 !important; margin: 14px 0 !important; background-color: #fafbfc !important; border-radius: 0 6px 6px 0 !important; }
+.edit-rich-body :deep(ul),
+.viewer-html-body :deep(ul) { list-style-type: disc !important; list-style-position: outside !important; padding-left: 28px !important; margin: 10px 0 14px !important; }
+.edit-rich-body :deep(ul ul),
+.viewer-html-body :deep(ul ul) { list-style-type: circle !important; margin: 4px 0 !important; }
+.edit-rich-body :deep(ul ul ul),
+.viewer-html-body :deep(ul ul ul) { list-style-type: square !important; }
+.edit-rich-body :deep(ol),
+.viewer-html-body :deep(ol) { list-style-type: decimal !important; list-style-position: outside !important; padding-left: 28px !important; margin: 10px 0 14px !important; }
+.edit-rich-body :deep(ol ol),
+.viewer-html-body :deep(ol ol) { list-style-type: lower-alpha !important; margin: 4px 0 !important; }
+.edit-rich-body :deep(ol ol ol),
+.viewer-html-body :deep(ol ol ol) { list-style-type: lower-roman !important; }
+.edit-rich-body :deep(ol[type="a"]),
+.viewer-html-body :deep(ol[type="a"]) { list-style-type: lower-alpha !important; }
+.edit-rich-body :deep(ol[type="A"]),
+.viewer-html-body :deep(ol[type="A"]) { list-style-type: upper-alpha !important; }
+.edit-rich-body :deep(ol[type="i"]),
+.viewer-html-body :deep(ol[type="i"]) { list-style-type: lower-roman !important; }
+.edit-rich-body :deep(ol[type="I"]),
+.viewer-html-body :deep(ol[type="I"]) { list-style-type: upper-roman !important; }
+.edit-rich-body :deep(li),
+.viewer-html-body :deep(li) { display: list-item !important; list-style: inherit !important; margin-bottom: 5px !important; text-align: left !important; }
+.edit-rich-body :deep(li > p),
+.edit-rich-body :deep(li > div),
+.viewer-html-body :deep(li > p),
+.viewer-html-body :deep(li > div) { margin: 0 !important; padding: 0 !important; min-height: 0 !important; text-align: left !important; }
+.edit-rich-body :deep(strong),
+.edit-rich-body :deep(b),
+.viewer-html-body :deep(strong),
+.viewer-html-body :deep(b) { font-weight: 700 !important; }
+.edit-rich-body :deep(em),
+.edit-rich-body :deep(i),
+.viewer-html-body :deep(em),
+.viewer-html-body :deep(i) { font-style: italic !important; }
+.edit-rich-body :deep(u),
+.viewer-html-body :deep(u) { text-decoration: underline !important; }
+.edit-rich-body :deep(s),
+.edit-rich-body :deep(del),
+.edit-rich-body :deep(strike),
+.viewer-html-body :deep(s),
+.viewer-html-body :deep(del) { text-decoration: line-through !important; }
+.edit-rich-body :deep(sub),
+.viewer-html-body :deep(sub) { vertical-align: sub !important; font-size: 0.78em !important; }
+.edit-rich-body :deep(sup),
+.viewer-html-body :deep(sup) { vertical-align: super !important; font-size: 0.78em !important; }
+.edit-rich-body :deep(hr),
+.viewer-html-body :deep(hr) { border: none !important; border-top: 1px solid #d0d5dd !important; margin: 16px 0 !important; }
+.edit-rich-body :deep(a),
+.viewer-html-body :deep(a) { color: #5c0a18 !important; text-decoration: underline !important; }
+.edit-rich-body :deep(*),
+.viewer-html-body :deep(*) { font-family: 'DM Sans', sans-serif !important; color: inherit !important; background-color: transparent !important; }
+.edit-rich-body :deep(:is(h1, h2, h3, h4)),
+.edit-rich-body :deep(:is(h1, h2, h3, h4) *),
+.viewer-html-body :deep(:is(h1, h2, h3, h4)),
+.viewer-html-body :deep(:is(h1, h2, h3, h4) *) { font-family: 'Merriweather', Georgia, serif !important; color: #101828 !important; }
 
 .req-star { color: #dc2626; }
 .edit-input.field-invalid { border-color: #dc2626 !important; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12) !important; }

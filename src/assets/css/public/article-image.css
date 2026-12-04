@@ -1,6 +1,6 @@
 /* =====================================================
    THE LENS - ARTICLE IMAGE & COVER FRAMES
-   Responsive, non-cropping cover frames with rich maroon
+   Responsive, non-cropping cover frames with clean white
    matte containment for pubmats, cartoons, and photography.
    ===================================================== */
 
@@ -10,8 +10,8 @@
     justify-content: center;
     overflow: hidden;
     width: 100%;
-    background: #f4f1f2;
-    background-color: #f4f1f2;
+    background: #ffffff;
+    background-color: #ffffff;
     color: white;
     border-radius: 8px;
     position: relative;

@@ -1,8 +1,9 @@
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue';
+import { ref, computed, onMounted, nextTick, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import PortalLayout from '../../layouts/PortalLayout.vue';
 import { getUser, updateProfileInfo, updatePassword } from '../../services/api.js';
-import { setAuthUser } from '../../stores/auth.js';
+import { setAuthUser, useAuthStore } from '../../stores/auth.js';
 import { optimizeCloudinaryUrl, resolveUserAvatar } from '../../utils/image.js';
 import {
     validateEmail,
@@ -18,6 +19,8 @@ import { confirmAction, showToast as globalShowToast } from '../../utils/modal.j
 import '../../assets/css/shared-profile-settings.css';
 
 // State
+const route = useRoute();
+const authStore = useAuthStore();
 const isLoading = ref(true);
 
 // Input DOM refs
@@ -396,6 +399,12 @@ async function handleUpdatePassword() {
             new_password_confirmation: confirmPassword.value,
         });
 
+        if (res?.user) {
+            authStore.setUser(res.user);
+        } else {
+            authStore.setUser({ recommend_password_change: false });
+        }
+
         showToast(res.message || 'Password changed successfully.', 'success');
         currentPassword.value = '';
         newPassword.value = '';
@@ -465,8 +474,27 @@ async function loadProfile() {
     }
 }
 
-onMounted(() => {
-    loadProfile();
+function focusPasswordSectionIfRequested() {
+    if (route.query?.focus !== 'password') return;
+    nextTick(() => {
+        const el = document.getElementById('security-heading');
+        el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        setTimeout(() => {
+            currentPasswordInputRef.value?.focus?.();
+        }, 160);
+    });
+}
+
+watch(
+    () => route.query?.focus,
+    () => {
+        focusPasswordSectionIfRequested();
+    }
+);
+
+onMounted(async () => {
+    await loadProfile();
+    focusPasswordSectionIfRequested();
 });
 </script>
 

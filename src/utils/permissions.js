@@ -39,6 +39,11 @@ export const FEEDBACK_ROLES = [
     'Associate Editor-in-Chief',
 ];
 
+export const REPORT_DISPATCH_ROLES = [
+    'President',
+    'Executive Vice President',
+];
+
 export function normalizeRoleName(rawRole) {
     const str = typeof rawRole === 'string'
         ? rawRole
@@ -96,6 +101,11 @@ export function getRolePermissions(rawRole, serverPermissions = null) {
             typeof serverPermissions?.canViewFeedback === 'boolean'
                 ? serverPermissions.canViewFeedback
                 : hasRoleInList(roleName, FEEDBACK_ROLES)
+        ),
+        canSendReports: isOfficer && (
+            typeof serverPermissions?.canSendReports === 'boolean'
+                ? serverPermissions.canSendReports
+                : hasRoleInList(roleName, REPORT_DISPATCH_ROLES)
         ),
         canSubmitArticle: isStaffer,
     };

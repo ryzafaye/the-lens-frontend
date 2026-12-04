@@ -51,8 +51,16 @@ function updateToolbarStates() {
         toolbarActive.value.strikeThrough = document.queryCommandState('strikeThrough');
         toolbarActive.value.subscript = document.queryCommandState('subscript');
         toolbarActive.value.superscript = document.queryCommandState('superscript');
-        toolbarActive.value.insertUnorderedList = document.queryCommandState('insertUnorderedList');
-        toolbarActive.value.insertOrderedList = document.queryCommandState('insertOrderedList');
+
+        const sel = window.getSelection();
+        const anchorNode = sel?.anchorNode || null;
+        const anchorEl = anchorNode?.nodeType === 1 ? anchorNode : anchorNode?.parentElement;
+        const closestList = anchorEl?.closest?.('ul, ol');
+
+        toolbarActive.value.insertUnorderedList =
+            document.queryCommandState('insertUnorderedList') || closestList?.tagName === 'UL';
+        toolbarActive.value.insertOrderedList =
+            document.queryCommandState('insertOrderedList') || closestList?.tagName === 'OL';
         toolbarActive.value.justifyLeft = document.queryCommandState('justifyLeft');
         toolbarActive.value.justifyCenter = document.queryCommandState('justifyCenter');
         toolbarActive.value.justifyRight = document.queryCommandState('justifyRight');
@@ -67,13 +75,27 @@ function updateToolbarStates() {
     }
 }
 
+function ensureSelectionInTarget(targetEl) {
+    if (!targetEl || typeof window === 'undefined') return;
+    if (document.activeElement !== targetEl) {
+        targetEl.focus();
+    }
+    if (isSelectionInsideTarget()) return;
+
+    const sel = window.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    range.selectNodeContents(targetEl);
+    range.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(range);
+}
+
 function execFormat(command, value = null) {
     const targetEl = props.target;
     if (!targetEl) return;
 
-    if (document.activeElement !== targetEl) {
-        targetEl.focus();
-    }
+    ensureSelectionInTarget(targetEl);
 
     try {
         document.execCommand('defaultParagraphSeparator', false, 'p');

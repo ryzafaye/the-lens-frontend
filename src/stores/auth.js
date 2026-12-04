@@ -51,6 +51,7 @@ export const currentUser = reactive({
     profile_picture_url: safeGetStorage('userAvatar') || '/images/member-placeholder.svg',
     avatar: safeGetStorage('userAvatar') || '/images/member-placeholder.svg',
     student_number: safeGetStorage('studentNumber') || '',
+    recommend_password_change: safeGetStorage('userRecommendPasswordChange') === 'true',
 });
 
 /**
@@ -109,6 +110,11 @@ export function setAuthUser(userData, { emitEvent = true } = {}) {
         safeSetStorage('userId', String(userData.id));
     }
 
+    if (typeof userData.recommend_password_change === 'boolean') {
+        currentUser.recommend_password_change = userData.recommend_password_change;
+        safeSetStorage('userRecommendPasswordChange', String(userData.recommend_password_change));
+    }
+
     // Dispatch global event for instant updates across any component or layout
     if (emitEvent && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('profile-updated', {
@@ -121,6 +127,7 @@ export function setAuthUser(userData, { emitEvent = true } = {}) {
                 avatar: currentUser.avatar,
                 student_number: currentUser.student_number,
                 role: currentUser.role,
+                recommend_password_change: currentUser.recommend_password_change,
             }
         }));
     }
@@ -139,6 +146,7 @@ export function clearAuthUser() {
     currentUser.profile_picture_url = '/images/member-placeholder.svg';
     currentUser.avatar = '/images/member-placeholder.svg';
     currentUser.student_number = '';
+    currentUser.recommend_password_change = false;
 
     safeRemoveStorage('userRole');
     safeRemoveStorage('userPortal');
@@ -149,6 +157,7 @@ export function clearAuthUser() {
     safeRemoveStorage('studentNumber');
     safeRemoveStorage('userAvatar');
     safeRemoveStorage('userId');
+    safeRemoveStorage('userRecommendPasswordChange');
 
     if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('profile-updated', {
@@ -158,6 +167,7 @@ export function clearAuthUser() {
                 avatar_url: currentUser.avatar_url,
                 student_number: currentUser.student_number,
                 role: currentUser.role,
+                recommend_password_change: currentUser.recommend_password_change,
             }
         }));
     }
@@ -223,6 +233,7 @@ export const useAuthStore = defineStore('auth', {
                             profile_picture_url: currentUser.profile_picture_url,
                             avatar: currentUser.avatar,
                             student_number: currentUser.student_number,
+                            recommend_password_change: currentUser.recommend_password_change,
                         };
                         this.initialized = true;
                         this.sessionVerified = true;
@@ -258,6 +269,7 @@ export const useAuthStore = defineStore('auth', {
                 profile_picture_url: currentUser.profile_picture_url,
                 avatar: currentUser.avatar,
                 student_number: currentUser.student_number,
+                recommend_password_change: currentUser.recommend_password_change,
             };
             this.initialized = true;
             this.sessionVerified = true;

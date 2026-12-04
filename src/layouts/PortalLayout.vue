@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { currentUser, setAuthUser, clearAuthUser, useAuthStore } from '../stores/auth.js';
+import { dismissPasswordChangePrompt } from '../services/api.js';
 import { getRolePermissions } from '../utils/permissions.js';
 import { useSidebarPendingCounts } from '../composables/useSidebarPendingCounts.js';
 import { resolveUserAvatar } from '../utils/image.js';
@@ -138,6 +139,63 @@ function openPublicSite(event) {
 
 const showLogoutModal = ref(false);
 const isLoggingOut = ref(false);
+
+const passwordPromptDismissedThisSession = ref(false);
+const isDismissingPasswordPrompt = ref(false);
+
+function getSessionPromptKey() {
+    const uid = authStore.user?.id || currentUser.id || 'anon';
+    return `lens_pw_prompt_deferred_${uid}`;
+}
+
+function readSessionPromptDeferred() {
+    try {
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+            return window.sessionStorage.getItem(getSessionPromptKey()) === '1';
+        }
+    } catch {}
+    return false;
+}
+
+function markSessionPromptDeferred() {
+    passwordPromptDismissedThisSession.value = true;
+    try {
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+            window.sessionStorage.setItem(getSessionPromptKey(), '1');
+        }
+    } catch {}
+}
+
+const showFirstLoginPasswordPrompt = computed(() => {
+    if (!authStore.sessionVerified) return false;
+    if (route.path.includes('/profile-settings')) return false;
+    if (passwordPromptDismissedThisSession.value || readSessionPromptDeferred()) return false;
+    return Boolean(authStore.user?.recommend_password_change || currentUser.recommend_password_change);
+});
+
+async function handleSkipPasswordPrompt() {
+    if (isDismissingPasswordPrompt.value) return;
+    isDismissingPasswordPrompt.value = true;
+    try {
+        const res = await dismissPasswordChangePrompt();
+        if (res?.user) {
+            authStore.setUser(res.user);
+        } else {
+            authStore.setUser({ recommend_password_change: false });
+        }
+    } catch {
+        authStore.setUser({ recommend_password_change: false });
+    } finally {
+        markSessionPromptDeferred();
+        isDismissingPasswordPrompt.value = false;
+    }
+}
+
+function handleGoToChangePassword() {
+    markSessionPromptDeferred();
+    closeMobileNav();
+    router.push({ path: profilePath.value, query: { focus: 'password' } });
+}
 
 function promptLogout() {
     closeMobileNav();
@@ -401,5 +459,79 @@ onUnmounted(() => {
             @confirm="confirmLogout"
             @cancel="showLogoutModal = false"
         />
+
+        <!-- First-Login Optional Password Change Recommendation Modal -->
+        <div
+            v-if="showFirstLoginPasswordPrompt"
+            class="global-modal-overlay"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="first-login-pw-title"
+        >
+            <div class="global-modal-card pw-recommend-card">
+                <button
+                    type="button"
+                    class="logout-modal-close-btn pw-recommend-close"
+                    aria-label="Close reminder"
+                    :disabled="isDismissingPasswordPrompt"
+                    @click="handleSkipPasswordPrompt"
+                >
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+                <div class="global-modal-icon-badge" style="background: #fdf2f4; color: #5c0a18; border: 1px solid #f4c7d0;">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <span class="pw-recommend-pill">Optional</span>
+                <h3 id="first-login-pw-title" class="global-modal-title">Change Default Password?</h3>
+                <p class="global-modal-message">
+                    You're still using the default password. We recommend updating it for security.
+                </p>
+                <div class="global-modal-actions" style="justify-content: center; gap: 10px; flex-wrap: wrap;">
+                    <button
+                        type="button"
+                        class="btn-modal-cancel"
+                        :disabled="isDismissingPasswordPrompt"
+                        @click="handleSkipPasswordPrompt"
+                    >
+                        {{ isDismissingPasswordPrompt ? 'Saving...' : 'Keep for Now' }}
+                    </button>
+                    <button
+                        type="button"
+                        class="btn-modal-confirm maroon"
+                        :disabled="isDismissingPasswordPrompt"
+                        @click="handleGoToChangePassword"
+                    >
+                        <i class="fa-solid fa-key" style="margin-right: 6px;"></i>
+                        <span>Change Password</span>
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 </template>
+
+<style scoped>
+.pw-recommend-card {
+    position: relative;
+    max-width: 440px;
+}
+.pw-recommend-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+}
+.pw-recommend-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    margin-bottom: 8px;
+    border-radius: 9999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #5c0a18;
+    background: #fdf2f4;
+    border: 1px solid #f4c7d0;
+}
+</style>

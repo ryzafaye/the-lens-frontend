@@ -20,7 +20,7 @@
 
 /* =====================================================
    GLOBAL INVARIANTS:
-   1. Frame Matte: Maroon background when picture doesn't fill frame.
+   1. Frame Matte: White background when picture doesn't fill frame.
    2. Article Titles: Default near-black, Maroon font + Maroon underline strictly on hover.
    ===================================================== */
 .article-image,
@@ -33,9 +33,10 @@
 .category-list-thumb,
 .archive-image,
 .author-card-image,
+.author-story-thumb-frame,
 .continue-story-image {
-    background: radial-gradient(circle at center, #7b1113 0%, #571525 100%) !important;
-    background-color: #571525 !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
 }
 
 .article-image img,

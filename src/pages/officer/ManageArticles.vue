@@ -839,11 +839,31 @@ onUnmounted(() => {
 .edit-rich-body :deep(blockquote),
 .viewer-html-body :deep(blockquote) { border-left: 3px solid #5c0a18 !important; padding: 10px 16px !important; font-style: italic !important; color: #475467 !important; margin: 14px 0 !important; background-color: #fafbfc !important; border-radius: 0 6px 6px 0 !important; }
 .edit-rich-body :deep(ul),
-.viewer-html-body :deep(ul) { list-style-type: disc !important; padding-left: 28px !important; margin: 10px 0 14px !important; }
+.viewer-html-body :deep(ul) { list-style-type: disc !important; list-style-position: outside !important; padding-left: 28px !important; margin: 10px 0 14px !important; }
+.edit-rich-body :deep(ul ul),
+.viewer-html-body :deep(ul ul) { list-style-type: circle !important; margin: 4px 0 !important; }
+.edit-rich-body :deep(ul ul ul),
+.viewer-html-body :deep(ul ul ul) { list-style-type: square !important; }
 .edit-rich-body :deep(ol),
-.viewer-html-body :deep(ol) { list-style-type: decimal !important; padding-left: 28px !important; margin: 10px 0 14px !important; }
+.viewer-html-body :deep(ol) { list-style-type: decimal !important; list-style-position: outside !important; padding-left: 28px !important; margin: 10px 0 14px !important; }
+.edit-rich-body :deep(ol ol),
+.viewer-html-body :deep(ol ol) { list-style-type: lower-alpha !important; margin: 4px 0 !important; }
+.edit-rich-body :deep(ol ol ol),
+.viewer-html-body :deep(ol ol ol) { list-style-type: lower-roman !important; }
+.edit-rich-body :deep(ol[type="a"]),
+.viewer-html-body :deep(ol[type="a"]) { list-style-type: lower-alpha !important; }
+.edit-rich-body :deep(ol[type="A"]),
+.viewer-html-body :deep(ol[type="A"]) { list-style-type: upper-alpha !important; }
+.edit-rich-body :deep(ol[type="i"]),
+.viewer-html-body :deep(ol[type="i"]) { list-style-type: lower-roman !important; }
+.edit-rich-body :deep(ol[type="I"]),
+.viewer-html-body :deep(ol[type="I"]) { list-style-type: upper-roman !important; }
 .edit-rich-body :deep(li),
-.viewer-html-body :deep(li) { margin-bottom: 5px !important; }
+.viewer-html-body :deep(li) { display: list-item !important; list-style: inherit !important; margin-bottom: 5px !important; text-align: left !important; }
+.edit-rich-body :deep(li > p),
+.edit-rich-body :deep(li > div),
+.viewer-html-body :deep(li > p),
+.viewer-html-body :deep(li > div) { margin: 0 !important; padding: 0 !important; min-height: 0 !important; text-align: left !important; }
 .edit-rich-body :deep(strong),
 .edit-rich-body :deep(b),
 .viewer-html-body :deep(strong),

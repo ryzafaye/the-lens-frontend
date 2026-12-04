@@ -231,12 +231,15 @@ async function handleAddOfficer() {
     newStudentNumber.value = trimmedSn;
     newEmail.value = cleanedEmail;
 
-    if (!validateStudentNumber(trimmedSn)) {
+    const isStudentNumberValid = validateStudentNumber(trimmedSn);
+    const isEmailValid = validateEmailField();
+
+    if (!isStudentNumberValid) {
         showToast(studentNumberError.value || 'Student number format must be YEAR-5DIGIT-BN-0 (e.g. 2024-00010-BN-0).', 'danger');
         return;
     }
-    if (!validateEmailField()) {
-        showToast(emailError.value || 'Please enter a valid email address.', 'danger');
+    if (!isEmailValid) {
+        showToast(emailError.value || 'Email address is required.', 'danger');
         return;
     }
     if (!newFullName.value.trim()) {
@@ -647,7 +650,7 @@ onMounted(() => {
                         </div>
 
                         <div class="form-field">
-                            <label for="officer-input-email">Email Address *</label>
+                            <label for="officer-input-email">Email Address <span style="color:#dc2626">*</span></label>
                             <input
                                 id="officer-input-email"
                                 v-model="newEmail"
@@ -661,6 +664,7 @@ onMounted(() => {
                                 maxlength="255"
                                 autocomplete="email"
                                 required
+                                aria-required="true"
                             >
                             <p v-if="emailError" class="field-error-text">
                                 <i class="fa-solid fa-circle-exclamation"></i>

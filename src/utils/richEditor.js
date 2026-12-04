@@ -157,11 +157,29 @@ const ALLOWED_PASTE_TAGS = new Set([
 
 function stripDisallowedAttributesAndCss(el) {
     const href = el.tagName === 'A' ? (el.getAttribute('href') || '').trim() : '';
+    const startAttr = el.tagName === 'OL' ? (el.getAttribute('start') || '').trim() : '';
+    const typeAttr = (el.tagName === 'OL' || el.tagName === 'UL') ? (el.getAttribute('type') || '').trim() : '';
+    const rawListStyle = ['UL', 'OL', 'LI'].includes(el.tagName)
+        ? (el.style?.listStyleType || '').toLowerCase().trim()
+        : '';
 
-    // Remove 100% of external attributes (style, class, dir, id, data-*, face, size, color, bgcolor, etc.)
+    // Remove external attributes (style, class, dir, id, data-*, face, size, color, bgcolor, etc.)
     Array.from(el.attributes).forEach((attr) => {
         el.removeAttribute(attr.name);
     });
+
+    if (el.tagName === 'OL' && /^\d+$/.test(startAttr) && startAttr !== '1') {
+        el.setAttribute('start', startAttr);
+    }
+    if (
+        (el.tagName === 'OL' && /^(1|a|A|i|I)$/.test(typeAttr)) ||
+        (el.tagName === 'UL' && /^(disc|circle|square)$/i.test(typeAttr))
+    ) {
+        el.setAttribute('type', typeAttr);
+    }
+    if (/^(disc|circle|square|decimal|lower-alpha|upper-alpha|lower-roman|upper-roman)$/.test(rawListStyle)) {
+        el.setAttribute('style', `list-style-type: ${rawListStyle};`);
+    }
 
     if (el.tagName === 'A' && href) {
         const safeHref = /^(https?:|mailto:|tel:|\/|#)/i.test(href) ? href : '#';
@@ -396,7 +414,7 @@ export function stripForeignStylesInEditor(editorEl) {
     });
 
     // 3. Remove style, class, face, size, color, bgcolor, id, and other external attributes from all descendants
-    // Preserve ONLY safe editorial block alignment (text-align) and indentation (margin-left) for toolbar controls.
+    // Preserve ONLY safe editorial block alignment (text-align), indentation (margin-left), and list-style-type for toolbar/list controls.
     const FOREIGN_ATTRS = ['style', 'class', 'face', 'size', 'color', 'bgcolor', 'id', 'lang', 'dir', 'align'];
     editorEl.querySelectorAll('*').forEach((el) => {
         if (el.tagName === 'BR' || el.tagName === 'HR') {
@@ -406,7 +424,10 @@ export function stripForeignStylesInEditor(editorEl) {
 
         const rawAlign = (el.style?.textAlign || el.getAttribute('align') || '').toLowerCase().trim();
         const rawIndent = (el.style?.marginLeft || '').trim();
-        const isBlock = ['P', 'DIV', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'LI'].includes(el.tagName);
+        const rawListStyle = ['UL', 'OL', 'LI'].includes(el.tagName)
+            ? (el.style?.listStyleType || '').toLowerCase().trim()
+            : '';
+        const isBlock = ['P', 'DIV', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'UL', 'OL', 'LI'].includes(el.tagName);
 
         FOREIGN_ATTRS.forEach((attr) => {
             if (el.hasAttribute(attr)) {
@@ -427,6 +448,9 @@ export function stripForeignStylesInEditor(editorEl) {
             }
             if (/^[0-9.]+(?:px|em|rem|%)$/i.test(rawIndent)) {
                 kept.push(`margin-left: ${rawIndent};`);
+            }
+            if (/^(disc|circle|square|decimal|lower-alpha|upper-alpha|lower-roman|upper-roman)$/.test(rawListStyle)) {
+                kept.push(`list-style-type: ${rawListStyle};`);
             }
             if (kept.length > 0) {
                 el.setAttribute('style', kept.join(' '));

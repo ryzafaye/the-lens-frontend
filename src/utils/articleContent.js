@@ -11,7 +11,7 @@ export const ALLOWED_TAGS = [
     'sub', 'sup', 'a', 'hr', 'div'
 ];
 
-export const ALLOWED_ATTR = ['style', 'href', 'target', 'rel', 'title'];
+export const ALLOWED_ATTR = ['style', 'href', 'target', 'rel', 'title', 'start', 'type'];
 
 export const SANITIZE_CONFIG = {
     ALLOWED_TAGS,
@@ -69,6 +69,10 @@ function sanitizeInlineStyle(styleStr) {
     const marginMatch = styleStr.match(/(?:margin-left|padding-left)\s*:\s*([0-9.]+(?:px|em|rem|%))/i);
     if (marginMatch) {
         safeRules.push(`margin-left: ${marginMatch[1]};`);
+    }
+    const listStyleMatch = styleStr.match(/list-style-type\s*:\s*(disc|circle|square|decimal|lower-alpha|upper-alpha|lower-roman|upper-roman)/i);
+    if (listStyleMatch) {
+        safeRules.push(`list-style-type: ${listStyleMatch[1].toLowerCase()};`);
     }
     return safeRules.length > 0 ? ` style="${safeRules.join(' ')}"` : '';
 }
@@ -145,13 +149,21 @@ export function formatCleanArticleContent(rawContent) {
         return sanitizeWithDomPurify(content, SANITIZE_CONFIG).trim();
     }
 
-    // Plain-text fallback: preserve paragraph breaks (\n\n) cleanly
+    // Plain-text fallback: preserve paragraph breaks (\n\n) and convert bullet lines into semantic <ul><li>
     const lines = content.split(/\r?\n/);
     const htmlBlocks = [];
     let pendingBlank = false;
+    let bulletItems = [];
+    const flushBullets = () => {
+        if (bulletItems.length > 0) {
+            htmlBlocks.push(`<ul>${bulletItems.map((item) => `<li>${escapeHTML(item)}</li>`).join('')}</ul>`);
+            bulletItems = [];
+        }
+    };
     for (const line of lines) {
         const trimmed = line.trim();
         if (!trimmed) {
+            flushBullets();
             if (htmlBlocks.length > 0) pendingBlank = true;
             continue;
         }
@@ -160,11 +172,13 @@ export function formatCleanArticleContent(rawContent) {
             pendingBlank = false;
         }
         if (trimmed.startsWith('•') || trimmed.startsWith('-')) {
-            htmlBlocks.push(`<div class="article-bullet-item">${escapeHTML(trimmed.replace(/^[•\-]\s*/, ''))}</div>`);
+            bulletItems.push(trimmed.replace(/^[•\-]\s*/, ''));
         } else {
+            flushBullets();
             htmlBlocks.push(`<p>${escapeHTML(trimmed)}</p>`);
         }
     }
+    flushBullets();
     return htmlBlocks.join('');
 }
 
@@ -337,7 +351,7 @@ export function sanitizeRichArticleHtml(rawHtml) {
             'strong', 'b', 'em', 'i', 'u', 's', 'del', 'strike',
             'sub', 'sup', 'a', 'hr'
         ],
-        ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'style'],
+        ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'style', 'start', 'type'],
         ALLOW_DATA_ATTR: false
     }).trim();
 }

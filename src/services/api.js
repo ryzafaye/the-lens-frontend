@@ -344,6 +344,12 @@ export async function updatePassword(currentPassword, newPassword, confirmPasswo
     const response = await apiClient.post('/api/profile/update-password', payload);
     return response.data;
 }
+
+export async function dismissPasswordChangePrompt() {
+    clearApiCache('auth_user');
+    const response = await apiClient.post('/api/profile/dismiss-password-prompt');
+    return response.data;
+}
 // ============================================================================
 // Public Reader Website API Endpoints
 // ============================================================================

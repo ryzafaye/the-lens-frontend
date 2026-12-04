@@ -336,8 +336,8 @@
     display: block;
     aspect-ratio: 16 / 9;
     overflow: hidden;
-    background: #f4f1f2 !important;
-    background-color: #f4f1f2 !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
 }
 
 .author-story-thumb-frame img {

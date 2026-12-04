@@ -609,6 +609,9 @@
    ========================================================================== */
 .article-content ul,
 .viewer-content-text ul,
+.viewer-html-body ul,
+.edit-rich-body ul,
+.rich-editor-content ul,
 .manuscript-body ul,
 .manuscript-text-content ul,
 .manuscript-prose ul,
@@ -620,13 +623,37 @@
 #reader-body ul,
 #viewer-content ul {
     list-style-type: disc !important;
-    margin-top: 0.85rem !important;
+    list-style-position: outside !important;
+    margin-top: 0.75rem !important;
     margin-bottom: 0.85rem !important;
-    padding-left: 2rem !important;
+    padding-left: 1.85rem !important;
+}
+
+.article-content ul ul,
+.viewer-content-text ul ul,
+.viewer-html-body ul ul,
+.edit-rich-body ul ul,
+.rich-editor-content ul ul,
+.modal-body.article-content ul ul {
+    list-style-type: circle !important;
+    margin-top: 0.35rem !important;
+    margin-bottom: 0.35rem !important;
+}
+
+.article-content ul ul ul,
+.viewer-content-text ul ul ul,
+.viewer-html-body ul ul ul,
+.edit-rich-body ul ul ul,
+.rich-editor-content ul ul ul,
+.modal-body.article-content ul ul ul {
+    list-style-type: square !important;
 }
 
 .article-content ol,
 .viewer-content-text ol,
+.viewer-html-body ol,
+.edit-rich-body ol,
+.rich-editor-content ol,
 .manuscript-body ol,
 .manuscript-text-content ol,
 .manuscript-prose ol,
@@ -638,13 +665,54 @@
 #reader-body ol,
 #viewer-content ol {
     list-style-type: decimal !important;
-    margin-top: 0.85rem !important;
+    list-style-position: outside !important;
+    margin-top: 0.75rem !important;
     margin-bottom: 0.85rem !important;
-    padding-left: 2rem !important;
+    padding-left: 1.85rem !important;
 }
+
+.article-content ol ol,
+.viewer-content-text ol ol,
+.viewer-html-body ol ol,
+.edit-rich-body ol ol,
+.rich-editor-content ol ol,
+.modal-body.article-content ol ol {
+    list-style-type: lower-alpha !important;
+    margin-top: 0.35rem !important;
+    margin-bottom: 0.35rem !important;
+}
+
+.article-content ol ol ol,
+.viewer-content-text ol ol ol,
+.viewer-html-body ol ol ol,
+.edit-rich-body ol ol ol,
+.rich-editor-content ol ol ol,
+.modal-body.article-content ol ol ol {
+    list-style-type: lower-roman !important;
+}
+
+.article-content ol[type="a"],
+.viewer-html-body ol[type="a"],
+.edit-rich-body ol[type="a"],
+.rich-editor-content ol[type="a"] { list-style-type: lower-alpha !important; }
+.article-content ol[type="A"],
+.viewer-html-body ol[type="A"],
+.edit-rich-body ol[type="A"],
+.rich-editor-content ol[type="A"] { list-style-type: upper-alpha !important; }
+.article-content ol[type="i"],
+.viewer-html-body ol[type="i"],
+.edit-rich-body ol[type="i"],
+.rich-editor-content ol[type="i"] { list-style-type: lower-roman !important; }
+.article-content ol[type="I"],
+.viewer-html-body ol[type="I"],
+.edit-rich-body ol[type="I"],
+.rich-editor-content ol[type="I"] { list-style-type: upper-roman !important; }
 
 .article-content li,
 .viewer-content-text li,
+.viewer-html-body li,
+.edit-rich-body li,
+.rich-editor-content li,
 .manuscript-body li,
 .manuscript-text-content li,
 .manuscript-prose li,
@@ -656,8 +724,22 @@
 #reader-body li,
 #viewer-content li {
     display: list-item !important;
+    list-style: inherit !important;
     margin-bottom: 0.35rem !important;
     line-height: 1.7 !important;
+    text-align: left !important;
+}
+
+.article-content li > :is(p, div),
+.viewer-content-text li > :is(p, div),
+.viewer-html-body li > :is(p, div),
+.edit-rich-body li > :is(p, div),
+.rich-editor-content li > :is(p, div),
+.modal-body.article-content li > :is(p, div) {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    text-align: left !important;
 }
 
 .article-content h2,
