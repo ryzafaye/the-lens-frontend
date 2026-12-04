@@ -740,6 +740,10 @@ onUnmounted(() => {
 .manage-search-box input { width: 100%; border: none; outline: none; padding: 10px 0; font-size: 0.88rem; color: #101828; background: transparent; }
 .manage-select { background: #fff; border: 1.5px solid #d0d5dd; border-radius: 10px; padding: 9px 14px; font-size: 0.86rem; font-weight: 600; color: #344054; outline: none; cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .manage-select:focus { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
+@media (max-width: 768px) {
+    .manage-search-box { flex: 1 1 100%; min-width: 0; }
+    .manage-select { flex: 1 1 0; min-width: 0; width: auto; padding: 9px 10px; font-size: 0.84rem; }
+}
 .manage-empty-box { min-height: 540px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fff; border: 1px solid #eaecf0; border-radius: 14px; padding: 64px 24px; text-align: center; color: #667085; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04); box-sizing: border-box; }
 .manage-empty-box i { font-size: 2.2rem; color: #98a2b3; margin-bottom: 10px; display: block; }
 .manage-empty-box h3 { font-size: 1.05rem; font-weight: 700; color: #101828; margin: 0 0 4px; }

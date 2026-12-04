@@ -1322,14 +1322,26 @@ onUnmounted(() => {
     }
 
     .article-card-body {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 10px;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px !important;
+    }
+
+    .article-card-body-content {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .article-card-title {
+        width: 100% !important;
+        overflow-wrap: break-word !important;
+        word-break: normal !important;
     }
 
     .article-card-actions {
-        width: 100%;
-        justify-content: flex-end;
+        width: 100% !important;
+        justify-content: flex-end !important;
+        flex-wrap: wrap !important;
     }
 }
 </style>

@@ -245,7 +245,7 @@ onUnmounted(() => {
 .lens-dropdown-root {
     position: relative;
     display: inline-block;
-    min-width: 220px;
+    min-width: min(220px, 100%);
     max-width: 100%;
 }
 
@@ -443,5 +443,21 @@ onUnmounted(() => {
     text-align: center;
     font-size: 0.8rem;
     color: #667085;
+}
+
+@media (max-width: 768px) {
+    .lens-dropdown-root {
+        min-width: 0;
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .lens-dropdown-menu {
+        left: 0;
+        right: 0;
+        min-width: 100%;
+        width: 100%;
+        max-width: 100%;
+    }
 }
 </style>

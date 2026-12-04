@@ -3120,6 +3120,31 @@ button.sidebar-footer-link.logout-btn:hover,
     flex-shrink: 0 !important;
 }
 
+@media (max-width: 768px) {
+    .article-card-body {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px !important;
+    }
+
+    .article-card-body-content {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .article-card-title {
+        width: 100% !important;
+        overflow-wrap: break-word !important;
+        word-break: normal !important;
+    }
+
+    .article-card-actions {
+        width: 100% !important;
+        justify-content: flex-end !important;
+        flex-wrap: wrap !important;
+    }
+}
+
 .btn-box-edit {
     background-color: #f2f4f7;
     border: 1px solid #eaecf0;

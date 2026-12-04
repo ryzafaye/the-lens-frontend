@@ -487,20 +487,10 @@ onMounted(() => {
     display: flex;
     align-items: center;
     flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
+    overflow: visible;
     white-space: nowrap;
-    -webkit-overflow-scrolling: touch;
     max-width: 100%;
     min-width: 0;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-}
-
-.gmail-tabs::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
 }
 
 .gmail-tab {
@@ -566,6 +556,8 @@ onMounted(() => {
     font-size: 0.78rem;
     color: #5f6368;
     font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .gmail-icon-btn {
@@ -811,6 +803,8 @@ onMounted(() => {
     font-weight: 600;
     color: #3c4043;
     cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
     transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
@@ -828,6 +822,8 @@ onMounted(() => {
     font-weight: 700;
     padding: 3px 10px;
     border-radius: 9999px;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .gmail-status-chip.is-read {
@@ -844,6 +840,7 @@ onMounted(() => {
     display: flex;
     align-items: center;
     gap: 4px;
+    flex-shrink: 0;
 }
 
 .gmail-thread-content {
@@ -999,6 +996,73 @@ onMounted(() => {
 
     .gmail-thread-body {
         padding-left: 0;
+    }
+
+    .gmail-top-bar {
+        padding-right: 0;
+        gap: 0;
+    }
+
+    .gmail-tabs {
+        width: 100%;
+    }
+
+    .gmail-tab {
+        flex: 1 1 0;
+        min-width: 0;
+        justify-content: center;
+        padding: 12px 8px;
+        gap: 6px;
+        font-size: 0.82rem;
+    }
+
+    .gmail-tab.active::after {
+        left: 10px;
+        right: 10px;
+    }
+
+    .gmail-tab-badge {
+        padding: 2px 6px;
+        font-size: 0.68rem;
+    }
+
+    .gmail-toolbar-right {
+        width: 100%;
+        justify-content: flex-end;
+        padding: 8px 14px;
+        border-top: 1px solid #eceff3;
+    }
+
+    .gmail-thread-toolbar {
+        padding: 10px 12px;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .gmail-thread-toolbar-left {
+        gap: 6px;
+        min-width: 0;
+    }
+
+    .gmail-back-btn {
+        padding: 6px 10px;
+        font-size: 0.76rem;
+        gap: 5px;
+    }
+
+    .gmail-status-chip {
+        padding: 3px 8px;
+        font-size: 0.70rem;
+        gap: 4px;
+    }
+
+    .gmail-counter-text {
+        font-size: 0.74rem;
+    }
+
+    .gmail-icon-btn {
+        width: 28px;
+        height: 28px;
     }
 }
 </style>
