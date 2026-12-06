@@ -15,7 +15,7 @@ import {
 } from '../../services/api.js';
 import { setOfficerPendingSubmissionsCount } from '../../composables/useSidebarPendingCounts.js';
 import { formatActivityStatement, formatPhilippineDateTime } from '../../utils/activityGrammar.js';
-import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml } from '../../utils/articleContent.js';
+import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml, formatReadingTime } from '../../utils/articleContent.js';
 import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor } from '../../utils/richEditor.js';
 import { resolveUserAvatar } from '../../utils/image.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
@@ -910,26 +910,34 @@ onUnmounted(() => {
                                     <span class="status-pill-pending">Pending Review</span>
                                 </template>
                                 <span v-else class="status-badge state-published">Published</span>
+                                <span class="card-date-inline">
+                                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                    {{ activeArticle.date }}
+                                </span>
                             </div>
                             <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
                             <div class="viewer-meta-line">
                                 <span class="ranked-author-maroon">
                                     <i class="fa-solid fa-pen-nib"></i> {{ activeArticle.author }}
                                 </span>
-                                <span class="meta-sep">&bull;</span>
-                                <span>{{ activeArticle.date }}</span>
                                 <template v-if="activeContext !== 'pending'">
                                     <span class="meta-sep">&bull;</span>
-                                    <span class="card-stat-pill"><i class="fa-regular fa-eye"></i> {{ formatCount(activeArticle.views) }}</span>
-                                    <span class="card-stat-pill"><i class="fa-regular fa-heart"></i> {{ formatCount(activeArticle.likes) }}</span>
-                                    <span class="card-stat-pill"><i class="fa-solid fa-share-nodes"></i> {{ formatCount(activeArticle.shares) }}</span>
-                                    <span class="card-stat-pill"><i class="fa-regular fa-bookmark"></i> {{ formatCount(activeArticle.favorites) }}</span>
+                                    <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ formatCount(activeArticle.views) }}</span>
+                                    <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ formatCount(activeArticle.likes) }}</span>
+                                    <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ formatCount(activeArticle.shares) }}</span>
+                                    <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ formatCount(activeArticle.favorites) }}</span>
                                 </template>
                             </div>
                         </div>
-                        <button type="button" class="logout-modal-close-btn" aria-label="Close modal" @click="closeViewerModal">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
+                        <div class="viewer-head-actions">
+                            <span class="viewer-read-time-pill" title="Estimated reading time">
+                                <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                <span>{{ formatReadingTime(activeArticle.content || activeArticle.excerpt) }}</span>
+                            </span>
+                            <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close modal" @click="closeViewerModal">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="modal-scroll-body">
@@ -2536,5 +2544,50 @@ onUnmounted(() => {
 .btn-act:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+}
+
+.card-date-inline {
+    font-size: 0.76rem;
+    color: #667085;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.modal-head.viewer-modal-head {
+    padding: 22px 24px 20px 28px;
+}
+
+.viewer-head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.viewer-read-time-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #475467;
+    background: #f9fafb;
+    border: 1px solid #eaecf0;
+    padding: 5px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.viewer-read-time-pill i {
+    color: #5c0a18;
+    font-size: 0.74rem;
+}
+
+.modal-head .viewer-close-inline {
+    position: static !important;
+    top: auto !important;
+    right: auto !important;
 }
 </style>

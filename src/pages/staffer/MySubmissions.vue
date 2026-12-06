@@ -2,10 +2,10 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import PortalLayout from '../../layouts/PortalLayout.vue';
+import StafferArticleModals from '../../components/StafferArticleModals.vue';
 import { getStafferSubmissions, deleteStafferDraft } from '../../services/api.js';
 import { currentUser } from '../../stores/auth.js';
 import { optimizeCloudinaryUrl } from '../../utils/image.js';
-import { formatCleanArticleContent } from '../../utils/articleContent.js';
 import { formatCategoryDisplay } from '../../utils/categoryFormat.js';
 import { confirmAction, showToast as globalShowToast } from '../../utils/modal.js';
 
@@ -15,12 +15,14 @@ const route = useRoute();
 const isLoading = ref(true);
 const loadError = ref('');
 const articles = ref([]);
+const categories = ref([]);
 const activeTab = ref('all');
 const searchQuery = ref('');
 const currentSort = ref('newest');
 
 const isViewerOpen = ref(false);
 const activeArticle = ref(null);
+const editingArticle = ref(null);
 const brokenImages = ref({});
 
 function markImageBroken(id) {
@@ -181,16 +183,25 @@ function closeRemarksModal() {
     remarksArticle.value = null;
 }
 
-function editFromRemarks() {
-    if (!remarksArticle.value) return;
-    const id = remarksArticle.value.id;
-    closeRemarksModal();
-    router.push({ path: '/staffer/submit-article', query: { draft_id: id } });
+function openEditModal(art, event) {
+    if (event) event.stopPropagation();
+    closeViewer();
+    editingArticle.value = art;
 }
 
-function goToEdit(id, event) {
-    if (event) event.stopPropagation();
-    router.push({ path: '/staffer/submit-article', query: { draft_id: id } });
+function closeEditModal() {
+    editingArticle.value = null;
+}
+
+function editFromRemarks() {
+    if (!remarksArticle.value) return;
+    const target = remarksArticle.value;
+    closeRemarksModal();
+    openEditModal(target);
+}
+
+function goToEdit(art, event) {
+    openEditModal(art, event);
 }
 
 async function confirmDeleteDraft(art, event) {
@@ -246,6 +257,9 @@ async function loadSubmissions() {
     try {
         const data = await getStafferSubmissions(true);
         articles.value = Array.isArray(data?.submissions) ? data.submissions : [];
+        if (Array.isArray(data?.categories)) {
+            categories.value = data.categories;
+        }
         if (route.query.view) {
             const match = articles.value.find((a) => String(a.id) === String(route.query.view));
             if (match) openViewer(match);
@@ -443,10 +457,19 @@ onUnmounted(() => {
                                     <span class="article-card-date">
                                         <i class="fa-regular fa-calendar"></i> {{ art.date }}
                                     </span>
-                                    <template v-if="resolveDisplayStatus(art) === 'Published' && art.views !== undefined">
+                                    <template v-if="resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived'">
                                         <span class="meta-dot">&bull;</span>
-                                        <span class="article-card-date">
-                                            <i class="fa-regular fa-eye"></i> {{ formatNumber(art.views) }} views
+                                        <span class="article-card-date" title="Views">
+                                            <i class="fa-regular fa-eye"></i> {{ formatNumber(art.views || 0) }}
+                                        </span>
+                                        <span class="article-card-date" title="Likes">
+                                            <i class="fa-regular fa-heart"></i> {{ formatNumber(art.likes || 0) }}
+                                        </span>
+                                        <span class="article-card-date" title="Shares">
+                                            <i class="fa-solid fa-share-nodes"></i> {{ formatNumber(art.shares || 0) }}
+                                        </span>
+                                        <span class="article-card-date" title="Favorites">
+                                            <i class="fa-regular fa-bookmark"></i> {{ formatNumber(art.favorites || 0) }}
                                         </span>
                                     </template>
                                     <template v-if="art.content">
@@ -486,7 +509,7 @@ onUnmounted(() => {
                                         type="button"
                                         class="btn-box-view btn-box-edit"
                                         :title="resolveDisplayStatus(art) === 'Draft' ? 'Edit draft in editor' : 'Edit and revise manuscript'"
-                                        @click.stop="goToEdit(art.id, $event)"
+                                        @click.stop="goToEdit(art, $event)"
                                     >
                                         <i class="fa-solid fa-pen-to-square"></i>
                                         <span>Edit</span>
@@ -530,66 +553,16 @@ onUnmounted(() => {
             </section>
         </main>
 
-        <!-- Article Viewer Modal -->
-        <div
-            v-if="isViewerOpen && activeArticle"
-            id="article-viewer-modal"
-            class="modal-overlay"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="viewer-title"
-            @click.self="closeViewer"
-        >
-            <div class="modal-card viewer-modal-card">
-                <div class="viewer-modal-header">
-                    <div class="viewer-meta-row">
-                        <span class="viewer-category-tag">{{ formatCategoryDisplay(activeArticle.category) }}</span>
-                        <span class="viewer-dot">&middot;</span>
-                        <span class="viewer-date">{{ activeArticle.date }}</span>
-                    </div>
-                    <div class="viewer-header-right">
-                        <span class="viewer-reading-time">
-                            <i class="fa-regular fa-clock"></i>
-                            <span>{{ calculateReadingTime(activeArticle.content) }}</span>
-                        </span>
-                        <button type="button" class="viewer-close-btn" @click="closeViewer" aria-label="Close modal">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="viewer-modal-body">
-                    <h1 id="viewer-title" class="viewer-title">{{ activeArticle.title }}</h1>
-                    <div class="viewer-byline-row">
-                        <div class="viewer-author-avatar">
-                            <img
-                                :src="getAuthorAvatar(activeArticle)"
-                                :alt="(activeArticle.author || 'Author') + ' avatar'"
-                                loading="lazy"
-                            >
-                        </div>
-                        <div class="viewer-byline-text">
-                            <span class="viewer-by">By <strong>{{ activeArticle.author }}</strong></span>
-                        </div>
-                    </div>
-
-                    <div v-if="activeArticle.remarks && resolveDisplayStatus(activeArticle) === 'For Revision'" class="viewer-remarks-container" style="margin-bottom: 20px; padding: 12px 16px; background-color: #fff1f2; border-left: 4px solid #e11d48; border-radius: 4px;">
-                        <h4 style="margin: 0 0 4px; font-size: 0.85rem; font-weight: 700; color: #9f1239;">Revision Remarks:</h4>
-                        <p style="margin: 0; font-size: 0.85rem; color: #4c0519; white-space: pre-wrap;">{{ activeArticle.remarks }}</p>
-                    </div>
-
-                    <img
-                        v-if="activeArticle.image && !brokenImages[activeArticle.id]"
-                        :src="activeArticle.image"
-                        :alt="activeArticle.coverTitle || activeArticle.title"
-                        class="viewer-cover-img"
-                        @error="markImageBroken(activeArticle.id)"
-                    >
-
-                    <div class="viewer-content-text" v-html="formatCleanArticleContent(activeArticle.content || activeArticle.excerpt)"></div>
-                </div>
-            </div>
-        </div>
+        <!-- Officer-Matched Article Viewer & Edit Modals -->
+        <StafferArticleModals
+            :viewer-article="isViewerOpen ? activeArticle : null"
+            :edit-article="editingArticle"
+            :categories="categories"
+            @close-viewer="closeViewer"
+            @close-edit="closeEditModal"
+            @open-edit="openEditModal"
+            @saved="loadSubmissions"
+        />
 
         <!-- Remarks Modal -->
         <div

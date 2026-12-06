@@ -392,22 +392,44 @@ export async function recordArticleView(slug, visitorId = '') {
     return response.data;
 }
 
+function getStoredVisitorId() {
+    try {
+        let visitorId = localStorage.getItem('lens_visitor_id');
+        if (!visitorId) {
+            visitorId = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+                ? crypto.randomUUID()
+                : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+            localStorage.setItem('lens_visitor_id', visitorId);
+        }
+        return visitorId;
+    } catch {
+        return '';
+    }
+}
+
 export async function likeArticle(id, liked = true) {
-    const response = await apiClient.post(`/api/public/article/${id}/like`, { liked });
+    const visitorId = getStoredVisitorId();
+    const headers = visitorId ? { 'X-Visitor-Id': visitorId } : {};
+    const response = await apiClient.post(`/api/public/article/${id}/like`, { liked }, { headers });
     clearApiCache('public_home');
     clearApiCache('public_article');
     return response.data;
 }
 
 export async function shareArticle(id) {
-    const response = await apiClient.post(`/api/public/article/${id}/share`);
+    const visitorId = getStoredVisitorId();
+    const headers = visitorId ? { 'X-Visitor-Id': visitorId } : {};
+    const response = await apiClient.post(`/api/public/article/${id}/share`, {}, { headers });
     clearApiCache('public_home');
+    clearApiCache('public_article');
     clearApiCache('officer_dashboard');
     return response.data;
 }
 
 export async function favoriteArticle(slug, action = 'add') {
-    const response = await apiClient.post(`/api/public/articles/${encodeURIComponent(slug)}/favorite`, { action });
+    const visitorId = getStoredVisitorId();
+    const headers = visitorId ? { 'X-Visitor-Id': visitorId } : {};
+    const response = await apiClient.post(`/api/public/articles/${encodeURIComponent(slug)}/favorite`, { action }, { headers });
     clearApiCache('public_home');
     clearApiCache(`public_article_${slug}`);
     clearApiCache('public_category');

@@ -4,9 +4,11 @@ import { useRoute, useRouter } from 'vue-router';
 import PublicLayout from '../../layouts/PublicLayout.vue';
 import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
+import ArticleByline from '../../components/ArticleByline.vue';
 import { useSavedArticles } from '../../composables/useSavedArticles.js';
 import { shareArticle } from '../../services/api.js';
-import { optimizeCloudinaryUrl } from '../../utils/image.js';
+import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
+import { formatPublicCategory } from '../../utils/categoryFormat.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -118,8 +120,15 @@ onMounted(async () => {
 
         <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
             <transition name="fade">
-                <div v-if="copyNotice" class="fixed bottom-6 right-6 z-50 bg-[#5c0a18] text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-semibold">
-                    <i class="fa-solid fa-check text-rose-300"></i>
+                <div
+                    v-if="copyNotice"
+                    role="status"
+                    aria-live="polite"
+                    class="fixed bottom-6 right-6 z-[10050] bg-[#571525] text-white border border-[#8d1b3d]/60 px-4 py-2.5 rounded-full shadow-[0_12px_28px_rgba(43,10,22,0.28)] flex items-center gap-2.5 text-xs font-semibold tracking-wide"
+                >
+                    <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-white/15 text-rose-200 shrink-0">
+                        <i class="fa-solid fa-check text-[10px]" aria-hidden="true"></i>
+                    </span>
                     <span>{{ copyNotice }}</span>
                 </div>
             </transition>
@@ -270,17 +279,18 @@ onMounted(async () => {
                         v-for="article in filteredArticles"
                         :key="article.slug || article.id"
                         class="category-list-card"
+                        :class="{ 'no-image': !hasArticleImage(article.imageUrl) }"
                         :data-article-id="article.id"
                     >
-                        <router-link :to="'/article/' + (article.slug || article.id)" class="category-list-image article-clickable" :aria-label="'Read article: ' + article.title">
+                        <router-link v-if="hasArticleImage(article.imageUrl)" :to="'/article/' + (article.slug || article.id)" class="category-list-image article-clickable" :aria-label="'Read article: ' + article.title">
                             <div class="article-image category-list-thumb">
-                                <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 }) || '/images/maroon.jpg'" :alt="article.title" loading="lazy" decoding="async">
+                                <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 })" :alt="article.title" loading="lazy" decoding="async">
                             </div>
                         </router-link>
                         <div class="category-list-copy">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="article-meta">
-                                    <span class="article-category-label">{{ article.category || 'The Lens' }}</span>
+                                    <span class="article-category-label">{{ formatPublicCategory(article.category, 'The Lens') }}</span>
                                     <span class="article-meta-separator" aria-hidden="true">·</span>
                                     <time>{{ article.publishedAt }}</time>
                                 </div>
@@ -291,32 +301,24 @@ onMounted(async () => {
                                     {{ article.title }}
                                 </router-link>
                             </h3>
-                            <p class="category-list-excerpt">{{ article.excerpt }}</p>
-                            <p class="article-byline">
-                                <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                <span>By 
-                                    <template v-if="article.author">
-                                        <router-link v-if="article.authorId" class="author-profile-link" :to="'/author/' + article.authorId">
-                                            {{ article.author }}
-                                        </router-link>
-                                        <span v-else class="author-name-label">{{ article.author }}</span>
-                                    </template>
-                                    <strong v-else class="author-name-label">The Lens Staff</strong>
-                                </span>
-                            </p>
+                            <ArticleByline :article="article" />
                             <div class="article-stats" aria-label="Article engagement">
-                                <span class="article-like-count" title="Likes">
+                                <span class="article-like-count" :title="Number(article.likes || 0) === 1 ? '1 like' : `${Number(article.likes || 0).toLocaleString()} likes`">
                                     <i class="fa-regular fa-heart" aria-hidden="true"></i>
-                                    <span>{{ Number(article.likes || 0).toLocaleString() }} likes</span>
+                                    <span>{{ Number(article.likes || 0).toLocaleString() }}</span>
                                 </span>
-                                <span class="article-view-count" title="Views">
+                                <span class="article-view-count" :title="Number(article.views || 0) === 1 ? '1 view' : `${Number(article.views || 0).toLocaleString()} views`">
                                     <i class="fa-regular fa-eye" aria-hidden="true"></i>
-                                    <span>{{ Number(article.views || 0).toLocaleString() }} views</span>
+                                    <span>{{ Number(article.views || 0).toLocaleString() }}</span>
                                 </span>
-                                <button type="button" class="article-share-button" title="Copy article link" @click="handleShare(article, $event)">
+                                <button type="button" class="article-share-button" :title="Number(article.shares || 0) === 1 ? '1 share — Copy article link' : `${Number(article.shares || 0).toLocaleString()} shares — Copy article link`" @click="handleShare(article, $event)">
                                     <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
-                                    <span>{{ Number(article.shares || 0).toLocaleString() }} shares</span>
+                                    <span>{{ Number(article.shares || 0).toLocaleString() }}</span>
                                 </button>
+                                <span class="article-favorite-count" :title="Number(article.favorites || 0) === 1 ? '1 favorite' : `${Number(article.favorites || 0).toLocaleString()} favorites`">
+                                    <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
+                                    <span>{{ Number(article.favorites || 0).toLocaleString() }}</span>
+                                </span>
                             </div>
                         </div>
                     </article>

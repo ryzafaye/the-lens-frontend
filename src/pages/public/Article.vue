@@ -2,11 +2,13 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getPublicArticle, shareArticle } from '../../services/api.js';
-import { optimizeCloudinaryUrl } from '../../utils/image.js';
+import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
+import { formatPublicCategory } from '../../utils/categoryFormat.js';
 import { formatCleanArticleContent } from '../../utils/articleContent.js';
 import { useSavedArticles } from '../../composables/useSavedArticles.js';
 import { useArticleView } from '../../composables/useArticleView.js';
 import FavoriteButton from '../../components/FavoriteButton.vue';
+import ArticleByline from '../../components/ArticleByline.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -17,7 +19,6 @@ const loading = ref(true);
 const error = ref(null);
 const article = ref(null);
 const relatedArticles = ref([]);
-const isLiking = ref(false);
 
 const isArticleLiked = computed(() => (article.value ? isLiked(article.value) : false));
 const isArticleFavorited = computed(() => (article.value ? isFavorite(article.value) : false));
@@ -33,12 +34,36 @@ function showCopyNotice(msg) {
     }, 2500);
 }
 
-function closeArticleReader() {
-    if (window.history.length > 1) {
-        router.back();
-    } else {
-        router.push('/');
+const RETURN_PATH_KEY = 'lens_article_return_path';
+
+function rememberNonArticleReturnPath() {
+    try {
+        const backPath = window.history.state?.back;
+        if (typeof backPath === 'string' && backPath.startsWith('/') && !backPath.startsWith('/article/')) {
+            sessionStorage.setItem(RETURN_PATH_KEY, backPath);
+        }
+    } catch {
+        // Ignore storage errors in private browsing
     }
+}
+
+function closeArticleReader() {
+    const backPath = window.history.state?.back;
+    if (typeof backPath === 'string' && backPath.startsWith('/') && !backPath.startsWith('/article/')) {
+        router.back();
+        return;
+    }
+
+    let fallbackPath = '/';
+    try {
+        const savedPath = sessionStorage.getItem(RETURN_PATH_KEY);
+        if (savedPath && savedPath.startsWith('/') && !savedPath.startsWith('/article/')) {
+            fallbackPath = savedPath;
+        }
+    } catch {
+        // Fallback to home
+    }
+    router.push(fallbackPath);
 }
 
 function handleKeydown(e) {
@@ -47,17 +72,9 @@ function handleKeydown(e) {
     }
 }
 
-async function handleLike() {
-    if (!article.value || isLiking.value) return;
-    isLiking.value = true;
-    try {
-        const result = await toggleLike(article.value);
-        if (result && result.likes !== undefined) {
-            article.value.likes = result.likes;
-        }
-    } finally {
-        isLiking.value = false;
-    }
+function handleLike() {
+    if (!article.value) return;
+    toggleLike(article.value);
 }
 
 function handleToggleFavoriteBottom() {
@@ -66,22 +83,33 @@ function handleToggleFavoriteBottom() {
     showCopyNotice(saved ? 'Added to Favorites!' : 'Removed from Favorites.');
 }
 
-async function handleShare() {
+function handleShare() {
     if (!article.value) return;
+    const targetArticle = article.value;
     const url = window.location.href;
-    try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(url);
-            showCopyNotice('Article link copied to clipboard!');
-        }
-        const res = await shareArticle(article.value.id);
-        if (res && res.shares !== undefined) {
-            article.value.shares = res.shares;
-        } else {
-            article.value.shares = (article.value.shares || 0) + 1;
-        }
-    } catch (err) {
-        showCopyNotice('Article link copied!');
+    const prevShares = Number(targetArticle.shares || 0);
+
+    // Optimistic UI update: increment immediately and show confirmation toast
+    targetArticle.shares = prevShares + 1;
+    showCopyNotice('Article link copied to clipboard!');
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).catch(() => {});
+    }
+
+    if (targetArticle.id) {
+        shareArticle(targetArticle.id)
+            .then((res) => {
+                if (res && res.shares !== undefined && article.value && article.value.id === targetArticle.id) {
+                    article.value.shares = Number(res.shares);
+                }
+            })
+            .catch((err) => {
+                if (err?.response?.status === 429 && article.value && article.value.id === targetArticle.id) {
+                    article.value.shares = prevShares;
+                    showCopyNotice('Share limit reached. Please wait a moment.');
+                }
+            });
     }
 }
 
@@ -115,10 +143,13 @@ async function fetchArticle() {
 }
 
 watch(() => route.params.slug, () => {
+    const container = document.getElementById('article-reader-container');
+    if (container) container.scrollTop = 0;
     fetchArticle();
 });
 
 onMounted(() => {
+    rememberNonArticleReturnPath();
     fetchArticle();
     window.addEventListener('keydown', handleKeydown);
     const container = document.getElementById('article-reader-container');
@@ -132,10 +163,17 @@ onUnmounted(() => {
 
 <template>
     <div class="bg-white text-stone-900 font-body antialiased h-screen overflow-hidden m-0 p-0 article-reader-body">
-        <!-- Toast notice -->
+        <!-- Toast notice (above full-screen reader) -->
         <transition name="fade">
-            <div v-if="copyNotice" class="fixed bottom-6 right-6 z-50 bg-[#5c0a18] text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-semibold">
-                <i class="fa-solid fa-check text-rose-300"></i>
+            <div
+                v-if="copyNotice"
+                role="status"
+                aria-live="polite"
+                class="fixed bottom-6 right-6 z-[10050] bg-[#571525] text-white border border-[#8d1b3d]/60 px-4 py-2.5 rounded-full shadow-[0_12px_28px_rgba(43,10,22,0.28)] flex items-center gap-2.5 text-xs font-semibold tracking-wide"
+            >
+                <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-white/15 text-rose-200 shrink-0">
+                    <i class="fa-solid fa-check text-[10px]" aria-hidden="true"></i>
+                </span>
                 <span>{{ copyNotice }}</span>
             </div>
         </transition>
@@ -148,9 +186,15 @@ onUnmounted(() => {
                     <i class="fa-regular fa-newspaper" aria-hidden="true"></i>
                     <span>THE LENS</span>
                 </router-link>
-                <button type="button" class="modal-topbar-close" aria-label="Close article reader" title="Close reader (Esc)" @click="closeArticleReader">
-                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                </button>
+                <div class="flex items-center gap-3">
+                    <span v-if="article" class="modal-reading-time">
+                        <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                        <span>{{ article.readingTime || `${article.readMinutes || 1} min read` }}</span>
+                    </span>
+                    <button type="button" class="modal-topbar-close" aria-label="Close article reader" title="Close reader (Esc)" @click="closeArticleReader">
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    </button>
+                </div>
             </header>
 
             <!-- Loading State -->
@@ -182,20 +226,16 @@ onUnmounted(() => {
                         <span><strong>Archived Article:</strong> This published dispatch is preserved in The Lens Archive for historical reference.</span>
                     </div>
 
-                    <!-- Category & Reading Time Row -->
+                    <!-- Category Row -->
                     <div class="modal-category-row">
                         <span class="modal-category">
                             <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
                             <router-link :to="'/category/' + (article.category?.slug || 'news')">
-                                {{ article.category?.name || 'The Lens' }}
+                                {{ formatPublicCategory(article.category?.name, 'The Lens') }}
                             </router-link>
                             <span v-if="article.isArchived" class="ml-2 px-2 py-0.5 rounded bg-stone-100 text-stone-600 border border-stone-200 text-[10px] font-bold tracking-wide">
                                 ARCHIVED
                             </span>
-                        </span>
-                        <span class="modal-reading-time">
-                            <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                            <span>{{ article.readingTime || `${article.readMinutes || 1} min read` }}</span>
                         </span>
                     </div>
 
@@ -245,9 +285,9 @@ onUnmounted(() => {
                     </p>
 
                     <!-- Cover Image Figure -->
-                    <figure class="modal-figure">
+                    <figure v-if="hasArticleImage(article.coverUrl)" class="modal-figure">
                         <div class="modal-image">
-                            <img :src="article.coverUrl || '/images/maroon.jpg'" :alt="article.coverImageTitle || article.title" loading="eager">
+                            <img :src="optimizeCloudinaryUrl(article.coverUrl, { width: 1200 })" :alt="article.coverImageTitle || article.title" loading="eager" decoding="async">
                         </div>
                         <figcaption class="modal-caption">
                             <span>
@@ -259,7 +299,7 @@ onUnmounted(() => {
                                     {{ article.coverImageType === 'cartoon' ? 'Illustration' : 'Photo' }} by <strong>The Lens Media Team</strong>
                                 </template>
                             </span>
-                            <span>THE LENS / {{ (article.category?.name || 'COVER MEDIA').toUpperCase() }}</span>
+                            <span>THE LENS / {{ formatPublicCategory(article.category?.name, 'COVER MEDIA').toUpperCase() }}</span>
                         </figcaption>
                     </figure>
 
@@ -269,17 +309,16 @@ onUnmounted(() => {
                     <!-- Engagement & Sharing Row: Views -> Like -> Share -> Add to favorites? -->
                     <div class="modal-engagement-row flex flex-wrap items-center justify-between gap-4">
                         <div class="article-stats !mt-0 flex flex-wrap items-center gap-3 sm:gap-4">
-                            <span class="article-view-count flex items-center gap-1.5" title="Views">
+                            <span class="article-view-count flex items-center gap-1.5" :title="Number(article.views || 0) === 1 ? '1 view' : `${Number(article.views || 0).toLocaleString()} views`">
                                 <i class="fa-regular fa-eye text-[#7c6d73]" aria-hidden="true"></i>
                                 <strong class="font-bold text-[#7c6d73]">{{ Number(article.views || 0).toLocaleString() }}</strong>
-                                <span class="stat-label text-xs text-[#7c6d73] font-bold">views</span>
+                                <span class="stat-label text-xs text-[#7c6d73] font-bold">{{ Number(article.views || 0) === 1 ? 'view' : 'views' }}</span>
                             </span>
                             <button
                                 type="button"
                                 class="copy-link-btn inline-flex items-center gap-2"
                                 :class="{ 'is-liked': isArticleLiked }"
                                 :aria-pressed="isArticleLiked"
-                                :disabled="isLiking"
                                 title="Like this article"
                                 @click="handleLike"
                             >
@@ -290,6 +329,7 @@ onUnmounted(() => {
                             <button type="button" class="copy-link-btn inline-flex items-center gap-2" title="Copy article link" @click="handleShare">
                                 <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
                                 <span>Share</span>
+                                <span class="text-[11px] font-bold tabular-nums">({{ Number(article.shares || 0).toLocaleString() }})</span>
                             </button>
                             <button
                                 type="button"
@@ -299,11 +339,12 @@ onUnmounted(() => {
                             >
                                 <i :class="isArticleFavorited ? 'fa-solid fa-bookmark text-[#700f2b]' : 'fa-regular fa-bookmark'" aria-hidden="true"></i>
                                 <span>{{ isArticleFavorited ? 'Saved in Favorites' : 'Add to favorites?' }}</span>
+                                <span class="text-[11px] font-bold tabular-nums">({{ Number(article.favorites || 0).toLocaleString() }})</span>
                             </button>
                         </div>
                         <div>
                             <router-link :to="'/category/' + (article.category?.slug || 'news')" class="more-in-category-link">
-                                More in {{ article.category?.name || 'Section' }} →
+                                More in {{ formatPublicCategory(article.category?.name, 'Section') }} →
                             </router-link>
                         </div>
                     </div>
@@ -317,31 +358,33 @@ onUnmounted(() => {
                         </div>
                         <div class="continue-reading-grid">
                             <article v-for="rel in relatedArticles" :key="rel.id" class="continue-story-card" :data-article-id="rel.id">
-                                <router-link :to="'/article/' + (rel.slug || rel.id)" class="continue-story-image" :aria-label="'Read article: ' + rel.title">
-                                    <div class="continue-story-thumb">
-                                        <img :src="optimizeCloudinaryUrl(rel.imageUrl, { width: 600 }) || '/images/maroon.jpg'" :alt="rel.title" loading="lazy" decoding="async">
+                                <router-link :to="'/article/' + (rel.slug || rel.id)" replace class="continue-story-image" :aria-label="'Read article: ' + rel.title">
+                                    <div v-if="hasArticleImage(rel.imageUrl)" class="continue-story-thumb">
+                                        <img :src="optimizeCloudinaryUrl(rel.imageUrl, { width: 600 })" :alt="rel.title" loading="lazy" decoding="async">
+                                    </div>
+                                    <div v-else class="continue-story-thumb lens-logo-fallback">
+                                        <img src="/images/logo.jpg" alt="The Lens Publication" class="lens-logo-fallback-img" loading="lazy">
                                     </div>
                                 </router-link>
                                 <div class="continue-story-copy">
                                     <div class="flex items-start justify-between gap-2 mb-1.5">
                                         <p class="continue-story-category">
-                                            {{ rel.category || 'The Lens' }}
+                                            {{ formatPublicCategory(rel.category, 'The Lens') }}
                                             <span class="font-semibold text-[#85757b] normal-case tracking-normal ml-1">· {{ rel.publishedAt }}</span>
                                         </p>
                                         <FavoriteButton :article="rel" compact />
                                     </div>
                                     <h3>
-                                        <router-link :to="'/article/' + (rel.slug || rel.id)" class="continue-story-title">
+                                        <router-link :to="'/article/' + (rel.slug || rel.id)" replace class="continue-story-title">
                                             {{ rel.title }}
                                         </router-link>
                                     </h3>
-                                    <p class="continue-story-excerpt">
-                                        {{ rel.excerpt || 'Read more from The Lens.' }}
-                                    </p>
+                                    <ArticleByline :article="rel" extra-class="continue-story-byline" />
                                     <div class="continue-story-meta font-bold text-[#7c6d73]">
-                                        <span><i class="fa-regular fa-heart mr-1" aria-hidden="true"></i> {{ Number(rel.likes || 0).toLocaleString() }} likes</span>
-                                        <span><i class="fa-regular fa-eye mr-1" aria-hidden="true"></i> {{ Number(rel.views || 0).toLocaleString() }} views</span>
-                                        <span><i class="fa-solid fa-share-nodes mr-1" aria-hidden="true"></i> {{ Number(rel.shares || 0).toLocaleString() }} shares</span>
+                                        <span :title="Number(rel.likes || 0) === 1 ? '1 like' : `${Number(rel.likes || 0).toLocaleString()} likes`"><i class="fa-regular fa-heart mr-1" aria-hidden="true"></i> {{ Number(rel.likes || 0).toLocaleString() }}</span>
+                                        <span :title="Number(rel.views || 0) === 1 ? '1 view' : `${Number(rel.views || 0).toLocaleString()} views`"><i class="fa-regular fa-eye mr-1" aria-hidden="true"></i> {{ Number(rel.views || 0).toLocaleString() }}</span>
+                                        <span :title="Number(rel.shares || 0) === 1 ? '1 share' : `${Number(rel.shares || 0).toLocaleString()} shares`"><i class="fa-solid fa-share-nodes mr-1" aria-hidden="true"></i> {{ Number(rel.shares || 0).toLocaleString() }}</span>
+                                        <span :title="Number(rel.favorites || 0) === 1 ? '1 favorite' : `${Number(rel.favorites || 0).toLocaleString()} favorites`"><i class="fa-regular fa-bookmark mr-1" aria-hidden="true"></i> {{ Number(rel.favorites || 0).toLocaleString() }}</span>
                                     </div>
                                 </div>
                             </article>

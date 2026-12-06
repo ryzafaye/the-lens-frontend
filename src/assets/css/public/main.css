@@ -39,11 +39,19 @@
     background-color: #ffffff !important;
 }
 
+/* Article Display Cards: zoom/fill the frame edge-to-edge (no whitespace) */
 .article-image img,
-.modal-image img,
 .continue-story-thumb img,
-.continue-story-image img {
+.continue-story-image img,
+.author-story-thumb-frame img {
+    object-fit: cover !important;
+    object-position: center !important;
+}
+
+/* Full Article Reader (/article/:slug): show full uncropped picture */
+.modal-image img {
     object-fit: contain !important;
+    object-position: center !important;
 }
 
 /* Article Titles: Default near-black, Maroon font + Maroon underline ONLY on hover */
@@ -144,7 +152,8 @@ button.article-title-button:hover {
    - All other headlines: max 2 lines
    - All excerpts: max 2 lines
    ===================================================== */
-.public-site-shell .featured-title {
+.public-site-shell .featured-title,
+.public-site-shell .category-hero-title {
     display: -webkit-box !important;
     -webkit-box-orient: vertical !important;
     -webkit-line-clamp: 3 !important;
@@ -168,6 +177,20 @@ button.article-title-button:hover {
     text-overflow: ellipsis !important;
 }
 
+.article-reader-fullscreen .continue-story-copy h3 {
+    line-height: 1.38 !important;
+}
+
+.article-reader-fullscreen .continue-story-title {
+    display: inline !important;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+.article-reader-fullscreen .continue-story-thumb {
+    aspect-ratio: 16 / 10 !important;
+}
+
 .public-site-shell .featured-excerpt,
 .public-site-shell .story-card-excerpt,
 .public-site-shell .category-card-excerpt,
@@ -183,17 +206,423 @@ button.article-title-button:hover {
     text-overflow: ellipsis !important;
 }
 
-/* Keep author byline readable (slightly larger than original 9-10px) */
-.public-site-shell .article-byline {
+/* Keep author byline 1-line clamped with ellipsis & separate per-author hover */
+.public-site-shell .article-byline,
+.article-reader-fullscreen .continue-story-byline {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
     font-size: 12px !important;
     line-height: 1.5 !important;
 }
 
-.public-site-shell .article-byline i {
+.public-site-shell .article-byline-text,
+.article-reader-fullscreen .article-byline-text {
+    display: block !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+.public-site-shell .article-byline .author-profile-link,
+.article-reader-fullscreen .continue-story-byline .author-profile-link {
+    display: inline !important;
+    color: var(--maroon, #700f2b) !important;
+    font-weight: 800 !important;
+    text-decoration: none !important;
+}
+
+.public-site-shell .article-byline .author-profile-link:hover,
+.public-site-shell .article-byline .author-profile-link:focus-visible,
+.article-reader-fullscreen .continue-story-byline .author-profile-link:hover,
+.article-reader-fullscreen .continue-story-byline .author-profile-link:focus-visible {
+    text-decoration: underline !important;
+    text-underline-offset: 2px !important;
+}
+
+.public-site-shell .article-byline i,
+.article-reader-fullscreen .continue-story-byline i {
     font-size: 11px !important;
+    flex-shrink: 0 !important;
 }
 
 .public-site-shell .latest-item .article-byline,
-.public-site-shell .category-card .article-byline {
+.public-site-shell .category-card .article-byline,
+.article-reader-fullscreen .continue-story-byline {
     font-size: 11px !important;
+}
+
+/* Branded The Lens Logo Fallback Frame for Big Cards without a Picture (zoomed in, no pink bg) */
+.lens-logo-fallback {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0 !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    border: none !important;
+    overflow: hidden !important;
+}
+
+.lens-logo-fallback img.lens-logo-fallback-img {
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    object-fit: cover !important;
+    object-position: center !important;
+    transform: scale(1.18);
+    transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.article-clickable:hover .lens-logo-fallback img.lens-logo-fallback-img,
+article:hover .lens-logo-fallback img.lens-logo-fallback-img {
+    transform: scale(1.24);
+}
+
+.public-site-shell .article-meta {
+    font-size: 11.5px !important;
+    line-height: 1.45 !important;
+}
+
+.public-site-shell .category-card .article-meta,
+.public-site-shell .latest-item .latest-category,
+.article-reader-fullscreen .continue-story-category {
+    font-size: 11px !important;
+}
+
+.public-site-shell .story-meta-row {
+    font-size: 12px !important;
+}
+
+/* =====================================================
+   NO-IMAGE CARD LAYOUTS (NO EMPTY MAROON FRAME OR GAP)
+   ===================================================== */
+.public-site-shell .latest-item.no-image,
+.public-site-shell .category-card.no-image,
+.public-site-shell .category-list-card.no-image,
+.public-site-shell .archive-item.no-image,
+.article-reader-fullscreen .continue-story-card.no-image {
+    grid-template-columns: minmax(0, 1fr) !important;
+}
+
+/* =====================================================
+   ENLARGED DISPLAY PICTURES ACROSS PUBLIC CARDS
+   ===================================================== */
+.public-site-shell .featured-image {
+    max-height: 540px !important;
+}
+
+.public-site-shell .latest-item {
+    grid-template-columns: minmax(0, 1fr) 116px !important;
+    gap: 14px !important;
+}
+
+.public-site-shell .latest-item .latest-image-trigger,
+.public-site-shell .latest-item .latest-image {
+    width: 116px !important;
+    aspect-ratio: 4 / 3 !important;
+}
+
+.public-site-shell .category-card {
+    display: grid !important;
+    grid-template-columns: 116px minmax(0, 1fr) !important;
+    align-items: center !important;
+    gap: 14px !important;
+    padding: 14px !important;
+}
+
+.public-site-shell .category-card .small-image {
+    aspect-ratio: 1 / 1 !important;
+    width: 116px !important;
+}
+
+.public-site-shell .category-list-card {
+    grid-template-columns: 190px minmax(0, 1fr) !important;
+    gap: 18px !important;
+}
+
+.public-site-shell .category-list-thumb {
+    aspect-ratio: 4 / 3 !important;
+}
+
+.public-site-shell .archive-item {
+    grid-template-columns: 190px minmax(0, 1fr) !important;
+    gap: 18px !important;
+}
+
+.public-site-shell .archive-image {
+    aspect-ratio: 4 / 3 !important;
+}
+
+@media (max-width: 767px) {
+    .public-site-shell .latest-item {
+        grid-template-columns: minmax(0, 1fr) 96px !important;
+    }
+
+    .public-site-shell .latest-item .latest-image-trigger,
+    .public-site-shell .latest-item .latest-image {
+        width: 96px !important;
+    }
+
+    .public-site-shell .category-card {
+        grid-template-columns: 96px minmax(0, 1fr) !important;
+    }
+
+    .public-site-shell .category-card .small-image {
+        width: 96px !important;
+    }
+
+    .public-site-shell .category-list-card,
+    .public-site-shell .archive-item {
+        grid-template-columns: 132px minmax(0, 1fr) !important;
+        gap: 14px !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .public-site-shell .category-list-card,
+    .public-site-shell .archive-item {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+/* =====================================================
+   CONSISTENT HEADLINE SIZE ACROSS ALL PUBLIC TABS
+   Matches Home's story-card-title (21px) on Category,
+   Search, Archives, Saved, and Favorites tabs.
+   ===================================================== */
+.public-site-shell .category-list-title,
+.public-site-shell .archive-item h3 {
+    font-size: 21px !important;
+    line-height: 1.25 !important;
+}
+
+@media (max-width: 767px) {
+    .public-site-shell .category-list-title,
+    .public-site-shell .archive-item h3 {
+        font-size: 18px !important;
+    }
+}
+
+/* =====================================================
+   CATEGORY PAGE SECTION LEAD CARD (OCCUPIES 2 ROWS LEFT)
+   ===================================================== */
+.public-site-shell .category-hero-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid #e8dfe3;
+    border-radius: 13px;
+    background: #ffffff;
+    box-shadow: 0 3px 10px rgba(43, 10, 22, 0.03);
+    cursor: pointer;
+    transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1),
+                box-shadow 0.28s cubic-bezier(0.4, 0, 0.2, 1),
+                border-color 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.public-site-shell .category-hero-card:hover {
+    transform: translateY(-3px);
+    border-color: #cbaab6;
+    box-shadow: var(--card-shadow);
+}
+
+.public-site-shell .category-hero-image {
+    display: block;
+    width: 100%;
+    flex: 1 1 0;
+    min-height: 185px;
+    max-height: 245px;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 12px;
+}
+
+.public-site-shell .category-hero-thumb {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    border-radius: 10px;
+}
+
+.public-site-shell .category-hero-copy {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+.public-site-shell .category-hero-copy .article-meta {
+    margin: 0 0 8px;
+}
+
+.public-site-shell .category-hero-title {
+    margin: 0 0 8px;
+    color: #1c1917;
+    font-family: var(--heading-font, 'Merriweather', Georgia, serif) !important;
+    font-size: clamp(21px, 2vw, 25px) !important;
+    font-weight: 700 !important;
+    line-height: 1.25 !important;
+}
+
+.public-site-shell .category-hero-copy .article-stats {
+    margin-top: 10px;
+    padding-top: 0;
+}
+
+@media (max-width: 1023px) {
+    .public-site-shell .category-hero-image {
+        flex: 0 0 auto;
+        max-height: none;
+    }
+
+    .public-site-shell .category-hero-thumb {
+        height: auto;
+        aspect-ratio: 16 / 9;
+    }
+}
+
+/* =====================================================
+   CONSISTENT TITLE HOVER ACROSS ALL TABS & CARDS
+   Maroon + maroon underline across every line on card
+   or title hover (with or without picture).
+   ===================================================== */
+.featured-story:hover .featured-title a,
+.latest-item:hover .latest-title a,
+.story-card:hover .story-card-title a,
+.category-card:hover .category-card-title a,
+.category-hero-card:hover .category-hero-title a,
+.category-list-card:hover .category-list-title a,
+.archive-item:hover h3 a,
+.author-story-card:hover .author-story-title a,
+.continue-story-card:hover .continue-story-title,
+.continue-story-card:hover h3 a,
+.featured-title a:hover,
+.featured-title a:focus-visible,
+.latest-title a:hover,
+.latest-title a:focus-visible,
+.story-card-title a:hover,
+.story-card-title a:focus-visible,
+.category-card-title a:hover,
+.category-card-title a:focus-visible,
+.category-hero-title a:hover,
+.category-hero-title a:focus-visible,
+.category-list-title a:hover,
+.category-list-title a:focus-visible,
+.archive-item h3 a:hover,
+.archive-item h3 a:focus-visible,
+.author-story-title a:hover,
+.author-story-title a:focus-visible,
+.continue-story-title:hover,
+.continue-story-title:focus-visible {
+    color: #700f2b !important;
+    text-decoration: underline !important;
+    text-decoration-color: #700f2b !important;
+    text-decoration-thickness: 1.5px !important;
+    text-underline-offset: 3px !important;
+}
+
+/* =====================================================
+   MOBILE & TABLET HCI RESPONSIVENESS (PUBLIC SITE)
+   ===================================================== */
+html,
+body,
+.public-site-shell {
+    overflow-x: clip;
+    max-width: 100%;
+}
+
+@media (max-width: 767px) {
+    .public-site-shell .story-card {
+        padding: 14px !important;
+    }
+
+    .public-site-shell .category-hero-card {
+        padding: 15px !important;
+    }
+
+    .public-site-shell .category-hero-title {
+        font-size: clamp(20px, 5.5vw, 24px) !important;
+    }
+
+    .public-site-shell .article-stats {
+        gap: 10px 14px !important;
+    }
+
+    .public-site-shell .article-share-button {
+        min-height: 32px;
+        padding: 4px 2px;
+    }
+
+    .public-site-shell .favorite-toggle-btn {
+        min-height: 32px;
+        min-width: 32px;
+    }
+}
+
+@media (max-width: 540px) {
+    .public-site-shell .category-list-card,
+    .public-site-shell .archive-item {
+        grid-template-columns: 1fr !important;
+        gap: 12px !important;
+        padding: 14px !important;
+    }
+
+    .public-site-shell .category-list-thumb,
+    .public-site-shell .archive-image {
+        aspect-ratio: 16 / 9 !important;
+        width: 100% !important;
+    }
+
+    .public-site-shell .latest-item {
+        grid-template-columns: minmax(0, 1fr) 88px !important;
+        gap: 12px !important;
+    }
+
+    .public-site-shell .latest-item .latest-image-trigger,
+    .public-site-shell .latest-item .latest-image {
+        width: 88px !important;
+    }
+
+    .public-site-shell .category-card {
+        grid-template-columns: 88px minmax(0, 1fr) !important;
+        gap: 12px !important;
+        padding: 12px !important;
+    }
+
+    .public-site-shell .category-card .small-image {
+        width: 88px !important;
+    }
+
+    .article-reader-fullscreen .continue-story-card {
+        display: flex !important;
+        flex-direction: column !important;
+    }
+
+    .article-reader-fullscreen .continue-story-thumb {
+        aspect-ratio: 16 / 9 !important;
+        min-height: 0 !important;
+        width: 100% !important;
+    }
+
+    .article-reader-fullscreen .continue-story-copy {
+        padding: 14px !important;
+    }
+
+    .article-reader-fullscreen .modal-body {
+        font-size: 1rem !important;
+        line-height: 1.72 !important;
+    }
 }

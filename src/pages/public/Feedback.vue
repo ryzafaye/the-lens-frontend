@@ -10,6 +10,7 @@ const form = ref({
     email: '',
     subject: '',
     message: '',
+    website: '',
 });
 
 const isSubmitting = ref(false);
@@ -45,6 +46,7 @@ function resetForm() {
     form.value.email = '';
     form.value.subject = '';
     form.value.message = '';
+    form.value.website = '';
     animationStage.value = 'idle';
     submittedSubjectPreview.value = '';
     successMessage.value = '';
@@ -123,6 +125,7 @@ async function handleSubmit() {
             subject: form.value.subject.trim(),
             message: form.value.message.trim(),
             category: 'editorial',
+            website: form.value.website,
         };
         const res = await submitPublicFeedback(payload);
         const msg = res?.message || 'Thank you for sharing your thoughts with the editorial board. Your message has been safely logged in the publication inbox.';
@@ -249,6 +252,18 @@ async function handleSubmit() {
 
                     <!-- Feedback Form -->
                     <form v-else id="editor-feedback-form" class="editor-feedback-form" @submit.prevent="handleSubmit" novalidate>
+                        <!-- Anti-spam honeypot field (hidden off-screen from human readers) -->
+                        <div style="position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden;" aria-hidden="true">
+                            <label for="feedback-website">Website</label>
+                            <input
+                                id="feedback-website"
+                                v-model="form.website"
+                                type="text"
+                                name="website"
+                                tabindex="-1"
+                                autocomplete="off"
+                            >
+                        </div>
                         <div class="feedback-form-heading">
                             <span class="feedback-form-icon">
                                 <i class="fa-regular fa-paper-plane" aria-hidden="true"></i>

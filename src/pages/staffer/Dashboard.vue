@@ -2,10 +2,10 @@
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import PortalLayout from '../../layouts/PortalLayout.vue';
+import StafferArticleModals from '../../components/StafferArticleModals.vue';
 import { getStafferDashboard } from '../../services/api.js';
 import { currentUser, setAuthUser } from '../../stores/auth.js';
 import { optimizeCloudinaryUrl } from '../../utils/image.js';
-import { formatCleanArticleContent } from '../../utils/articleContent.js';
 import { formatCategoryDisplay } from '../../utils/categoryFormat.js';
 
 const router = useRouter();
@@ -42,9 +42,11 @@ const metrics = ref({
 });
 const recentSubmissions = ref([]);
 const mostViewedThisMonth = ref([]);
+const categories = ref([]);
 
 const isViewerOpen = ref(false);
 const activeArticle = ref(null);
+const editingArticle = ref(null);
 
 function getAuthorAvatar(article) {
     const raw =
@@ -101,9 +103,14 @@ function closeArticleViewer() {
     activeArticle.value = null;
 }
 
-function editArticle(id, event) {
+function openEditModal(article, event) {
     if (event) event.stopPropagation();
-    router.push({ path: '/staffer/submit-article', query: { draft_id: id } });
+    closeArticleViewer();
+    editingArticle.value = article;
+}
+
+function closeEditModal() {
+    editingArticle.value = null;
 }
 
 function navigateToTab(tab, sort = null) {
@@ -129,6 +136,9 @@ async function loadDashboard() {
         }
         recentSubmissions.value = Array.isArray(data?.recentSubmissions) ? data.recentSubmissions : [];
         mostViewedThisMonth.value = Array.isArray(data?.mostViewedThisMonth) ? data.mostViewedThisMonth : [];
+        if (Array.isArray(data?.categories)) {
+            categories.value = data.categories;
+        }
     } catch (err) {
         loadError.value = err?.response?.data?.message || 'Unable to load dashboard data.';
     } finally {
@@ -246,10 +256,19 @@ onMounted(() => {
                                     <span class="article-card-date">
                                         <i class="fa-regular fa-calendar"></i> {{ art.date }}
                                     </span>
-                                    <template v-if="resolveDisplayStatus(art) === 'Published'">
+                                    <template v-if="resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived'">
                                         <span class="meta-dot">&bull;</span>
-                                        <span class="article-card-date">
-                                            <i class="fa-regular fa-eye"></i> {{ formatNumber(art.views) }} views
+                                        <span class="article-card-date" title="Views">
+                                            <i class="fa-regular fa-eye"></i> {{ formatNumber(art.views) }}
+                                        </span>
+                                        <span class="article-card-date" title="Likes">
+                                            <i class="fa-regular fa-heart"></i> {{ formatNumber(art.likes || 0) }}
+                                        </span>
+                                        <span class="article-card-date" title="Shares">
+                                            <i class="fa-solid fa-share-nodes"></i> {{ formatNumber(art.shares || 0) }}
+                                        </span>
+                                        <span class="article-card-date" title="Favorites">
+                                            <i class="fa-regular fa-bookmark"></i> {{ formatNumber(art.favorites || 0) }}
                                         </span>
                                     </template>
                                 </div>
@@ -259,6 +278,15 @@ onMounted(() => {
                             </div>
 
                             <div class="article-card-body">
+                                <div v-if="art.image && !brokenImages[art.id]" class="article-card-thumb">
+                                    <img
+                                        :src="optimizeCloudinaryUrl(art.image, { width: 320 })"
+                                        :alt="art.coverTitle || art.title"
+                                        loading="lazy"
+                                        decoding="async"
+                                        @error="markImageBroken(art.id)"
+                                    >
+                                </div>
                                 <div class="article-card-body-content">
                                     <h3 class="article-card-title">{{ art.title }}</h3>
                                     <p v-if="art.excerpt" class="article-card-excerpt">{{ art.excerpt }}</p>
@@ -269,7 +297,7 @@ onMounted(() => {
                                         type="button"
                                         class="btn-box-edit"
                                         title="Edit article"
-                                        @click.stop="editArticle(art.id, $event)"
+                                        @click.stop="openEditModal(art, $event)"
                                     >
                                         <i class="fa-solid fa-pen-to-square"></i>
                                         <span>Edit</span>
@@ -291,22 +319,28 @@ onMounted(() => {
                     <section class="card-panel">
                         <div class="panel-header">
                             <h2 class="panel-title">Top Performing Articles</h2>
-                            <span
-                                class="panel-badge"
-                                :title="metrics.currentMonthLabel ? `Current month: ${metrics.currentMonthLabel}` : 'By Views'"
-                            >
-                                By Views
+                            <span class="panel-badge" title="Top 5 most viewed published articles">
+                                Most Viewed
                             </span>
                         </div>
 
                         <div class="ranked-list">
                             <div
-                                v-for="(topArt, index) in mostViewedThisMonth"
+                                v-for="(topArt, index) in mostViewedThisMonth.slice(0, 5)"
                                 :key="topArt.id"
                                 class="ranked-item cursor-pointer"
                                 @click="openArticleViewer(topArt)"
                             >
-                                <span class="rank-number" :class="{ 'top-rank': index === 0 }">{{ index + 1 }}</span>
+                                <span class="rank-number" :class="{ 'top-rank': index === 0 }">{{ index + 1 }}.</span>
+                                <div v-if="topArt.image && !brokenImages[topArt.id]" class="ranked-thumb">
+                                    <img
+                                        :src="optimizeCloudinaryUrl(topArt.image, { width: 200 })"
+                                        :alt="topArt.coverTitle || topArt.title"
+                                        loading="lazy"
+                                        decoding="async"
+                                        @error="markImageBroken(topArt.id)"
+                                    >
+                                </div>
                                 <div class="ranked-content">
                                     <div class="ranked-category-tag">{{ formatCategoryDisplay(topArt.category) }}</div>
                                     <button
@@ -317,16 +351,22 @@ onMounted(() => {
                                         {{ topArt.title }}
                                     </button>
                                     <div class="ranked-meta-row">
-                                        <span class="ranked-author">
-                                            <i class="fa-solid fa-pen-nib" aria-hidden="true" style="font-size: 0.70rem; margin-right: 4px; color: var(--text-muted, #667085);"></i>
-                                            {{ topArt.author }}
+                                        <span class="ranked-author" :title="topArt.author">
+                                            <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
+                                            <span class="ranked-author-name">{{ topArt.author }}</span>
                                         </span>
                                         <span class="ranked-stats">
                                             <span class="stat-metric" title="Views">
                                                 <i class="fa-regular fa-eye" aria-hidden="true"></i> {{ formatNumber(topArt.views) }}
                                             </span>
+                                            <span class="stat-metric" title="Likes">
+                                                <i class="fa-regular fa-heart" aria-hidden="true"></i> {{ formatNumber(topArt.likes || 0) }}
+                                            </span>
                                             <span class="stat-metric" title="Shares">
                                                 <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ formatNumber(topArt.shares || 0) }}
+                                            </span>
+                                            <span class="stat-metric" title="Favorites">
+                                                <i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ formatNumber(topArt.favorites || 0) }}
                                             </span>
                                         </span>
                                     </div>
@@ -342,63 +382,16 @@ onMounted(() => {
             </div>
         </main>
 
-        <!-- Article Viewer Modal -->
-        <div
-            v-if="isViewerOpen && activeArticle"
-            id="article-viewer-modal"
-            class="modal-overlay"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="viewer-title"
-            @click.self="closeArticleViewer"
-        >
-            <div class="modal-card viewer-modal-card">
-                <div class="viewer-modal-header">
-                    <div class="viewer-meta-row">
-                        <span id="viewer-category" class="viewer-category-tag">{{ formatCategoryDisplay(activeArticle.category) }}</span>
-                        <span class="viewer-dot">&middot;</span>
-                        <span id="viewer-date" class="viewer-date">{{ activeArticle.date }}</span>
-                    </div>
-                    <div class="viewer-header-right">
-                        <span class="viewer-reading-time">
-                            <i class="fa-regular fa-clock"></i>
-                            <span id="viewer-read-time">{{ calculateReadingTime(activeArticle.content) }}</span>
-                        </span>
-                        <button type="button" id="close-viewer-btn" class="viewer-close-btn" @click="closeArticleViewer" aria-label="Close modal">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="viewer-modal-body">
-                    <h1 id="viewer-title" class="viewer-title">{{ activeArticle.title }}</h1>
-                    <div class="viewer-byline-row">
-                        <div class="viewer-author-avatar">
-                            <img
-                                :src="getAuthorAvatar(activeArticle)"
-                                :alt="(activeArticle.author || 'Author') + ' avatar'"
-                                loading="lazy"
-                            >
-                        </div>
-                        <div class="viewer-byline-text">
-                            <span class="viewer-by">By <strong id="viewer-author">{{ activeArticle.author }}</strong></span>
-                        </div>
-                    </div>
-                    <div v-if="activeArticle.remarks && resolveDisplayStatus(activeArticle) === 'For Revision'" class="viewer-remarks-container" style="margin-bottom: 20px; padding: 12px 16px; background-color: #fff1f2; border-left: 4px solid #e11d48; border-radius: 4px;">
-                        <h4 style="margin: 0 0 4px; font-size: 0.85rem; font-weight: 700; color: #9f1239;">Revision Remarks:</h4>
-                        <p style="margin: 0; font-size: 0.85rem; color: #4c0519; line-height: 1.55; white-space: pre-wrap;">{{ activeArticle.remarks }}</p>
-                    </div>
-                    <img
-                        v-if="activeArticle.image && !brokenImages[activeArticle.id]"
-                        :src="activeArticle.image"
-                        :alt="activeArticle.coverTitle || activeArticle.title"
-                        class="viewer-cover-img"
-                        @error="markImageBroken(activeArticle.id)"
-                    >
-                    <div id="viewer-content" class="viewer-content-text" v-html="formatCleanArticleContent(activeArticle.content || activeArticle.excerpt)"></div>
-                </div>
-            </div>
-        </div>
+        <!-- Officer-Matched Article Viewer & Edit Modals -->
+        <StafferArticleModals
+            :viewer-article="isViewerOpen ? activeArticle : null"
+            :edit-article="editingArticle"
+            :categories="categories"
+            @close-viewer="closeArticleViewer"
+            @close-edit="closeEditModal"
+            @open-edit="openEditModal"
+            @saved="loadDashboard"
+        />
     </PortalLayout>
 </template>
 
@@ -662,6 +655,47 @@ onMounted(() => {
     justify-content: space-between;
     gap: 16px;
     width: 100%;
+}
+
+.article-card-thumb {
+    width: 112px;
+    height: 80px;
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: #f8f5f6;
+    border: 1px solid #eaecf0;
+}
+
+.article-card-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.ranked-thumb {
+    width: 54px;
+    height: 54px;
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: #f8f5f6;
+    border: 1px solid #eaecf0;
+}
+
+.ranked-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+@media (max-width: 540px) {
+    .article-card-thumb {
+        width: 84px;
+        height: 64px;
+    }
 }
 
 .article-card-body-content {
@@ -959,7 +993,12 @@ onMounted(() => {
     border: none;
     padding: 0;
     cursor: pointer;
-    display: block;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: normal;
     word-break: break-word;
     transition: color 0.15s ease;
@@ -971,33 +1010,57 @@ onMounted(() => {
 
 .writer-top-performing-column .ranked-meta-row {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
     font-size: 0.75rem;
     color: var(--text-muted, #667085);
-    margin-top: 2px;
-    flex-wrap: wrap;
+    margin-top: 4px;
+    min-width: 0;
+    width: 100%;
 }
 
 .writer-top-performing-column .ranked-author {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 4px;
-    font-weight: 500;
-    color: #475467;
+    gap: 5px;
+    font-weight: 700;
+    color: var(--sidebar-maroon, #5c0a18);
+    max-width: 100%;
+    min-width: 0;
+}
+
+.writer-top-performing-column .ranked-author i {
+    font-size: 0.70rem;
+    flex-shrink: 0;
+}
+
+.writer-top-performing-column .ranked-author-name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
 }
 
 .writer-top-performing-column .ranked-stats {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 10px;
-    color: #667085;
+    color: #475467;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
 }
 
 .writer-top-performing-column .stat-metric {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+}
+
+.writer-top-performing-column .stat-metric i {
+    color: #667085;
 }
 
 @media (max-width: 1080px) {

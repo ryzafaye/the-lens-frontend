@@ -5,7 +5,8 @@ import PublicLayout from '../../layouts/PublicLayout.vue';
 import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import { getPublicAuthor } from '../../services/api.js';
-import { optimizeCloudinaryUrl } from '../../utils/image.js';
+import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
+import { formatPublicCategory } from '../../utils/categoryFormat.js';
 
 const route = useRoute();
 
@@ -172,7 +173,7 @@ onMounted(() => {
                                     :aria-selected="activeFilter === String(beatName).toLowerCase().replace(/[^a-z0-9]+/g, '-')"
                                     @click="activeFilter = String(beatName).toLowerCase().replace(/[^a-z0-9]+/g, '-')"
                                 >
-                                    <span>{{ beatName }}</span>
+                                    <span>{{ formatPublicCategory(beatName, beatName) }}</span>
                                     <span class="tab-count">({{ count }})</span>
                                 </button>
                             </div>
@@ -187,9 +188,12 @@ onMounted(() => {
                                 :data-category="article.categorySlug"
                             >
                                 <router-link :to="'/article/' + (article.slug || article.id)" class="author-story-thumb-frame" :aria-label="'Read story: ' + article.title">
-                                    <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 }) || '/images/maroon.jpg'" :alt="article.title" loading="lazy" decoding="async">
+                                    <img v-if="hasArticleImage(article.imageUrl)" :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 })" :alt="article.title" loading="lazy" decoding="async">
+                                    <div v-else class="lens-logo-fallback">
+                                        <img src="/images/logo.jpg" alt="The Lens Publication" class="lens-logo-fallback-img" loading="lazy">
+                                    </div>
                                     <span class="story-category-tag">
-                                        {{ article.category || 'The Lens' }}
+                                        {{ formatPublicCategory(article.category, 'The Lens') }}
                                     </span>
                                 </router-link>
                                 <div class="author-story-body">
@@ -207,15 +211,12 @@ onMounted(() => {
                                         </router-link>
                                     </h3>
 
-                                    <p class="author-story-excerpt">
-                                        {{ article.excerpt || 'Read this campus report published by The Lens Publication.' }}
-                                    </p>
-
-                                    <div class="author-story-footer">
+                                    <div class="author-story-footer mt-auto">
                                         <div class="story-footer-stats font-bold text-[#7c6d73]">
-                                            <span><i class="fa-regular fa-heart" aria-hidden="true"></i> {{ Number(article.likes || 0).toLocaleString() }} likes</span>
-                                            <span><i class="fa-regular fa-eye" aria-hidden="true"></i> {{ Number(article.views || 0).toLocaleString() }} views</span>
-                                            <span><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ Number(article.shares || 0).toLocaleString() }} shares</span>
+                                            <span :title="Number(article.likes || 0) === 1 ? '1 like' : `${Number(article.likes || 0).toLocaleString()} likes`"><i class="fa-regular fa-heart" aria-hidden="true"></i> {{ Number(article.likes || 0).toLocaleString() }}</span>
+                                            <span :title="Number(article.views || 0) === 1 ? '1 view' : `${Number(article.views || 0).toLocaleString()} views`"><i class="fa-regular fa-eye" aria-hidden="true"></i> {{ Number(article.views || 0).toLocaleString() }}</span>
+                                            <span :title="Number(article.shares || 0) === 1 ? '1 share' : `${Number(article.shares || 0).toLocaleString()} shares`"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ Number(article.shares || 0).toLocaleString() }}</span>
+                                            <span :title="Number(article.favorites || 0) === 1 ? '1 favorite' : `${Number(article.favorites || 0).toLocaleString()} favorites`"><i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ Number(article.favorites || 0).toLocaleString() }}</span>
                                         </div>
                                         <router-link :to="'/article/' + (article.slug || article.id)" class="read-story-link" :aria-label="'Read full article ' + article.title">
                                             <span>Read Dispatch</span>
