@@ -302,11 +302,13 @@ function formatFileSize(bytes) {
 function processCoverFile(file) {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-        showToast('Please select a PNG, JPG, WEBP, or GIF image.', 'error');
+        showToast('Please select a PNG, JPG, or WEBP image.', 'error');
+        if (coverInputRef.value) coverInputRef.value.value = '';
         return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-        showToast('Cover photo must not exceed 10MB.', 'error');
+    if (file.size > 5 * 1024 * 1024) {
+        showToast('File size exceeds the 5MB limit.', 'error');
+        if (coverInputRef.value) coverInputRef.value.value = '';
         return;
     }
 
@@ -957,7 +959,7 @@ onUnmounted(() => {
                                 <input
                                     ref="coverInputRef"
                                     type="file"
-                                    accept="image/png,image/jpeg,image/webp,image/gif"
+                                    accept="image/png,image/jpeg,image/webp"
                                     style="display: none;"
                                     @change="onCoverFileChange"
                                 >
@@ -980,7 +982,7 @@ onUnmounted(() => {
                                         Drop photo here, or <span class="cover-browse-link">browse</span>
                                     </div>
                                     <div class="cover-dropzone-sub">
-                                        Supports PNG, JPG, or WEBP &bull; Max 10MB
+                                        Supports PNG, JPG, or WEBP &bull; Max file size: 5MB
                                     </div>
                                 </div>
 

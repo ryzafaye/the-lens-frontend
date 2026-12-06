@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore, currentUser } from '../stores/auth.js';
 import { useSavedArticles } from '../composables/useSavedArticles.js';
@@ -29,16 +29,32 @@ const currentDate = computed(() => {
     }).format(new Date());
 });
 
-// Mobile Navigation State
+// Mobile Navigation & Search State
 const isMobileNavOpen = ref(false);
+const isMobileSearchOpen = ref(false);
+const searchInputRef = ref(null);
+
 function toggleMobileNav(open) {
     isMobileNavOpen.value = open !== undefined ? open : !isMobileNavOpen.value;
+    if (isMobileNavOpen.value) {
+        isMobileSearchOpen.value = false;
+        isFilterOpen.value = false;
+    }
     if (typeof document !== 'undefined' && document.body) {
-        if (isMobileNavOpen.value) {
-            document.body.style.overflow = 'hidden';
-        } else {
-            document.body.style.overflow = '';
-        }
+        document.body.style.overflow = isMobileNavOpen.value ? 'hidden' : '';
+    }
+}
+
+function toggleMobileSearch(open) {
+    if (isArchivesRoute.value) return;
+    isMobileSearchOpen.value = open !== undefined ? open : !isMobileSearchOpen.value;
+    if (isMobileSearchOpen.value) {
+        if (isMobileNavOpen.value) toggleMobileNav(false);
+        nextTick(() => {
+            searchInputRef.value?.focus?.();
+        });
+    } else {
+        isFilterOpen.value = false;
     }
 }
 
@@ -49,6 +65,14 @@ const categoryFilter = ref(route?.query?.category || 'All');
 const dateType = ref(route?.query?.dateType || 'any');
 const dateValue = ref(route?.query?.dateValue || '');
 const isFilterOpen = ref(false);
+
+const hasActiveFilters = computed(() => {
+    return (
+        (sortBy.value && sortBy.value !== 'newest') ||
+        (categoryFilter.value && categoryFilter.value !== 'All') ||
+        (dateType.value && dateType.value !== 'any')
+    );
+});
 
 function toggleFilterDropdown() {
     isFilterOpen.value = !isFilterOpen.value;
@@ -75,21 +99,27 @@ function submitSearch() {
     if (dateType.value === 'choose' && dateValue.value) query.dateValue = dateValue.value;
 
     closeFilterDropdown();
+    isMobileSearchOpen.value = false;
     toggleMobileNav(false);
     router.push({ path: '/search', query });
 }
 
-// Click outside & Escape handler for filter dropdown and mobile drawer
+// Click outside & Escape handler for filter dropdown, mobile search tray, and mobile drawer
 function handleDocumentClick(e) {
     const filterShell = document.getElementById('global-search-shell');
-    if (filterShell && !filterShell.contains(e.target)) {
+    const searchBtn = document.getElementById('mobile-search-btn');
+    if (filterShell && !filterShell.contains(e.target) && (!searchBtn || !searchBtn.contains(e.target))) {
         isFilterOpen.value = false;
+        if (isMobileSearchOpen.value) {
+            isMobileSearchOpen.value = false;
+        }
     }
 }
 
 function handleKeydown(e) {
     if (e.key === 'Escape') {
         if (isFilterOpen.value) isFilterOpen.value = false;
+        if (isMobileSearchOpen.value) isMobileSearchOpen.value = false;
         if (isMobileNavOpen.value) toggleMobileNav(false);
     }
 }
@@ -125,9 +155,10 @@ watch(() => route?.query, (q) => {
     }
 });
 
-// Close mobile nav on route change
+// Close mobile nav & search tray on route change
 watch(() => route?.path, () => {
     toggleMobileNav(false);
+    isMobileSearchOpen.value = false;
     isFilterOpen.value = false;
 });
 </script>
@@ -172,7 +203,7 @@ watch(() => route?.path, () => {
             <!-- Brand & Search Row -->
             <div class="brand-search-row">
                 <button id="menu-button" class="mobile-menu-button" type="button" aria-label="Open navigation" :aria-expanded="isMobileNavOpen" @click="toggleMobileNav()">
-                    <span class="menu-glyph" aria-hidden="true">☰</span>
+                    <i class="fa-solid fa-bars" aria-hidden="true"></i>
                 </button>
 
                 <router-link to="/" class="brand-lockup" aria-label="The Lens home">
@@ -183,11 +214,28 @@ watch(() => route?.path, () => {
                     </span>
                 </router-link>
 
-                <!-- Search Bar & Dropdown (shown on all sections except Archives) -->
-                <div v-if="!isArchivesRoute" class="search-shell" id="global-search-shell">
+                <!-- Mobile Search Toggle Button (aligned right with logo) -->
+                <button
+                    v-if="!isArchivesRoute"
+                    id="mobile-search-btn"
+                    type="button"
+                    class="mobile-search-trigger"
+                    :class="{ 'is-active': isMobileSearchOpen }"
+                    :aria-label="isMobileSearchOpen ? 'Close search' : 'Search articles'"
+                    :aria-expanded="isMobileSearchOpen"
+                    aria-controls="global-search-shell"
+                    @click.stop="toggleMobileSearch()"
+                >
+                    <i :class="isMobileSearchOpen ? 'fa-solid fa-xmark' : 'fa-solid fa-magnifying-glass'" aria-hidden="true"></i>
+                    <span v-if="hasActiveFilters && !isMobileSearchOpen" class="mobile-filter-dot" aria-hidden="true"></span>
+                </button>
+
+                <!-- Search Bar & Dropdown (always visible on desktop; expandable tray on mobile) -->
+                <div v-if="!isArchivesRoute" class="search-shell" :class="{ 'is-mobile-open': isMobileSearchOpen }" id="global-search-shell">
                     <form id="search-form" class="search-form" role="search" @submit.prevent="submitSearch">
                         <i class="fa-solid fa-magnifying-glass search-leading-icon" aria-hidden="true"></i>
                         <input
+                            ref="searchInputRef"
                             type="search"
                             id="search-input"
                             v-model="searchQuery"
@@ -200,12 +248,14 @@ watch(() => route?.path, () => {
                             type="button"
                             id="sort-filter-btn"
                             class="sort-filter-btn"
+                            :class="{ 'has-active-filters': hasActiveFilters }"
                             :aria-expanded="isFilterOpen"
                             aria-controls="filter-dropdown"
                             @click.stop="toggleFilterDropdown"
                         >
                             <i class="fa-solid fa-sliders" aria-hidden="true"></i>
                             <span>Sort &amp; Filter</span>
+                            <span v-if="hasActiveFilters" class="filter-active-dot" aria-hidden="true"></span>
                             <i class="fa-solid fa-chevron-down filter-chevron" aria-hidden="true"></i>
                         </button>
 
@@ -234,7 +284,7 @@ watch(() => route?.path, () => {
                                         <option value="News">News</option>
                                         <option value="Feature">Feature</option>
                                         <option value="Opinion">Opinion</option>
-                                        <option value="Science & Technology">SCI-TECH</option>
+                                        <option value="Science & Technology">Sci-Tech</option>
                                         <option value="Literature">Literature</option>
                                     </select>
                                 </div>
@@ -321,7 +371,7 @@ watch(() => route?.path, () => {
                             <router-link to="/category/opinion" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/opinion') || route?.path === '/opinion' }">Opinion</router-link>
                         </li>
                         <li>
-                            <router-link to="/category/science-technology" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/science') || route?.path === '/science' }">SCI-TECH</router-link>
+                            <router-link to="/category/science-technology" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/science') || route?.path === '/science' }">Sci-Tech</router-link>
                         </li>
                         <li>
                             <router-link to="/category/literature" class="nav-link" :class="{ 'is-active': (route?.path || '').includes('/category/literature') || route?.path === '/literature' }">Literature</router-link>
@@ -331,7 +381,7 @@ watch(() => route?.path, () => {
                         </li>
                         <li class="mobile-only-nav-item">
                             <router-link to="/saved" class="nav-link" :class="{ 'is-active': route?.path === '/saved' || route?.path === '/favorites' }">
-                                <span>Saved{{ totalSavedCount > 0 ? ` (${totalSavedCount})` : '' }}</span>
+                                <span>Saved</span>
                             </router-link>
                         </li>
                         <li class="mobile-only-nav-item">
@@ -342,18 +392,18 @@ watch(() => route?.path, () => {
                         </li>
                     </ul>
                     <div class="mobile-nav-socials" aria-label="Publication contact links">
-                        <a href="https://www.instagram.com/thelenspupbc?jplx=cm84cmxwMTlqaXNo" target="_blank" rel="noopener noreferrer">
-                            <i class="fa-brands fa-instagram" aria-hidden="true"></i>
-                            <span>Visit Instagram</span>
-                        </a>
-                        <a href="https://www.facebook.com/profile.php?id=61560889387183" target="_blank" rel="noopener noreferrer">
-                            <i class="fa-brands fa-facebook-f" aria-hidden="true"></i>
-                            <span>Visit Facebook Page</span>
-                        </a>
-                        <a href="mailto:thelenspublicationpupbc@gmail.com">
-                            <i class="fa-regular fa-envelope" aria-hidden="true"></i>
-                            <span>Email The Lens</span>
-                        </a>
+                        <span class="mobile-nav-visit-label">Visit:</span>
+                        <div class="mobile-nav-social-icons">
+                            <a href="https://www.instagram.com/thelenspupbc?jplx=cm84cmxwMTlqaXNo" target="_blank" rel="noopener noreferrer" aria-label="Visit Instagram" title="Instagram">
+                                <i class="fa-brands fa-instagram" aria-hidden="true"></i>
+                            </a>
+                            <a href="https://www.facebook.com/profile.php?id=61560889387183" target="_blank" rel="noopener noreferrer" aria-label="Visit Facebook Page" title="Facebook">
+                                <i class="fa-brands fa-facebook-f" aria-hidden="true"></i>
+                            </a>
+                            <a href="mailto:thelenspublicationpupbc@gmail.com" aria-label="Email The Lens" title="Email The Lens">
+                                <i class="fa-regular fa-envelope" aria-hidden="true"></i>
+                            </a>
+                        </div>
                     </div>
                     <div class="mobile-nav-account">
                         <router-link :to="authStore.isAuthenticated ? dashboardRoute : '/login'" class="mobile-nav-login-btn">
@@ -391,7 +441,7 @@ watch(() => route?.path, () => {
                         <router-link to="/category/news" class="footer-link hover:text-white transition-colors">News</router-link>
                         <router-link to="/category/feature" class="footer-link hover:text-white transition-colors">Feature</router-link>
                         <router-link to="/category/opinion" class="footer-link hover:text-white transition-colors">Opinion</router-link>
-                        <router-link to="/category/science-technology" class="footer-link hover:text-white transition-colors">SCI-TECH</router-link>
+                        <router-link to="/category/science-technology" class="footer-link hover:text-white transition-colors">Sci-Tech</router-link>
                         <router-link to="/category/literature" class="footer-link hover:text-white transition-colors">Literature</router-link>
                     </div>
                 </div>

@@ -198,6 +198,22 @@ apiClient.interceptors.response.use(
         const status = error.response?.status;
         const reqUrl = originalRequest?.url || '';
 
+        if (status === 413 && error.response) {
+            const baseData = (error.response.data && typeof error.response.data === 'object') ? error.response.data : {};
+            error.response.data = {
+                ...baseData,
+                message: 'File size exceeds the 5MB limit.',
+            };
+        } else if (status === 422 && error.response?.data && typeof error.response.data === 'object') {
+            const errs = error.response.data.errors;
+            if (errs && typeof errs === 'object') {
+                const firstMsg = Object.values(errs).flat().find((m) => typeof m === 'string' && m.trim());
+                if (firstMsg && (!error.response.data.message || error.response.data.message === 'The given data was invalid.')) {
+                    error.response.data.message = firstMsg;
+                }
+            }
+        }
+
         if (
             status === 401 &&
             typeof window !== 'undefined' &&

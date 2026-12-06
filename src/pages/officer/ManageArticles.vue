@@ -245,7 +245,8 @@ function onEditCoverChange(e) {
     const file = e.target?.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-        showToast('Cover photo must not exceed 5MB.', 'error');
+        showToast('File size exceeds the 5MB limit.', 'error');
+        if (e.target) e.target.value = '';
         return;
     }
     editForm.value.coverFile = file;
@@ -682,11 +683,11 @@ onUnmounted(() => {
 
                             <!-- Cover Photo -->
                             <div class="edit-field">
-                                <label>Cover Photo (Optional)</label>
+                                <label>Cover Photo (Optional &bull; Max file size: 5MB)</label>
                                 <div class="edit-cover-box">
                                     <img v-if="editForm.coverPreview" :src="editForm.coverPreview" alt="Cover preview" class="edit-cover-thumb">
                                     <div class="edit-cover-actions">
-                                        <input ref="editCoverInputRef" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;" @change="onEditCoverChange">
+                                        <input ref="editCoverInputRef" type="file" accept="image/jpeg,image/png,image/webp" style="display: none;" @change="onEditCoverChange">
                                         <button type="button" class="btn-act" @click="editCoverInputRef?.click()">
                                             <i class="fa-regular fa-image"></i>
                                             {{ editForm.coverPreview ? 'Replace Cover' : 'Upload Cover' }}

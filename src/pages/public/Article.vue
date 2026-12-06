@@ -226,8 +226,8 @@ onUnmounted(() => {
                         <span><strong>Archived Article:</strong> This published dispatch is preserved in The Lens Archive for historical reference.</span>
                     </div>
 
-                    <!-- Category Row -->
-                    <div class="modal-category-row">
+                    <!-- Category Row & Top-Right Save Action -->
+                    <div class="modal-category-row flex items-center justify-between gap-3">
                         <span class="modal-category">
                             <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
                             <router-link :to="'/category/' + (article.category?.slug || 'news')">
@@ -237,6 +237,19 @@ onUnmounted(() => {
                                 ARCHIVED
                             </span>
                         </span>
+                        <button
+                            type="button"
+                            class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold leading-none transition-colors shrink-0 cursor-pointer"
+                            :class="isArticleFavorited
+                                ? 'bg-[#571525] text-white border-[#571525]'
+                                : 'bg-white text-[#571525] border-[#d8c4cc] hover:bg-[#fbf5f7]'"
+                            :aria-pressed="isArticleFavorited"
+                            :title="isArticleFavorited ? 'Remove from Saved' : 'Save article'"
+                            @click="handleToggleFavoriteBottom"
+                        >
+                            <i :class="isArticleFavorited ? 'fa-solid fa-bookmark text-[10px]' : 'fa-regular fa-bookmark text-[10px]'" aria-hidden="true"></i>
+                            <span>{{ isArticleFavorited ? 'Saved' : 'Save' }}</span>
+                        </button>
                     </div>
 
                     <!-- Headline -->
@@ -244,38 +257,39 @@ onUnmounted(() => {
                         {{ article.title }}
                     </h1>
 
-                    <!-- Byline, Published Date & Top-Right Favorites Action -->
-                    <div class="modal-byline w-full justify-between">
-                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                            <span class="inline-flex items-center gap-1.5">
-                                <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                <span>By
-                                    <template v-if="article.authors && article.authors.length">
-                                        <template v-for="(coAuthor, idx) in article.authors" :key="coAuthor.id || coAuthor.name">
-                                            <template v-if="idx > 0">{{ idx === article.authors.length - 1 ? (article.authors.length === 2 ? ' & ' : ', & ') : ', ' }}</template>
-                                            <router-link v-if="coAuthor.id" class="author-profile-link font-bold text-wine hover:underline" :to="'/author/' + coAuthor.id">
-                                                {{ coAuthor.name }}
-                                            </router-link>
-                                            <strong v-else>{{ coAuthor.name }}</strong>
-                                        </template>
-                                    </template>
-                                    <template v-else-if="article.author">
-                                        <router-link v-if="article.author.id" class="author-profile-link font-bold text-wine hover:underline" :to="'/author/' + article.author.id">
-                                            {{ article.author.name }}
+                    <!-- Byline, Published Date (below Author) & Views (aligned right with Published Date) -->
+                    <div class="modal-byline w-full !flex !flex-col !items-stretch gap-1.5">
+                        <div class="inline-flex items-center gap-1.5 flex-wrap">
+                            <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
+                            <span>By
+                                <template v-if="article.authors && article.authors.length">
+                                    <template v-for="(coAuthor, idx) in article.authors" :key="coAuthor.id || coAuthor.name">
+                                        <template v-if="idx > 0">{{ idx === article.authors.length - 1 ? (article.authors.length === 2 ? ' & ' : ', & ') : ', ' }}</template>
+                                        <router-link v-if="coAuthor.id" class="author-profile-link font-bold text-wine hover:underline" :to="'/author/' + coAuthor.id">
+                                            {{ coAuthor.name }}
                                         </router-link>
-                                        <strong v-else>{{ article.author.name }}</strong>
+                                        <strong v-else>{{ coAuthor.name }}</strong>
                                     </template>
-                                    <strong v-else>The Lens Staff</strong>
-                                </span>
+                                </template>
+                                <template v-else-if="article.author">
+                                    <router-link v-if="article.author.id" class="author-profile-link font-bold text-wine hover:underline" :to="'/author/' + article.author.id">
+                                        {{ article.author.name }}
+                                    </router-link>
+                                    <strong v-else>{{ article.author.name }}</strong>
+                                </template>
+                                <strong v-else>The Lens Staff</strong>
                             </span>
-                            <span class="text-stone-300">•</span>
-                            <span class="inline-flex items-center gap-1.5">
+                        </div>
+                        <div class="flex items-center justify-between gap-3 w-full text-xs leading-none">
+                            <span class="inline-flex items-center gap-1.5 text-xs leading-none">
                                 <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                 <span>Published {{ article.publishedAt }}</span>
                             </span>
-                        </div>
-                        <div class="ml-auto shrink-0">
-                            <FavoriteButton :article="article" show-label custom-label="Favorites" />
+                            <span class="article-view-count inline-flex items-center gap-1.5 text-xs leading-none shrink-0" :title="Number(article.views || 0) === 1 ? '1 view' : `${Number(article.views || 0).toLocaleString()} views`">
+                                <i class="fa-regular fa-eye text-[#7c6d73]" aria-hidden="true"></i>
+                                <strong class="font-bold text-[#7c6d73]">{{ Number(article.views || 0).toLocaleString() }}</strong>
+                                <span class="stat-label text-xs text-[#7c6d73] font-bold">{{ Number(article.views || 0) === 1 ? 'view' : 'views' }}</span>
+                            </span>
                         </div>
                     </div>
 
@@ -292,28 +306,17 @@ onUnmounted(() => {
                         <figcaption class="modal-caption">
                             <span>
                                 <i :class="article.coverImageType === 'cartoon' ? 'fa-solid fa-palette mr-1' : 'fa-solid fa-camera mr-1'" aria-hidden="true"></i>
-                                <template v-if="article.coverUploaderName">
-                                    {{ article.coverImageType === 'cartoon' ? 'Illustration' : 'Photo' }} by <strong>{{ article.coverUploaderName }}</strong>
-                                </template>
-                                <template v-else>
-                                    {{ article.coverImageType === 'cartoon' ? 'Illustration' : 'Photo' }} by <strong>The Lens Media Team</strong>
-                                </template>
+                                Courtesy: <strong>{{ article.coverUploaderName || 'The Lens Media Team' }}</strong>
                             </span>
-                            <span>THE LENS / {{ formatPublicCategory(article.category?.name, 'COVER MEDIA').toUpperCase() }}</span>
                         </figcaption>
                     </figure>
 
                     <!-- Sanitized Article Body -->
                     <div class="modal-body article-content" v-html="formatCleanArticleContent(article?.content)"></div>
 
-                    <!-- Engagement & Sharing Row: Views -> Like -> Share -> Add to favorites? -->
-                    <div class="modal-engagement-row flex flex-wrap items-center justify-between gap-4">
+                    <!-- Engagement & Sharing Row: Like + Share, then Add to favorites (left) + More in Category (right) -->
+                    <div class="modal-engagement-row flex flex-col gap-3">
                         <div class="article-stats !mt-0 flex flex-wrap items-center gap-3 sm:gap-4">
-                            <span class="article-view-count flex items-center gap-1.5" :title="Number(article.views || 0) === 1 ? '1 view' : `${Number(article.views || 0).toLocaleString()} views`">
-                                <i class="fa-regular fa-eye text-[#7c6d73]" aria-hidden="true"></i>
-                                <strong class="font-bold text-[#7c6d73]">{{ Number(article.views || 0).toLocaleString() }}</strong>
-                                <span class="stat-label text-xs text-[#7c6d73] font-bold">{{ Number(article.views || 0) === 1 ? 'view' : 'views' }}</span>
-                            </span>
                             <button
                                 type="button"
                                 class="copy-link-btn inline-flex items-center gap-2"
@@ -331,9 +334,11 @@ onUnmounted(() => {
                                 <span>Share</span>
                                 <span class="text-[11px] font-bold tabular-nums">({{ Number(article.shares || 0).toLocaleString() }})</span>
                             </button>
+                        </div>
+                        <div class="flex items-center justify-between gap-3 w-full pt-1">
                             <button
                                 type="button"
-                                class="inline-flex items-center gap-1.5 text-xs font-bold text-[#700f2b] hover:underline underline-offset-4 cursor-pointer ml-1"
+                                class="inline-flex items-center gap-1.5 text-xs font-bold text-[#700f2b] hover:underline underline-offset-4 cursor-pointer"
                                 :aria-pressed="isArticleFavorited"
                                 @click="handleToggleFavoriteBottom"
                             >
@@ -341,9 +346,7 @@ onUnmounted(() => {
                                 <span>{{ isArticleFavorited ? 'Saved in Favorites' : 'Add to favorites?' }}</span>
                                 <span class="text-[11px] font-bold tabular-nums">({{ Number(article.favorites || 0).toLocaleString() }})</span>
                             </button>
-                        </div>
-                        <div>
-                            <router-link :to="'/category/' + (article.category?.slug || 'news')" class="more-in-category-link">
+                            <router-link :to="'/category/' + (article.category?.slug || 'news')" class="more-in-category-link shrink-0">
                                 More in {{ formatPublicCategory(article.category?.name, 'Section') }} →
                             </router-link>
                         </div>

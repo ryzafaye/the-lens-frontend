@@ -210,12 +210,12 @@ onUnmounted(() => {
 
                     <!-- Dedicated Archive Search Bar using same Sort & Filter format -->
                     <div class="relative w-full md:w-auto md:min-w-[400px] lg:min-w-[440px]" id="archive-search-shell">
-                        <form class="search-form !min-h-[38px] !py-1 !px-3" role="search" @submit.prevent="applyArchiveFilters">
+                        <form class="search-form !min-h-[42px] sm:!min-h-[38px] !py-1 !px-3" role="search" @submit.prevent="applyArchiveFilters">
                             <i class="fa-solid fa-magnifying-glass search-leading-icon text-xs" aria-hidden="true"></i>
                             <input
                                 v-model="searchQuery"
                                 type="search"
-                                class="search-input !py-1.5 !text-xs"
+                                class="search-input !py-1.5 !text-sm sm:!text-xs"
                                 placeholder="Search archives, authors, or topics…"
                                 aria-label="Search archived articles"
                                 autocomplete="off"
@@ -328,8 +328,8 @@ onUnmounted(() => {
 
                 <!-- Archived Articles Grid -->
                 <template v-else>
-                    <div id="archive-articles" class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-8">
-                        <article v-for="article in articles" :key="article.id" class="archive-item p-4 rounded-xl border border-stone-100 hover:border-stone-200 hover:shadow-sm transition-all bg-white" :class="{ 'no-image': !hasArticleImage(article.imageUrl) }" :data-article-id="article.id">
+                    <div id="archive-articles" class="grid grid-cols-1 md:grid-cols-2 gap-3.5 md:gap-x-8 md:gap-y-8">
+                        <article v-for="article in articles" :key="article.id" class="archive-item p-3 sm:p-4 rounded-xl border border-stone-100 hover:border-stone-200 hover:shadow-sm transition-all bg-white" :class="{ 'no-image': !hasArticleImage(article.imageUrl) }" :data-article-id="article.id">
                             <router-link v-if="hasArticleImage(article.imageUrl)" :to="'/article/' + (article.slug || article.id)" class="archive-image-trigger rounded-lg overflow-hidden bg-stone-100" :aria-label="'Read article: ' + article.title">
                                 <div class="article-image archive-image w-full h-full">
                                     <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 600 })" :alt="article.title" class="w-full h-full object-cover hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async">
