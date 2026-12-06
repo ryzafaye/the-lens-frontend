@@ -1,0 +1,646 @@
+/* ==========================================================================
+   ABOUT US & MEMBERS DIRECTORY EDITORIAL STYLES
+   The Lens Publication — Pup Biñan Student Journalism
+   ========================================================================== */
+
+.page-shell {
+    width: min(1180px, calc(100% - 48px));
+    margin: 0 auto;
+    padding: 0 0 64px;
+}
+
+.about-page.page-shell {
+    padding-top: clamp(28px, 3.6vw, 44px);
+}
+
+/* ==========================================================================
+   1. EDITORIAL REVEALS & HAIRLINE DIVIDERS (CSS & IntersectionObserver)
+   ========================================================================== */
+
+.editorial-reveal {
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: opacity, transform;
+}
+
+.editorial-reveal.is-revealed {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.reveal-stagger-1 { transition-delay: 0.04s; }
+.reveal-stagger-2 { transition-delay: 0.10s; }
+.reveal-stagger-3 { transition-delay: 0.16s; }
+.reveal-stagger-4 { transition-delay: 0.22s; }
+
+.editorial-hairline {
+    position: relative;
+    border-top: 1px solid #ebdbe2;
+}
+
+.editorial-hairline::after {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 0;
+    width: 0;
+    height: 2px;
+    background: var(--wine, #571525);
+    transition: width 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.editorial-hairline.is-revealed::after {
+    width: 72px;
+}
+
+/* ==========================================================================
+   2. CENTERED MASTHEAD MOTTO PLAQUE & WRITING ANIMATION
+   ========================================================================== */
+
+.about-masthead-stage {
+    display: flex;
+    justify-content: center;
+    padding: 8px 0 4px;
+}
+
+.masthead-seal-card {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    width: 100%;
+    max-width: 660px;
+    padding: clamp(28px, 5vw, 44px) clamp(24px, 5vw, 48px);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 16px;
+    background: radial-gradient(circle at 88% 18%, rgba(255, 255, 255, 0.12), transparent 36%),
+                linear-gradient(135deg, #430819 0%, #571525 56%, #741e36 100%);
+    color: #ffffff;
+    text-align: center;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18),
+                0 16px 38px rgba(45, 8, 22, 0.16);
+    animation: motto-settle 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.masthead-seal-card::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(112deg, transparent 0%, rgba(255, 255, 255, 0.02) 35%, rgba(255, 255, 255, 0.18) 49%, rgba(255, 255, 255, 0.015) 63%, transparent 100%);
+    transform: translateX(-115%);
+    animation: motto-sweep 6.5s ease-in-out 0.8s infinite;
+}
+
+.editorial-seal-divider {
+    transform-origin: center;
+    animation: motto-beat 2.8s ease-in-out infinite;
+}
+
+.masthead-write-wrap {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: center;
+    max-width: 100%;
+    margin: 0 auto;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.masthead-motto-text {
+    font-family: var(--heading-font, Georgia, serif);
+    color: #ffffff;
+    text-shadow: 0 4px 18px rgba(22, 0, 7, 0.24);
+    display: inline-block;
+    overflow: hidden;
+    white-space: nowrap;
+    width: 0;
+    border-right: 2px solid rgba(253, 213, 225, 0.9);
+    animation: motto-type 2.2s steps(22, end) 0.25s forwards,
+               motto-caret 0.75s step-end 3 forwards;
+}
+
+.masthead-pen-nib {
+    display: inline-block;
+    margin-left: 8px;
+    color: #f7c7d6;
+    font-size: 0.55em;
+    opacity: 0;
+    animation: nib-settle 0.5s ease 2.2s forwards;
+}
+
+@media (max-width: 520px) {
+    .masthead-write-wrap,
+    .masthead-motto-text {
+        white-space: normal;
+        width: auto;
+        border-right: none;
+        animation: motto-settle 0.7s ease both;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .masthead-seal-card,
+    .masthead-seal-card::before,
+    .editorial-seal-divider,
+    .masthead-motto-text,
+    .masthead-pen-nib {
+        animation: none !important;
+        width: auto;
+        opacity: 1;
+        border-right: none;
+    }
+}
+
+@keyframes motto-sweep {
+    0%, 18% { transform: translateX(-115%); opacity: 0; }
+    28% { opacity: 1; }
+    52% { transform: translateX(115%); opacity: 0.72; }
+    60%, 100% { transform: translateX(115%); opacity: 0; }
+}
+
+@keyframes motto-beat {
+    0%, 100% { transform: scaleX(0.72); opacity: 0.7; }
+    50% { transform: scaleX(1.28); opacity: 1; }
+}
+
+@keyframes motto-settle {
+    from { opacity: 0; transform: translateY(12px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes motto-type {
+    from { width: 0; }
+    to { width: 100%; }
+}
+
+@keyframes motto-caret {
+    0%, 49% { border-right-color: rgba(253, 213, 225, 0.95); }
+    50%, 100% { border-right-color: transparent; }
+}
+
+@keyframes nib-settle {
+    from { opacity: 0; transform: translate(-4px, 4px) rotate(-18deg); }
+    to { opacity: 0.85; transform: translate(0, 0) rotate(0deg); }
+}
+
+.about-eyebrow,
+.about-section-kicker {
+    margin: 0 0 10px;
+    color: #8a2441;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    line-height: 1.5;
+    text-transform: uppercase;
+}
+
+/* ==========================================================================
+   3. "WHO WE ARE" EDITORIAL 2-COLUMN SPLIT & 3-COLUMN PILLARS
+   ========================================================================== */
+
+.about-intro-split h2,
+.about-page .about-section-heading h2 {
+    color: var(--wine, #571525);
+    font-family: var(--heading-font, Georgia, serif);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+}
+
+.editorial-pillars-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(18px, 3vw, 36px);
+}
+
+.editorial-pillar-item {
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.editorial-pillar-item:hover {
+    transform: translateY(-2px);
+}
+
+.pillar-number {
+    color: var(--wine, #571525);
+    letter-spacing: 0.08em;
+}
+
+/* ==========================================================================
+   4. PUBLICATION OFFICERS / EXECUTIVE BOARD CARDS
+   ========================================================================== */
+
+.about-section-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 20px;
+}
+
+.about-documents-section .about-section-heading,
+.members-list-section .about-section-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin-bottom: 32px;
+}
+
+.about-outline-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 8px 14px;
+    border: 1px solid #d9c3cc;
+    border-radius: 8px;
+    background: #ffffff;
+    color: var(--wine, #571525);
+    font-size: 11px;
+    font-weight: 800;
+    text-decoration: none;
+    transition: background 0.2s ease,
+                border-color 0.2s ease,
+                transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.about-outline-link:hover {
+    transform: translateY(-1px);
+    border-color: var(--wine, #571525);
+    background: #fbf4f7;
+}
+
+.about-outline-link i {
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.about-outline-link:hover i {
+    transform: translateX(3px);
+}
+
+.people-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.officer-card {
+    min-width: 0;
+    border: 1px solid #ebdbe2;
+    border-radius: 12px;
+    background: #ffffff;
+    overflow: hidden;
+    box-shadow: 0 4px 14px rgba(46, 9, 23, 0.035);
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 0.28s ease,
+                border-color 0.28s ease;
+}
+
+.officer-card:hover {
+    transform: translateY(-4px);
+    border-color: #ccaab7;
+    box-shadow: 0 12px 28px rgba(46, 9, 23, 0.08);
+}
+
+.officer-photo-frame {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(135deg, #f3e6ec, #faf5f7);
+}
+
+.officer-photo {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.officer-card:hover .officer-photo {
+    transform: scale(1.04);
+}
+
+.officer-avatar-fallback {
+    user-select: none;
+}
+
+.officer-role {
+    color: var(--wine, #571525);
+    letter-spacing: 0.08em;
+}
+
+/* Member profile card (legacy/members page fallback) */
+.member-profile-card {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #e9dde2;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 6px 18px rgba(46, 9, 23, 0.035);
+    transition: border-color .2s, box-shadow .2s, transform .2s;
+}
+
+.member-profile-card:hover {
+    transform: translateY(-3px);
+    border-color: #cdaab7;
+    box-shadow: 0 14px 28px rgba(46, 9, 23, 0.085);
+}
+
+.member-profile-photo-wrap {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(135deg, #f1e2e8, #fbf7f9);
+}
+
+.member-profile-photo {
+    display: block;
+    width: 100%;
+    aspect-ratio: 5/4;
+    object-fit: cover;
+}
+
+.member-profile-info {
+    padding: 12px 14px 14px;
+}
+
+.member-role-label {
+    margin: 0 0 6px;
+    color: #8e2f4c;
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    line-height: 1.5;
+    text-transform: uppercase;
+}
+
+/* ==========================================================================
+   5. FINANCIAL RECORDS & DOCUMENTS LIBRARY CARDS
+   ========================================================================== */
+
+.document-library-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 22px;
+}
+
+.document-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #ebdbe2;
+    border-radius: 14px;
+    background: #ffffff;
+    box-shadow: 0 5px 18px rgba(45, 8, 22, 0.045);
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 0.28s ease,
+                border-color 0.28s ease;
+}
+
+.document-card:hover {
+    transform: translateY(-4px);
+    border-color: #ccaab7;
+    box-shadow: 0 14px 32px rgba(45, 8, 22, 0.09);
+}
+
+.doc-preview-overlay {
+    backdrop-filter: blur(2px);
+}
+
+.document-download-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 11px 16px;
+    border: 1px solid #5a1126;
+    border-radius: 8px;
+    background: #5a1126;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    text-decoration: none;
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.document-download-btn:hover {
+    background: #400817;
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+/* Modal animation */
+@keyframes scale-up {
+    from {
+        opacity: 0;
+        transform: scale(0.96) translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+.animate-scale-up {
+    animation: scale-up 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ==========================================================================
+   6. MEMBERS DIRECTORY STYLES (Preserved for Members.vue)
+   ========================================================================== */
+
+.members-sticky-toolbar {
+    position: sticky;
+    top: calc(var(--site-header-sticky-height, 140px) + 6px);
+    z-index: 1100;
+    width: 100%;
+    max-width: 100%;
+    margin: 0 0 12px 0;
+    padding: 6px 0;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+
+.members-page .members-back-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 14px;
+    border: 1px solid #e3cfd8;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.97);
+    color: var(--maroon, #700f2b);
+    box-shadow: 0 5px 18px rgba(48, 11, 24, 0.08);
+    font-size: 12px;
+    font-weight: 800;
+    text-decoration: none;
+    pointer-events: auto;
+    transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.members-page .members-back-button:hover,
+.members-page .members-back-button:focus-visible {
+    transform: translateX(-2px);
+    border-color: #b991a0;
+    background: #fbf3f6;
+    color: var(--maroon-dark, #4a091b);
+}
+
+.members-page-hero {
+    margin: 0 0 6px;
+    padding: 8px 0 18px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--text-dark, #292126);
+}
+
+.members-page-hero h1 {
+    margin: 0;
+    color: var(--maroon, #700f2b);
+    font-family: var(--heading-font, Georgia, serif);
+    font-size: clamp(34px, 5.2vw, 56px);
+    font-weight: 800;
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+}
+
+.members-page-hero > p:not(.about-section-kicker) {
+    max-width: 740px;
+    margin: 12px 0 0;
+    color: #6e5b64;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+.members-page .about-section-heading h2 {
+    color: var(--maroon, #700f2b);
+}
+
+.members-list-section {
+    margin-top: 40px;
+}
+
+.members-list-section + .members-list-section {
+    margin-top: 48px;
+    padding-top: 56px;
+    border-top: 1px solid #ebdbe2;
+}
+
+.member-profile-card-compact .member-profile-photo {
+    aspect-ratio: 1/1;
+}
+
+/* ==========================================================================
+   7. RESPONSIVE BREAKPOINTS
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+    .people-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .document-library-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .page-shell {
+        width: min(100% - 32px, 680px);
+        padding-top: 16px;
+    }
+    .about-hero {
+        padding: 24px 20px;
+    }
+    .about-section-heading {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 12px;
+    }
+    .about-documents-section .about-section-heading {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .about-outline-link,
+    .about-hero-cta,
+    .document-download-btn {
+        min-height: 44px;
+    }
+    .editorial-pillars-strip {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 20px;
+    }
+    .people-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+    }
+    .document-library-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+    }
+}
+
+@media (max-width: 480px) {
+    .page-shell {
+        width: calc(100% - 24px);
+    }
+    .about-hero {
+        padding: 20px 16px;
+        border-radius: 12px;
+    }
+    .about-hero h1 {
+        font-size: clamp(28px, 8.5vw, 36px);
+    }
+    .about-hero-cta {
+        width: 100%;
+    }
+    .people-grid {
+        gap: 10px;
+    }
+    .officer-details {
+        padding: 10px;
+    }
+    .officer-details h3 {
+        font-size: 13px;
+    }
+    .officer-role {
+        font-size: 8px;
+    }
+}
+
+/* ==========================================================================
+   8. ACCESSIBILITY: PREFERS-REDUCED-MOTION
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+    .about-hero-copy,
+    .masthead-seal-card,
+    .masthead-seal-card::before,
+    .editorial-seal-divider,
+    .masthead-motto-text,
+    .editorial-reveal,
+    .editorial-hairline::after,
+    .about-hero-cta,
+    .about-hero-cta i,
+    .about-outline-link,
+    .about-outline-link i,
+    .officer-card,
+    .officer-photo,
+    .document-card,
+    .document-download-btn,
+    .animate-scale-up {
+        animation: none !important;
+        transition: none !important;
+        transform: none !important;
+        opacity: 1 !important;
+    }
+    .editorial-hairline::after {
+        width: 72px !important;
+    }
+}

@@ -1,0 +1,1427 @@
+@import "tailwindcss";
+@import "./css/shared-ui.css";
+@import "./css/public/main.css";
+
+@theme {
+  --color-wine: #700f2b;
+  --color-burgundy: #4a091b;
+  --font-display: "Merriweather", Georgia, serif;
+  --font-body: "DM Sans", sans-serif;
+}
+
+:root {
+  --font-heading: 'Merriweather', Georgia, serif;
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-body: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --sidebar-maroon: #5c0a18;
+  --sidebar-maroon-hover: #7a0d20;
+  --sidebar-maroon-light: #fdf2f2;
+  --sidebar-maroon-border: #fecdca;
+}
+
+/* Standardized Article Titles & Headings Across The Lens System */
+.viewer-title,
+.manuscript-headline,
+#modal-headline,
+.review-box-title,
+.writer-article-title,
+.article-card-title,
+.table-article-title,
+.table-article-btn,
+.table-article-link,
+.top-article-title,
+.ranked-title,
+.ranked-title-btn,
+.draft-box-title,
+.draft-title,
+.headline-input {
+  font-family: var(--font-heading, 'Merriweather', Georgia, serif) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0em !important;
+  line-height: 1.25 !important;
+}
+
+/* Toast Transition */
+.fade-enter-active, .fade-leave-active {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.fade-enter-from, .fade-leave-to {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+
+/* ==========================================================================
+   THE LENS — STANDARD GLOBAL TAB NAVBAR STYLING (HOVER & ACTIVE STATES)
+   Strict Standard: Entire navbar is visible without scroll, clean maroon active & hover
+   ========================================================================== */
+.manage-tabs-container,
+.review-tabs-container,
+.cover-tabs-container,
+.submit-tabs-nav,
+.feedback-filter-tabs,
+.write-tabs-container,
+.tabs-container {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 4px 8px !important;
+    border-bottom: 2px solid #eaecf0 !important;
+    margin-top: 0 !important;
+    margin-bottom: 22px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+}
+
+.manage-tabs-container::-webkit-scrollbar,
+.review-tabs-container::-webkit-scrollbar,
+.cover-tabs-container::-webkit-scrollbar,
+.submit-tabs-nav::-webkit-scrollbar,
+.feedback-filter-tabs::-webkit-scrollbar,
+.write-tabs-container::-webkit-scrollbar,
+.tabs-container::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+.manage-tab-btn,
+.review-tab-btn,
+.tab-filter-btn,
+.submit-tab-btn,
+.cover-tab-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 9px 14px 11px 14px !important;
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 2.5px solid transparent !important;
+    margin-bottom: 0 !important;
+    font-family: var(--font-sans, 'DM Sans', sans-serif) !important;
+    font-size: 0.90rem !important;
+    font-weight: 600 !important;
+    color: #64748b !important;
+    cursor: pointer !important;
+    transition: color 0.18s ease, border-color 0.18s ease !important;
+    text-decoration: none !important;
+    outline: none !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+}
+
+.manage-tab-btn:hover,
+.review-tab-btn:hover,
+.tab-filter-btn:hover,
+.submit-tab-btn:hover,
+.cover-tab-btn:hover {
+    color: var(--sidebar-maroon, #5c0a18) !important;
+    background: transparent !important;
+}
+
+.manage-tab-btn.active,
+.manage-tab-btn[aria-selected="true"],
+.review-tab-btn.active,
+.review-tab-btn[aria-selected="true"],
+.tab-filter-btn.active,
+.tab-filter-btn[aria-selected="true"],
+.submit-tab-btn.active,
+.submit-tab-btn[aria-selected="true"],
+.cover-tab-btn.active,
+.cover-tab-btn[aria-selected="true"] {
+    color: var(--sidebar-maroon, #5c0a18) !important;
+    border-bottom: 2.5px solid var(--sidebar-maroon, #5c0a18) !important;
+    border-bottom-color: var(--sidebar-maroon, #5c0a18) !important;
+    background: transparent !important;
+    font-weight: 700 !important;
+}
+
+.tab-count-badge,
+.review-tab-badge,
+.tab-pill-count,
+.drafts-tab-badge {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-width: 22px !important;
+    height: 20px !important;
+    padding: 0 6px !important;
+    border-radius: 9999px !important;
+    font-size: 0.74rem !important;
+    font-weight: 700 !important;
+    background-color: #f2f4f7 !important;
+    color: #475467 !important;
+    transition: background-color 0.18s ease, color 0.18s ease !important;
+}
+
+.manage-tab-btn:hover .tab-count-badge,
+.review-tab-btn:hover .review-tab-badge,
+.tab-filter-btn:hover .tab-pill-count,
+.submit-tab-btn:hover .drafts-tab-badge,
+.cover-tab-btn:hover .tab-count-badge,
+.cover-tab-btn:hover .review-tab-badge {
+    background-color: #fbebee !important;
+    color: var(--sidebar-maroon, #5c0a18) !important;
+}
+
+.manage-tab-btn.active .tab-count-badge,
+.manage-tab-btn[aria-selected="true"] .tab-count-badge,
+.review-tab-btn.active .review-tab-badge,
+.review-tab-btn[aria-selected="true"] .review-tab-badge,
+.tab-filter-btn.active .tab-pill-count,
+.tab-filter-btn[aria-selected="true"] .tab-pill-count,
+.submit-tab-btn.active .drafts-tab-badge,
+.submit-tab-btn[aria-selected="true"] .drafts-tab-badge,
+.cover-tab-btn.active .tab-count-badge,
+.cover-tab-btn.active .review-tab-badge,
+.cover-tab-btn[aria-selected="true"] .tab-count-badge,
+.cover-tab-btn[aria-selected="true"] .review-tab-badge {
+    background-color: #f8eef2 !important;
+    color: var(--sidebar-maroon, #5c0a18) !important;
+}
+
+/* ==========================================================================
+   THE LENS — GLOBAL TOAST NOTIFICATION DESIGN SYSTEM
+   Elevated dark modern pill with crisp border, soft drop-shadow and glowing indicator
+   ========================================================================== */
+.toast-container {
+    position: fixed !important;
+    bottom: 28px !important;
+    right: 28px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-end !important;
+    gap: 10px !important;
+    z-index: 100000 !important;
+    pointer-events: none !important;
+}
+
+.toast-message,
+.toast {
+    pointer-events: auto !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 12px !important;
+    padding: 12px 20px !important;
+    border-radius: 10px !important;
+    font-family: var(--font-sans, 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif) !important;
+    font-size: 0.88rem !important;
+    font-weight: 500 !important;
+    color: #ffffff !important;
+    background-color: #101828 !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    box-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.35), 0 4px 12px -2px rgba(0, 0, 0, 0.2) !important;
+    animation: toastSlideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+    max-width: 480px !important;
+    line-height: 1.45 !important;
+}
+
+.toast-bullet-dot {
+    width: 9px !important;
+    height: 9px !important;
+    border-radius: 50% !important;
+    background-color: #12b76a !important;
+    box-shadow: 0 0 0 3.5px rgba(18, 183, 106, 0.25) !important;
+    flex-shrink: 0 !important;
+    display: inline-block !important;
+}
+
+/* Variant Dots & Icons */
+.toast-message.success .toast-bullet-dot,
+.toast.toast-success .toast-bullet-dot,
+.toast-message.success i,
+.toast.toast-success i {
+    background-color: #12b76a !important;
+    box-shadow: 0 0 0 3.5px rgba(18, 183, 106, 0.25) !important;
+    color: #12b76a !important;
+}
+
+.toast-message.warning .toast-bullet-dot,
+.toast.toast-warning .toast-bullet-dot,
+.toast-message.warning i,
+.toast.toast-warning i {
+    background-color: #f79009 !important;
+    box-shadow: 0 0 0 3.5px rgba(247, 144, 9, 0.25) !important;
+    color: #f79009 !important;
+}
+
+.toast-message.danger .toast-bullet-dot,
+.toast-message.error .toast-bullet-dot,
+.toast.toast-danger .toast-bullet-dot,
+.toast.toast-error .toast-bullet-dot,
+.toast-message.danger i,
+.toast-message.error i,
+.toast.toast-danger i,
+.toast.toast-error i {
+    background-color: #f04438 !important;
+    box-shadow: 0 0 0 3.5px rgba(240, 68, 56, 0.25) !important;
+    color: #f04438 !important;
+}
+
+.toast-message.info .toast-bullet-dot,
+.toast.toast-info .toast-bullet-dot,
+.toast-message.info i,
+.toast.toast-info i {
+    background-color: #0ba5ec !important;
+    box-shadow: 0 0 0 3.5px rgba(11, 165, 236, 0.25) !important;
+    color: #0ba5ec !important;
+}
+
+@keyframes toastSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(16px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.toast-message.toast-dismissing,
+.toast.toast-dismissing {
+    opacity: 0 !important;
+    transform: translateY(10px) scale(0.95) !important;
+    transition: opacity 0.22s ease, transform 0.22s ease !important;
+}
+
+@media (max-width: 576px) {
+    .toast-container {
+        bottom: 16px !important;
+        right: 16px !important;
+        left: 16px !important;
+        align-items: stretch !important;
+    }
+    .toast-message,
+    .toast {
+        max-width: 100% !important;
+    }
+}
+
+/* ==========================================================================
+   RICH TEXT ARTICLE CONTENT & LIST FORMATTING PRESERVATION
+   Restores ordered numbers (<ol>), unordered bullets (<ul>), and block styling
+   stripped by Tailwind Preflight across all manuscript readers, editors, and roles.
+   ========================================================================== */
+.manuscript-body-text ul,
+.manuscript-prose ul,
+.article-body-streamlined ul,
+.article-content ul,
+.manuscript-content ul,
+.manuscript-body ul,
+.editor-content ul,
+.rich-text-editor ul,
+.ql-editor ul {
+    list-style-type: disc !important;
+    padding-left: 1.6rem !important;
+    margin: 0.5rem 0 !important;
+}
+
+.manuscript-body-text ol,
+.manuscript-prose ol,
+.article-body-streamlined ol,
+.article-content ol,
+.manuscript-content ol,
+.manuscript-body ol,
+.editor-content ol,
+.rich-text-editor ol,
+.ql-editor ol {
+    list-style-type: decimal !important;
+    padding-left: 1.6rem !important;
+    margin: 0.5rem 0 !important;
+}
+
+.manuscript-body-text li,
+.manuscript-prose li,
+.article-body-streamlined li,
+.article-content li,
+.manuscript-content li,
+.manuscript-body li,
+.editor-content li,
+.rich-text-editor li,
+.ql-editor li {
+    display: list-item !important;
+    margin-bottom: 0.25rem !important;
+    line-height: 1.6 !important;
+}
+
+.manuscript-body-text blockquote,
+.manuscript-prose blockquote,
+.article-body-streamlined blockquote,
+.article-content blockquote,
+.manuscript-content blockquote,
+.editor-content blockquote {
+    border-left: 3px solid var(--sidebar-maroon, #5c0a18) !important;
+    padding-left: 1rem !important;
+    margin: 0.75rem 0 !important;
+    font-style: italic !important;
+    color: #475467 !important;
+}
+
+.manuscript-body-text h2,
+.manuscript-prose h2,
+.article-body-streamlined h2,
+.article-content h2 {
+    font-size: 1.35rem !important;
+    font-weight: 700 !important;
+    margin: 1.1rem 0 0.5rem 0 !important;
+}
+
+.manuscript-body-text h3,
+.manuscript-prose h3,
+.article-body-streamlined h3,
+.article-content h3 {
+    font-size: 1.15rem !important;
+    font-weight: 700 !important;
+    margin: 0.9rem 0 0.4rem 0 !important;
+}
+
+.manuscript-body-text h4,
+.manuscript-prose h4,
+.article-body-streamlined h4,
+.article-content h4 {
+    font-size: 1rem !important;
+    font-weight: 600 !important;
+    margin: 0.75rem 0 0.35rem 0 !important;
+}
+
+/* Uniform Editorial Typography & Consistent Cursor-Height Paragraph Spacing across Rich Editors & Article Readers */
+.rich-editor-content,
+.edit-rich-body,
+.viewer-html-body,
+.article-content,
+.manuscript-body-text {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-size: 1.05rem !important;
+    line-height: 1.75 !important;
+    color: #1f2937 !important;
+}
+
+.rich-editor-content :is(p, div),
+.edit-rich-body :is(p, div),
+.viewer-html-body :is(p, div),
+.article-content :is(p, div),
+.manuscript-body-text :is(p, div) {
+    margin: 0 !important;
+    padding: 0 !important;
+    line-height: inherit !important;
+    min-height: 1.75em;
+    text-align: justify;
+    text-justify: inter-word;
+}
+
+.rich-editor-content *,
+.rich-editor-content p,
+.rich-editor-content div,
+.rich-editor-content span,
+.edit-rich-body *,
+.viewer-html-body *,
+.article-content *,
+.manuscript-body-text * {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    background-color: transparent !important;
+}
+
+.rich-editor-content :is(p, div, span, font, li, strong, b, em, i, u, s, del, strike, sub, sup, blockquote),
+.edit-rich-body :is(p, div, span, font, li, strong, b, em, i, u, s, del, strike, sub, sup, blockquote),
+.viewer-html-body :is(p, div, span, font, li, strong, b, em, i, u, s, del, strike, sub, sup, blockquote),
+.article-content :is(p, div, span, font, li, strong, b, em, i, u, s, del, strike, sub, sup, blockquote),
+.manuscript-body-text :is(p, div, span, font, li, strong, b, em, i, u, s, del, strike, sub, sup, blockquote) {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    font-size: inherit !important;
+    line-height: inherit !important;
+    color: #1f2937 !important;
+    background-color: transparent !important;
+}
+
+.rich-editor-content :is(h1, h2, h3, h4),
+.rich-editor-content :is(h1, h2, h3, h4) *,
+.edit-rich-body :is(h1, h2, h3, h4),
+.edit-rich-body :is(h1, h2, h3, h4) *,
+.viewer-html-body :is(h1, h2, h3, h4),
+.viewer-html-body :is(h1, h2, h3, h4) *,
+.article-content :is(h1, h2, h3, h4),
+.article-content :is(h1, h2, h3, h4) *,
+.manuscript-body-text :is(h1, h2, h3, h4),
+.manuscript-body-text :is(h1, h2, h3, h4) * {
+    font-family: 'Merriweather', Georgia, serif !important;
+    color: #101828 !important;
+    background-color: transparent !important;
+}
+
+.rich-editor-content a,
+.edit-rich-body a,
+.viewer-html-body a,
+.article-content a,
+.manuscript-body-text a {
+    font-family: inherit !important;
+    color: var(--sidebar-maroon, #5c0a18) !important;
+    text-decoration: underline !important;
+}
+
+/* ==========================================================================
+   UNIVERSAL SEMI-FULLSCREEN RESPONSIVE MEDIA & CARTOON INSPECTOR
+   ========================================================================== */
+.media-inspect-modal-card,
+.cover-inspect-modal-card {
+    max-width: min(92vw, 940px) !important;
+    width: min(92vw, 920px) !important;
+    max-height: 92vh !important;
+    display: flex !important;
+    flex-direction: column !important;
+    margin: auto !important;
+    background: #ffffff !important;
+    border-radius: 12px !important;
+    overflow: hidden !important;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
+}
+
+.media-inspect-preview-container,
+.cover-inspect-theater {
+    width: 100% !important;
+    height: 60vh !important;
+    max-height: 65vh !important;
+    min-height: 320px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    border-radius: 8px !important;
+}
+
+.media-inspect-img,
+.cover-inspect-image-fullscreen {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    object-fit: contain !important;
+    border-radius: 8px !important;
+    display: block !important;
+    margin: 0 auto !important;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* Standardized Maroon Approve Buttons */
+.btn-inspect-approve,
+.btn-cover-approve {
+    background-color: var(--sidebar-maroon, #5c0a18) !important;
+    background: var(--sidebar-maroon, #5c0a18) !important;
+    border: 1px solid var(--sidebar-maroon, #5c0a18) !important;
+    border-color: var(--sidebar-maroon, #5c0a18) !important;
+    color: #ffffff !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    border-radius: 6px !important;
+    cursor: pointer !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    transition: all 0.18s ease !important;
+    white-space: nowrap !important;
+    box-shadow: 0 2px 6px rgba(92, 10, 24, 0.25) !important;
+}
+
+.btn-inspect-approve:hover:not(:disabled),
+.btn-cover-approve:hover:not(:disabled) {
+    background-color: #780c1a !important;
+    background: #780c1a !important;
+    border-color: #780c1a !important;
+    color: #ffffff !important;
+    transform: translateY(-1px) !important;
+    box-shadow: 0 4px 14px rgba(92, 10, 24, 0.35) !important;
+}
+
+.btn-inspect-return,
+.btn-cover-return {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    color: #344054 !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    border-radius: 6px !important;
+    cursor: pointer !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    transition: all 0.15s ease !important;
+    white-space: nowrap !important;
+}
+
+.btn-inspect-return:hover,
+.btn-cover-return:hover {
+    background: #f8fafc !important;
+    background-color: #f8fafc !important;
+    border-color: #94a3b8 !important;
+    color: #1e293b !important;
+    transform: translateY(-1px) !important;
+}
+
+/* ==========================================================================
+   ARTICLE ALIGNMENT & INDENTATION PRESERVATION
+   ========================================================================== */
+[style*="text-align: center"], [align="center"], .text-align-center {
+    text-align: center !important;
+}
+[style*="text-align: right"], [align="right"], .text-align-right {
+    text-align: right !important;
+}
+[style*="text-align: justify"], [align="justify"], .text-align-justify {
+    text-align: justify !important;
+}
+[style*="text-align: left"], [align="left"], .text-align-left {
+    text-align: left !important;
+}
+
+/* Indentations and blockquotes across all manuscripts and viewers */
+.article-content blockquote,
+.manuscript-prose blockquote,
+.viewer-content-text blockquote,
+.manuscript-text-content blockquote,
+#modal-body blockquote,
+#dash-modal-body blockquote,
+#dash-body blockquote,
+#reader-body blockquote {
+    display: block !important;
+    margin: 12px 0 12px 28px !important;
+    padding: 6px 0 6px 16px !important;
+    border-left: 3px solid var(--sidebar-maroon, #5c0a18) !important;
+    font-style: italic !important;
+    color: #475467 !important;
+}
+
+/* ==========================================================================
+   ARTICLE RICH TEXT TYPOGRAPHY (LISTS, ALIGNMENT, HEADINGS, BLOCKQUOTES)
+   Overrides Tailwind Preflight resets for all article display & review panels
+   ========================================================================== */
+.article-content ul,
+.viewer-content-text ul,
+.viewer-html-body ul,
+.edit-rich-body ul,
+.rich-editor-content ul,
+.manuscript-body ul,
+.manuscript-text-content ul,
+.manuscript-prose ul,
+.modal-reading-content .modal-body ul,
+.modal-body.article-content ul,
+#modal-body ul,
+#dash-modal-body ul,
+#dash-body ul,
+#reader-body ul,
+#viewer-content ul {
+    list-style-type: disc !important;
+    list-style-position: outside !important;
+    margin-top: 0.75rem !important;
+    margin-bottom: 0.85rem !important;
+    padding-left: 1.85rem !important;
+}
+
+.article-content ul ul,
+.viewer-content-text ul ul,
+.viewer-html-body ul ul,
+.edit-rich-body ul ul,
+.rich-editor-content ul ul,
+.modal-body.article-content ul ul {
+    list-style-type: circle !important;
+    margin-top: 0.35rem !important;
+    margin-bottom: 0.35rem !important;
+}
+
+.article-content ul ul ul,
+.viewer-content-text ul ul ul,
+.viewer-html-body ul ul ul,
+.edit-rich-body ul ul ul,
+.rich-editor-content ul ul ul,
+.modal-body.article-content ul ul ul {
+    list-style-type: square !important;
+}
+
+.article-content ol,
+.viewer-content-text ol,
+.viewer-html-body ol,
+.edit-rich-body ol,
+.rich-editor-content ol,
+.manuscript-body ol,
+.manuscript-text-content ol,
+.manuscript-prose ol,
+.modal-reading-content .modal-body ol,
+.modal-body.article-content ol,
+#modal-body ol,
+#dash-modal-body ol,
+#dash-body ol,
+#reader-body ol,
+#viewer-content ol {
+    list-style-type: decimal !important;
+    list-style-position: outside !important;
+    margin-top: 0.75rem !important;
+    margin-bottom: 0.85rem !important;
+    padding-left: 1.85rem !important;
+}
+
+.article-content ol ol,
+.viewer-content-text ol ol,
+.viewer-html-body ol ol,
+.edit-rich-body ol ol,
+.rich-editor-content ol ol,
+.modal-body.article-content ol ol {
+    list-style-type: lower-alpha !important;
+    margin-top: 0.35rem !important;
+    margin-bottom: 0.35rem !important;
+}
+
+.article-content ol ol ol,
+.viewer-content-text ol ol ol,
+.viewer-html-body ol ol ol,
+.edit-rich-body ol ol ol,
+.rich-editor-content ol ol ol,
+.modal-body.article-content ol ol ol {
+    list-style-type: lower-roman !important;
+}
+
+.article-content ol[type="a"],
+.viewer-html-body ol[type="a"],
+.edit-rich-body ol[type="a"],
+.rich-editor-content ol[type="a"] { list-style-type: lower-alpha !important; }
+.article-content ol[type="A"],
+.viewer-html-body ol[type="A"],
+.edit-rich-body ol[type="A"],
+.rich-editor-content ol[type="A"] { list-style-type: upper-alpha !important; }
+.article-content ol[type="i"],
+.viewer-html-body ol[type="i"],
+.edit-rich-body ol[type="i"],
+.rich-editor-content ol[type="i"] { list-style-type: lower-roman !important; }
+.article-content ol[type="I"],
+.viewer-html-body ol[type="I"],
+.edit-rich-body ol[type="I"],
+.rich-editor-content ol[type="I"] { list-style-type: upper-roman !important; }
+
+.article-content li,
+.viewer-content-text li,
+.viewer-html-body li,
+.edit-rich-body li,
+.rich-editor-content li,
+.manuscript-body li,
+.manuscript-text-content li,
+.manuscript-prose li,
+.modal-reading-content .modal-body li,
+.modal-body.article-content li,
+#modal-body li,
+#dash-modal-body li,
+#dash-body li,
+#reader-body li,
+#viewer-content li {
+    display: list-item !important;
+    list-style: inherit !important;
+    margin-bottom: 0.35rem !important;
+    line-height: 1.7 !important;
+    text-align: left !important;
+}
+
+.article-content li > :is(p, div),
+.viewer-content-text li > :is(p, div),
+.viewer-html-body li > :is(p, div),
+.edit-rich-body li > :is(p, div),
+.rich-editor-content li > :is(p, div),
+.modal-body.article-content li > :is(p, div) {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    text-align: left !important;
+}
+
+.article-content h2,
+.viewer-content-text h2,
+.manuscript-text-content h2,
+.manuscript-prose h2,
+.modal-body.article-content h2 {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif) !important;
+    font-size: 1.5rem !important;
+    font-weight: 700 !important;
+    margin-top: 1.5rem !important;
+    margin-bottom: 0.75rem !important;
+    color: #1e293b !important;
+    line-height: 1.3 !important;
+}
+
+.article-content h3,
+.viewer-content-text h3,
+.manuscript-text-content h3,
+.manuscript-prose h3,
+.modal-body.article-content h3 {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif) !important;
+    font-size: 1.25rem !important;
+    font-weight: 600 !important;
+    margin-top: 1.25rem !important;
+    margin-bottom: 0.5rem !important;
+    color: #334155 !important;
+    line-height: 1.35 !important;
+}
+
+.article-content h4,
+.viewer-content-text h4,
+.manuscript-text-content h4,
+.manuscript-prose h4,
+.modal-body.article-content h4 {
+    font-size: 1.1rem !important;
+    font-weight: 600 !important;
+    margin-top: 1rem !important;
+    margin-bottom: 0.4rem !important;
+    color: #475569 !important;
+}
+
+/* ==========================================================================
+   ARTICLE MODAL HEADLINE & VIEWER SPACING OPTIMIZATION
+   Eliminates excessive empty whitespace above the headline title in all viewing modals
+   ========================================================================== */
+.manuscript-headline,
+#modal-headline,
+.viewer-title,
+#viewer-title,
+.modal-title,
+h1.viewer-title,
+h2.manuscript-headline,
+.manuscript-body > h2:first-child,
+.viewer-modal-body > h1:first-child {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+}
+
+.manuscript-body,
+.viewer-modal-body {
+    padding-top: 16px !important;
+}
+
+.manuscript-header,
+.viewer-modal-header {
+    padding-top: 12px !important;
+    padding-bottom: 12px !important;
+}
+
+/* ==========================================================================
+   UNIVERSAL TABLE HEADER ALIGNMENT RULE
+   "in all tables, the column name should be center, the first column name is the only one should be in left aligned"
+   ========================================================================== */
+table thead th:first-child,
+.data-table thead th:first-child,
+.pending-approvals-table thead th:first-child,
+.section-head-pending-table thead th:first-child,
+.eic-pending-approvals-table thead th:first-child,
+.journalists-table thead th:first-child,
+.transparency-table thead th:first-child,
+.pending-release-table thead th:first-child {
+    text-align: left !important;
+}
+
+table thead th:not(:first-child),
+.data-table thead th:not(:first-child),
+.pending-approvals-table thead th:not(:first-child),
+.section-head-pending-table thead th:not(:first-child),
+.eic-pending-approvals-table thead th:not(:first-child),
+.journalists-table thead th:not(:first-child),
+.transparency-table thead th:not(:first-child),
+.pending-release-table thead th:not(:first-child) {
+    text-align: center !important;
+}
+
+/* ==========================================================================
+   SIDEBAR FOOTER HOVER (PROFILE SETTINGS & VIEW PUBLIC SITE) IN ALL ROLES
+   ========================================================================== */
+.sidebar-footer-link:hover:not(.logout-btn),
+button.sidebar-footer-link:hover:not(.logout-btn),
+.mobile-nav-footer-link:hover:not(.logout-btn),
+a.sidebar-footer-link:hover:not(.logout-btn) {
+    background-color: var(--sidebar-maroon-hover, #480712) !important;
+    color: #ffffff !important;
+    cursor: pointer !important;
+}
+
+.sidebar-footer-link:hover:not(.logout-btn) i,
+button.sidebar-footer-link:hover:not(.logout-btn) i,
+.mobile-nav-footer-link:hover:not(.logout-btn) i,
+a.sidebar-footer-link:hover:not(.logout-btn) i {
+    color: #ffffff !important;
+}
+
+/* ==========================================================================
+   OFFICER PORTALS:
+   - PAGE TITLES -> MERRIWEATHER
+   - DASHBOARD TABLE / PANEL TITLES -> DM SANS
+   - ARTICLE HEADLINES -> MERRIWEATHER (REDUCED BOLDNESS & CLEAN SIZE)
+   ========================================================================== */
+.page-title,
+.activity-page-title,
+.cover-page-title,
+.feedback-page-title,
+.feedback-title-wrap h1,
+.accounts-page-title,
+.profile-title-wrap h1,
+.profile-title-wrap .page-title,
+.writer-greeting {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif) !important;
+    letter-spacing: 0em !important;
+}
+
+.panel-title,
+.right-column-stack .panel-title,
+.writer-top-performing-column .panel-title,
+.writer-section-title,
+.mpc-modal-title,
+.global-modal-title,
+.logout-modal-title,
+.return-modal-title,
+.empty-state-title {
+    font-family: var(--font-sans, 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif) !important;
+    letter-spacing: -0.01em !important;
+}
+
+.viewer-title,
+.manuscript-headline,
+#modal-headline,
+.review-box-title,
+.writer-article-title,
+.article-card-title,
+.table-article-title,
+.table-article-btn,
+.table-article-link,
+.top-article-title,
+.ranked-title,
+.ranked-title-btn,
+.draft-box-title,
+.draft-title,
+.headline-input {
+    font-family: 'Merriweather', Georgia, serif !important;
+    font-weight: 600 !important;
+    letter-spacing: 0em !important;
+    line-height: 1.25 !important;
+}
+
+.viewer-title {
+    font-size: 1.5rem !important;
+    line-height: 1.25 !important;
+}
+
+.manuscript-headline,
+#modal-headline {
+    font-size: 1.45rem !important;
+    line-height: 1.25 !important;
+}
+
+.review-box-title {
+    font-size: 1.05rem !important;
+    line-height: 1.25 !important;
+}
+
+/* ==========================================================================
+   DASHBOARD TABLES, CATEGORY PILLS, OVERFLOW ACTIONS & SIDEBAR CARDS
+   ========================================================================== */
+.table-section-tag,
+.ranked-category-tag,
+.review-box-category {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    white-space: nowrap !important;
+    height: 22px !important;
+    padding: 0 8px !important;
+    line-height: 1 !important;
+    font-size: 0.72rem !important;
+}
+
+.metric-value,
+.writer-metric-value,
+.stat-value {
+    font-family: var(--font-sans, 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif) !important;
+}
+
+.pending-approval-no-scroll {
+    width: 100% !important;
+    overflow: visible !important;
+}
+
+.table-responsive {
+    width: 100% !important;
+    overflow: visible !important;
+}
+
+.unified-pending-table,
+.pending-approvals-table:not(.unified-pending-table),
+.eic-pending-approvals-table,
+.section-head-pending-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto !important;
+}
+
+.unified-pending-table th,
+.unified-pending-table td,
+.pending-approvals-table:not(.unified-pending-table) th,
+.pending-approvals-table:not(.unified-pending-table) td,
+.eic-pending-approvals-table th,
+.eic-pending-approvals-table td,
+.section-head-pending-table th,
+.section-head-pending-table td {
+    padding: 11px 10px !important;
+}
+
+.unified-pending-table th.col-title,
+.unified-pending-table td.col-title,
+.pending-approvals-table:not(.unified-pending-table) th:first-child,
+.pending-approvals-table:not(.unified-pending-table) td:first-child,
+.eic-pending-approvals-table th:first-child,
+.eic-pending-approvals-table td:first-child,
+.section-head-pending-table th:first-child,
+.section-head-pending-table td:first-child {
+    width: auto !important;
+    min-width: 150px !important;
+    padding-left: 14px !important;
+    padding-right: 12px !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+}
+
+.unified-pending-table th.col-category,
+.unified-pending-table td.col-category,
+.unified-pending-table th.col-date,
+.unified-pending-table td.col-date,
+.unified-pending-table th.col-status,
+.unified-pending-table td.col-status,
+.unified-pending-table th.col-actions,
+.unified-pending-table td.col-actions,
+.pending-approvals-table:not(.unified-pending-table) th.col-category,
+.pending-approvals-table:not(.unified-pending-table) td.col-category,
+.pending-approvals-table:not(.unified-pending-table) th.col-date,
+.pending-approvals-table:not(.unified-pending-table) td.col-date,
+.pending-approvals-table:not(.unified-pending-table) th.col-status,
+.pending-approvals-table:not(.unified-pending-table) td.col-status,
+.pending-approvals-table:not(.unified-pending-table) th.col-actions,
+.pending-approvals-table:not(.unified-pending-table) td.col-actions,
+.pending-approvals-table:not(.unified-pending-table) th:last-child,
+.pending-approvals-table:not(.unified-pending-table) td:last-child,
+.eic-pending-approvals-table th:nth-child(2),
+.eic-pending-approvals-table td:nth-child(2),
+.eic-pending-approvals-table th:nth-child(3),
+.eic-pending-approvals-table td:nth-child(3),
+.eic-pending-approvals-table th:nth-child(4),
+.eic-pending-approvals-table td:nth-child(4),
+.eic-pending-approvals-table th:nth-child(5),
+.eic-pending-approvals-table td:nth-child(5),
+.section-head-pending-table th.col-date,
+.section-head-pending-table td.col-date,
+.section-head-pending-table th.col-actions,
+.section-head-pending-table td.col-actions {
+    white-space: nowrap !important;
+    width: 1% !important;
+    min-width: 0 !important;
+}
+
+.unified-pending-table th:last-child,
+.unified-pending-table td:last-child,
+.pending-approvals-table:not(.unified-pending-table) th:last-child,
+.pending-approvals-table:not(.unified-pending-table) td:last-child,
+.eic-pending-approvals-table th:last-child,
+.eic-pending-approvals-table td:last-child,
+.section-head-pending-table th:last-child,
+.section-head-pending-table td:last-child {
+    padding-right: 12px !important;
+}
+
+.status-badge-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.status-badge-pill.is-review {
+    background-color: #fef7e0;
+    color: #9a5b00;
+    border: 1px solid #fde68a;
+}
+
+.status-badge-pill.is-revision {
+    background-color: #fff1f2;
+    color: #be123c;
+    border: 1px solid #fecdd3;
+}
+
+.table-actions-group {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 6px !important;
+    flex-wrap: nowrap !important;
+}
+
+.action-overflow-wrap {
+    position: relative;
+    display: inline-flex;
+}
+
+.btn-action-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid #d0d5dd;
+    background: #ffffff;
+    color: #475467;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-action-more:hover {
+    background: #f9fafb;
+    border-color: #98a2b3;
+    color: #101828;
+}
+
+.action-overflow-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    min-width: 160px;
+    background: #ffffff;
+    border: 1px solid #eaecf0;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(16, 24, 40, 0.12);
+    padding: 4px;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.action-overflow-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 7px 10px;
+    border: none;
+    background: transparent;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: #344054;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.action-overflow-item:hover {
+    background: #f9fafb;
+    color: #101828;
+}
+
+.action-overflow-item.is-danger {
+    color: #b42318;
+}
+
+.action-overflow-item.is-danger:hover {
+    background: #fef3f2;
+}
+
+/* Most Viewed / Top Performing Articles: Left-align Rank #1 consistently with #2 and #3 */
+.ranked-content,
+.ranked-title,
+.ranked-title-btn {
+    text-align: left !important;
+    justify-content: flex-start !important;
+    align-items: flex-start !important;
+    display: block !important;
+    width: 100% !important;
+}
+
+/* Top Journalists: Widen Author column, fit on one line, remove boldness */
+.journalists-table {
+    width: 100% !important;
+    table-layout: fixed !important;
+}
+
+.journalists-table th.col-author,
+.journalists-table td.col-author,
+.journalists-table td.col-author-name {
+    width: 72% !important;
+    text-align: left !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+.journalists-table th.col-article-count,
+.journalists-table td.col-article-count {
+    width: 28% !important;
+    min-width: 72px !important;
+}
+
+.journalists-table .author-name {
+    font-weight: 400 !important;
+    white-space: nowrap !important;
+}
+
+@media (max-width: 1024px) {
+    .dashboard-main-grid,
+    .writer-split-grid {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+/* Sidebar Pending Approval Count Badges (Review Article, Media Desk, Cartoon Desk) */
+.sidebar-nav-item > span:first-of-type,
+.mobile-nav-item > span:first-of-type,
+.mobile-nav-link > span:first-of-type {
+    min-width: 0;
+}
+
+.sidebar-nav-badge {
+    margin-left: auto;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-family: var(--font-sans, 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif);
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1;
+    background-color: rgba(255, 255, 255, 0.94);
+    color: var(--sidebar-maroon, #5c0a18);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+/* Compact notification count in executive sidebar */
+.sidebar-nav-badge {
+    width: auto !important;
+    min-width: 20px !important;
+    max-width: 32px;
+    height: 19px !important;
+    padding: 0 5px !important;
+    flex: 0 0 auto !important;
+    white-space: nowrap;
+    font-size: 0.68rem !important;
+}
+
+.sidebar-nav-badge.is-zero {
+    background-color: rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.76);
+    font-weight: 600;
+    box-shadow: none;
+}
+
+.sidebar-nav-item:hover .sidebar-nav-badge:not(.is-zero),
+.sidebar-nav-item.active .sidebar-nav-badge:not(.is-zero),
+.mobile-nav-item:hover .sidebar-nav-badge:not(.is-zero),
+.mobile-nav-item.active .sidebar-nav-badge:not(.is-zero),
+.mobile-nav-link:hover .sidebar-nav-badge:not(.is-zero),
+.mobile-nav-link.active .sidebar-nav-badge:not(.is-zero) {
+    background-color: #ffffff;
+    color: var(--sidebar-maroon, #5c0a18);
+}
+
+/* Shared Rich Text Formatting Parity inside In-Place Manuscript & Edit Modals */
+.rich-editable-surface {
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    font-size: 1rem;
+    line-height: 1.75;
+    color: #1f2937;
+    word-break: break-word;
+    text-align: justify;
+    text-justify: inter-word;
+}
+
+.rich-editable-surface:empty:before {
+    content: attr(data-placeholder);
+    color: #98a2b3;
+    pointer-events: none;
+    display: block;
+}
+
+.rich-editable-surface h2 {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif) !important;
+    font-size: 1.45rem !important;
+    font-weight: 700 !important;
+    color: #101828 !important;
+    margin: 1.2em 0 0.45em 0 !important;
+    line-height: 1.35 !important;
+}
+
+.rich-editable-surface h3 {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif) !important;
+    font-size: 1.25rem !important;
+    font-weight: 700 !important;
+    color: #1f2937 !important;
+    margin: 1.05em 0 0.4em 0 !important;
+    line-height: 1.4 !important;
+}
+
+.rich-editable-surface blockquote {
+    border-left: 3.5px solid var(--sidebar-maroon, #5c0a18) !important;
+    padding: 10px 18px !important;
+    font-style: italic !important;
+    color: #475467 !important;
+    margin: 1.15em 0 !important;
+    background-color: #fafbfc !important;
+    border-radius: 0 6px 6px 0 !important;
+}
+
+.rich-editable-surface ul,
+.rich-editable-surface ul[type="disc"],
+#modal-body ul {
+    list-style-type: disc !important;
+    list-style-position: outside !important;
+    padding-left: 30px !important;
+    margin: 0.75em 0 1em 0 !important;
+}
+
+.rich-editable-surface ol,
+.rich-editable-surface ol[type="1"],
+#modal-body ol {
+    list-style-type: decimal !important;
+    list-style-position: outside !important;
+    padding-left: 30px !important;
+    margin: 0.75em 0 1em 0 !important;
+}
+
+.rich-editable-surface li,
+#modal-body li {
+    display: list-item !important;
+    list-style: inherit !important;
+    margin-bottom: 0.35em !important;
+    line-height: 1.75 !important;
+    text-align: left !important;
+}
+
+.rich-editable-surface s,
+.rich-editable-surface strike,
+.rich-editable-surface del,
+#modal-body s,
+#modal-body strike,
+#modal-body del {
+    text-decoration: line-through !important;
+}
+
+.rich-editable-surface sub,
+#modal-body sub {
+    vertical-align: sub !important;
+    font-size: 0.75em !important;
+    line-height: 0 !important;
+}
+
+.rich-editable-surface sup,
+#modal-body sup {
+    vertical-align: super !important;
+    font-size: 0.75em !important;
+    line-height: 0 !important;
+}
+
+.rich-editable-surface hr,
+#modal-body hr {
+    border: none !important;
+    border-top: 1px solid #eaecf0 !important;
+    margin: 1.5em 0 !important;
+}
+
+.rich-editable-surface a,
+#modal-body a {
+    color: var(--sidebar-maroon, #5c0a18) !important;
+    text-decoration: underline !important;
+}
+
+.rich-editable-surface [align="left"],
+.rich-editable-surface [style*="text-align: left"],
+.rich-editable-surface [style*="text-align:left"] {
+    text-align: left !important;
+}
+
+.rich-editable-surface [align="center"],
+.rich-editable-surface [style*="text-align: center"],
+.rich-editable-surface [style*="text-align:center"] {
+    text-align: center !important;
+}
+
+.rich-editable-surface [align="right"],
+.rich-editable-surface [style*="text-align: right"],
+.rich-editable-surface [style*="text-align:right"] {
+    text-align: right !important;
+}
+
+.rich-editable-surface [align="justify"],
+.rich-editable-surface [style*="text-align: justify"],
+.rich-editable-surface [style*="text-align:justify"] {
+    text-align: justify !important;
+    text-justify: inter-word !important;
+}
+
+.edit-body-rich {
+    min-height: 220px;
+    max-height: 360px;
+    overflow-y: auto;
+    padding: 12px 14px;
+    border: 1.5px solid #d0d5dd;
+    border-radius: 8px;
+    background-color: #ffffff;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+
+.edit-body-rich:focus {
+    border-color: var(--sidebar-maroon, #5c0a18);
+    box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12);
+}
+
+.edit-body-rich p,
+.edit-body-rich div {
+    margin: 0;
+    min-height: 1.5em;
+}
+
+.manuscript-body-text[contenteditable="true"] {
+    cursor: text;
+    min-height: 200px;
+    padding: 6px 8px;
+    margin-left: -8px;
+    margin-right: -8px;
+    border-radius: 4px;
+    transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.manuscript-body-text[contenteditable="true"]:hover {
+    background-color: rgba(92, 10, 24, 0.015);
+}
+
+.manuscript-body-text[contenteditable="true"]:focus {
+    outline: none;
+    background-color: #ffffff;
+    box-shadow: 0 0 0 2px rgba(92, 10, 24, 0.12);
+}
+
+
+
+
