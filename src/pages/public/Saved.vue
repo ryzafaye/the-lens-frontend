@@ -120,8 +120,15 @@ onMounted(async () => {
 
         <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
             <transition name="fade">
-                <div v-if="copyNotice" class="fixed bottom-6 right-6 z-50 bg-[#5c0a18] text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-semibold">
-                    <i class="fa-solid fa-check text-rose-300"></i>
+                <div
+                    v-if="copyNotice"
+                    role="status"
+                    aria-live="polite"
+                    class="fixed bottom-6 right-6 z-[10050] bg-[#571525] text-white border border-[#8d1b3d]/60 px-4 py-2.5 rounded-full shadow-[0_12px_28px_rgba(43,10,22,0.28)] flex items-center gap-2.5 text-xs font-semibold tracking-wide"
+                >
+                    <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-white/15 text-rose-200 shrink-0">
+                        <i class="fa-solid fa-check text-[10px]" aria-hidden="true"></i>
+                    </span>
                     <span>{{ copyNotice }}</span>
                 </div>
             </transition>

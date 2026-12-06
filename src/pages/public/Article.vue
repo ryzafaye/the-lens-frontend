@@ -19,7 +19,6 @@ const loading = ref(true);
 const error = ref(null);
 const article = ref(null);
 const relatedArticles = ref([]);
-const isLiking = ref(false);
 
 const isArticleLiked = computed(() => (article.value ? isLiked(article.value) : false));
 const isArticleFavorited = computed(() => (article.value ? isFavorite(article.value) : false));
@@ -73,17 +72,9 @@ function handleKeydown(e) {
     }
 }
 
-async function handleLike() {
-    if (!article.value || isLiking.value) return;
-    isLiking.value = true;
-    try {
-        const result = await toggleLike(article.value);
-        if (result && result.likes !== undefined) {
-            article.value.likes = result.likes;
-        }
-    } finally {
-        isLiking.value = false;
-    }
+function handleLike() {
+    if (!article.value) return;
+    toggleLike(article.value);
 }
 
 function handleToggleFavoriteBottom() {
@@ -92,22 +83,33 @@ function handleToggleFavoriteBottom() {
     showCopyNotice(saved ? 'Added to Favorites!' : 'Removed from Favorites.');
 }
 
-async function handleShare() {
+function handleShare() {
     if (!article.value) return;
+    const targetArticle = article.value;
     const url = window.location.href;
-    try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(url);
-            showCopyNotice('Article link copied to clipboard!');
-        }
-        const res = await shareArticle(article.value.id);
-        if (res && res.shares !== undefined) {
-            article.value.shares = res.shares;
-        } else {
-            article.value.shares = (article.value.shares || 0) + 1;
-        }
-    } catch (err) {
-        showCopyNotice('Article link copied!');
+    const prevShares = Number(targetArticle.shares || 0);
+
+    // Optimistic UI update: increment immediately and show confirmation toast
+    targetArticle.shares = prevShares + 1;
+    showCopyNotice('Article link copied to clipboard!');
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).catch(() => {});
+    }
+
+    if (targetArticle.id) {
+        shareArticle(targetArticle.id)
+            .then((res) => {
+                if (res && res.shares !== undefined && article.value && article.value.id === targetArticle.id) {
+                    article.value.shares = Number(res.shares);
+                }
+            })
+            .catch((err) => {
+                if (err?.response?.status === 429 && article.value && article.value.id === targetArticle.id) {
+                    article.value.shares = prevShares;
+                    showCopyNotice('Share limit reached. Please wait a moment.');
+                }
+            });
     }
 }
 
@@ -161,10 +163,17 @@ onUnmounted(() => {
 
 <template>
     <div class="bg-white text-stone-900 font-body antialiased h-screen overflow-hidden m-0 p-0 article-reader-body">
-        <!-- Toast notice -->
+        <!-- Toast notice (above full-screen reader) -->
         <transition name="fade">
-            <div v-if="copyNotice" class="fixed bottom-6 right-6 z-50 bg-[#5c0a18] text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-semibold">
-                <i class="fa-solid fa-check text-rose-300"></i>
+            <div
+                v-if="copyNotice"
+                role="status"
+                aria-live="polite"
+                class="fixed bottom-6 right-6 z-[10050] bg-[#571525] text-white border border-[#8d1b3d]/60 px-4 py-2.5 rounded-full shadow-[0_12px_28px_rgba(43,10,22,0.28)] flex items-center gap-2.5 text-xs font-semibold tracking-wide"
+            >
+                <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-white/15 text-rose-200 shrink-0">
+                    <i class="fa-solid fa-check text-[10px]" aria-hidden="true"></i>
+                </span>
                 <span>{{ copyNotice }}</span>
             </div>
         </transition>
@@ -276,7 +285,7 @@ onUnmounted(() => {
                     <!-- Cover Image Figure -->
                     <figure v-if="hasArticleImage(article.coverUrl)" class="modal-figure">
                         <div class="modal-image">
-                            <img :src="article.coverUrl" :alt="article.coverImageTitle || article.title" loading="eager">
+                            <img :src="optimizeCloudinaryUrl(article.coverUrl, { width: 1200 })" :alt="article.coverImageTitle || article.title" loading="eager" decoding="async">
                         </div>
                         <figcaption class="modal-caption">
                             <span>
@@ -308,7 +317,6 @@ onUnmounted(() => {
                                 class="copy-link-btn inline-flex items-center gap-2"
                                 :class="{ 'is-liked': isArticleLiked }"
                                 :aria-pressed="isArticleLiked"
-                                :disabled="isLiking"
                                 title="Like this article"
                                 @click="handleLike"
                             >
@@ -319,6 +327,7 @@ onUnmounted(() => {
                             <button type="button" class="copy-link-btn inline-flex items-center gap-2" title="Copy article link" @click="handleShare">
                                 <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
                                 <span>Share</span>
+                                <span class="text-[11px] font-bold tabular-nums">({{ Number(article.shares || 0).toLocaleString() }})</span>
                             </button>
                             <button
                                 type="button"

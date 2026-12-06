@@ -6,7 +6,7 @@ import FavoriteButton from '../../components/FavoriteButton.vue';
 import ArticleByline from '../../components/ArticleByline.vue';
 import { useFavorites } from '../../composables/useFavorites.js';
 import { shareArticle } from '../../services/api.js';
-import { hasArticleImage } from '../../utils/image.js';
+import { hasArticleImage, optimizeCloudinaryUrl } from '../../utils/image.js';
 import { formatPublicCategory } from '../../utils/categoryFormat.js';
 
 const { favorites, favoriteCount, clearFavorites, syncFavoritesWithServer } = useFavorites();
@@ -96,8 +96,15 @@ onMounted(async () => {
 
         <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
             <transition name="fade">
-                <div v-if="copyNotice" class="fixed bottom-6 right-6 z-50 bg-[#5c0a18] text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 text-xs font-semibold">
-                    <i class="fa-solid fa-check text-rose-300"></i>
+                <div
+                    v-if="copyNotice"
+                    role="status"
+                    aria-live="polite"
+                    class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[10050] bg-[#571525] text-white px-5 py-2.5 rounded-full shadow-2xl border border-white/15 flex items-center gap-2.5 text-xs sm:text-sm font-semibold tracking-wide pointer-events-none"
+                >
+                    <span class="w-5 h-5 rounded-full bg-white/15 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-check text-[10px] text-rose-200"></i>
+                    </span>
                     <span>{{ copyNotice }}</span>
                 </div>
             </transition>
@@ -206,7 +213,7 @@ onMounted(async () => {
                     >
                         <router-link v-if="hasArticleImage(article.imageUrl)" :to="'/article/' + (article.slug || article.id)" class="category-list-image article-clickable" :aria-label="'Read article: ' + article.title">
                             <div class="article-image category-list-thumb">
-                                <img :src="article.imageUrl" :alt="article.title" loading="lazy">
+                                <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 })" :alt="article.title" loading="lazy" decoding="async">
                             </div>
                         </router-link>
                         <div class="category-list-copy">

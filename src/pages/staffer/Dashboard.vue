@@ -2,10 +2,10 @@
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import PortalLayout from '../../layouts/PortalLayout.vue';
+import StafferArticleModals from '../../components/StafferArticleModals.vue';
 import { getStafferDashboard } from '../../services/api.js';
 import { currentUser, setAuthUser } from '../../stores/auth.js';
 import { optimizeCloudinaryUrl } from '../../utils/image.js';
-import { formatCleanArticleContent } from '../../utils/articleContent.js';
 import { formatCategoryDisplay } from '../../utils/categoryFormat.js';
 
 const router = useRouter();
@@ -42,9 +42,11 @@ const metrics = ref({
 });
 const recentSubmissions = ref([]);
 const mostViewedThisMonth = ref([]);
+const categories = ref([]);
 
 const isViewerOpen = ref(false);
 const activeArticle = ref(null);
+const editingArticle = ref(null);
 
 function getAuthorAvatar(article) {
     const raw =
@@ -101,9 +103,14 @@ function closeArticleViewer() {
     activeArticle.value = null;
 }
 
-function editArticle(id, event) {
+function openEditModal(article, event) {
     if (event) event.stopPropagation();
-    router.push({ path: '/staffer/submit-article', query: { draft_id: id } });
+    closeArticleViewer();
+    editingArticle.value = article;
+}
+
+function closeEditModal() {
+    editingArticle.value = null;
 }
 
 function navigateToTab(tab, sort = null) {
@@ -129,6 +136,9 @@ async function loadDashboard() {
         }
         recentSubmissions.value = Array.isArray(data?.recentSubmissions) ? data.recentSubmissions : [];
         mostViewedThisMonth.value = Array.isArray(data?.mostViewedThisMonth) ? data.mostViewedThisMonth : [];
+        if (Array.isArray(data?.categories)) {
+            categories.value = data.categories;
+        }
     } catch (err) {
         loadError.value = err?.response?.data?.message || 'Unable to load dashboard data.';
     } finally {
@@ -259,6 +269,15 @@ onMounted(() => {
                             </div>
 
                             <div class="article-card-body">
+                                <div v-if="art.image && !brokenImages[art.id]" class="article-card-thumb">
+                                    <img
+                                        :src="optimizeCloudinaryUrl(art.image, { width: 320 })"
+                                        :alt="art.coverTitle || art.title"
+                                        loading="lazy"
+                                        decoding="async"
+                                        @error="markImageBroken(art.id)"
+                                    >
+                                </div>
                                 <div class="article-card-body-content">
                                     <h3 class="article-card-title">{{ art.title }}</h3>
                                     <p v-if="art.excerpt" class="article-card-excerpt">{{ art.excerpt }}</p>
@@ -269,7 +288,7 @@ onMounted(() => {
                                         type="button"
                                         class="btn-box-edit"
                                         title="Edit article"
-                                        @click.stop="editArticle(art.id, $event)"
+                                        @click.stop="openEditModal(art, $event)"
                                     >
                                         <i class="fa-solid fa-pen-to-square"></i>
                                         <span>Edit</span>
@@ -307,6 +326,15 @@ onMounted(() => {
                                 @click="openArticleViewer(topArt)"
                             >
                                 <span class="rank-number" :class="{ 'top-rank': index === 0 }">{{ index + 1 }}</span>
+                                <div v-if="topArt.image && !brokenImages[topArt.id]" class="ranked-thumb">
+                                    <img
+                                        :src="optimizeCloudinaryUrl(topArt.image, { width: 200 })"
+                                        :alt="topArt.coverTitle || topArt.title"
+                                        loading="lazy"
+                                        decoding="async"
+                                        @error="markImageBroken(topArt.id)"
+                                    >
+                                </div>
                                 <div class="ranked-content">
                                     <div class="ranked-category-tag">{{ formatCategoryDisplay(topArt.category) }}</div>
                                     <button
@@ -342,63 +370,16 @@ onMounted(() => {
             </div>
         </main>
 
-        <!-- Article Viewer Modal -->
-        <div
-            v-if="isViewerOpen && activeArticle"
-            id="article-viewer-modal"
-            class="modal-overlay"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="viewer-title"
-            @click.self="closeArticleViewer"
-        >
-            <div class="modal-card viewer-modal-card">
-                <div class="viewer-modal-header">
-                    <div class="viewer-meta-row">
-                        <span id="viewer-category" class="viewer-category-tag">{{ formatCategoryDisplay(activeArticle.category) }}</span>
-                        <span class="viewer-dot">&middot;</span>
-                        <span id="viewer-date" class="viewer-date">{{ activeArticle.date }}</span>
-                    </div>
-                    <div class="viewer-header-right">
-                        <span class="viewer-reading-time">
-                            <i class="fa-regular fa-clock"></i>
-                            <span id="viewer-read-time">{{ calculateReadingTime(activeArticle.content) }}</span>
-                        </span>
-                        <button type="button" id="close-viewer-btn" class="viewer-close-btn" @click="closeArticleViewer" aria-label="Close modal">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="viewer-modal-body">
-                    <h1 id="viewer-title" class="viewer-title">{{ activeArticle.title }}</h1>
-                    <div class="viewer-byline-row">
-                        <div class="viewer-author-avatar">
-                            <img
-                                :src="getAuthorAvatar(activeArticle)"
-                                :alt="(activeArticle.author || 'Author') + ' avatar'"
-                                loading="lazy"
-                            >
-                        </div>
-                        <div class="viewer-byline-text">
-                            <span class="viewer-by">By <strong id="viewer-author">{{ activeArticle.author }}</strong></span>
-                        </div>
-                    </div>
-                    <div v-if="activeArticle.remarks && resolveDisplayStatus(activeArticle) === 'For Revision'" class="viewer-remarks-container" style="margin-bottom: 20px; padding: 12px 16px; background-color: #fff1f2; border-left: 4px solid #e11d48; border-radius: 4px;">
-                        <h4 style="margin: 0 0 4px; font-size: 0.85rem; font-weight: 700; color: #9f1239;">Revision Remarks:</h4>
-                        <p style="margin: 0; font-size: 0.85rem; color: #4c0519; line-height: 1.55; white-space: pre-wrap;">{{ activeArticle.remarks }}</p>
-                    </div>
-                    <img
-                        v-if="activeArticle.image && !brokenImages[activeArticle.id]"
-                        :src="activeArticle.image"
-                        :alt="activeArticle.coverTitle || activeArticle.title"
-                        class="viewer-cover-img"
-                        @error="markImageBroken(activeArticle.id)"
-                    >
-                    <div id="viewer-content" class="viewer-content-text" v-html="formatCleanArticleContent(activeArticle.content || activeArticle.excerpt)"></div>
-                </div>
-            </div>
-        </div>
+        <!-- Officer-Matched Article Viewer & Edit Modals -->
+        <StafferArticleModals
+            :viewer-article="isViewerOpen ? activeArticle : null"
+            :edit-article="editingArticle"
+            :categories="categories"
+            @close-viewer="closeArticleViewer"
+            @close-edit="closeEditModal"
+            @open-edit="openEditModal"
+            @saved="loadDashboard"
+        />
     </PortalLayout>
 </template>
 
@@ -662,6 +643,47 @@ onMounted(() => {
     justify-content: space-between;
     gap: 16px;
     width: 100%;
+}
+
+.article-card-thumb {
+    width: 112px;
+    height: 80px;
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: #f8f5f6;
+    border: 1px solid #eaecf0;
+}
+
+.article-card-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.ranked-thumb {
+    width: 54px;
+    height: 54px;
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+    background: #f8f5f6;
+    border: 1px solid #eaecf0;
+}
+
+.ranked-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+@media (max-width: 540px) {
+    .article-card-thumb {
+        width: 84px;
+        height: 64px;
+    }
 }
 
 .article-card-body-content {

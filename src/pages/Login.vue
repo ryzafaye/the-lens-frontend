@@ -90,6 +90,8 @@ async function handleLogin() {
         clearTimeout(loginTimeout);
         if (error.code === 'ECONNABORTED' || (error.message && error.message.includes('timeout'))) {
             errorMessage.value = 'Server connection timed out. Please verify the backend is running and try again.';
+        } else if (error.response?.status === 429) {
+            errorMessage.value = error.response?.data?.message || 'Too many failed login attempts. Please try again in a few minutes.';
         } else if (error.response?.data?.errors?.student_number) {
             const err = error.response.data.errors.student_number;
             errorMessage.value = Array.isArray(err) ? err[0] : err;

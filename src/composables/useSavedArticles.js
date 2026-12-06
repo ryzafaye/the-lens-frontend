@@ -162,45 +162,66 @@ export function useSavedArticles() {
         return nextFavorited;
     }
 
-    async function toggleLike(article) {
+    function toggleLike(article) {
         const entry = normalizeArticleSnapshot(article);
         if (!entry) return { liked: false, likes: Number(article?.likes || 0) };
 
         const alreadyLiked = isLiked(entry);
         const nextLiked = !alreadyLiked;
+        const prevLikes = Number(article?.likes ?? entry.likes ?? 0);
+        const optimisticLikes = alreadyLiked ? Math.max(0, prevLikes - 1) : prevLikes + 1;
+
+        entry.likes = optimisticLikes;
+        if (article && typeof article === 'object') {
+            article.likes = optimisticLikes;
+        }
 
         if (alreadyLiked) {
             likedItems.value = likedItems.value.filter((item) => !matchesArticle(item, entry));
-            entry.likes = Math.max(0, entry.likes - 1);
         } else {
-            entry.likes = entry.likes + 1;
             likedItems.value = [{ ...entry, savedAt: Date.now() }, ...likedItems.value];
         }
+        favoriteItems.value = favoriteItems.value.map((item) =>
+            matchesArticle(item, entry) ? { ...item, likes: optimisticLikes } : item
+        );
         persistSavedState();
 
         if (entry.id) {
-            try {
-                const res = await likeArticle(entry.id, nextLiked);
-                if (res && res.likes !== undefined) {
-                    const updatedLikes = Number(res.likes);
-                    entry.likes = updatedLikes;
-                    if (nextLiked) {
+            likeArticle(entry.id, nextLiked)
+                .then((res) => {
+                    if (res && res.likes !== undefined) {
+                        const updatedLikes = Number(res.likes);
+                        if (article && typeof article === 'object') {
+                            article.likes = updatedLikes;
+                        }
                         likedItems.value = likedItems.value.map((item) =>
                             matchesArticle(item, entry) ? { ...item, likes: updatedLikes } : item
                         );
+                        favoriteItems.value = favoriteItems.value.map((item) =>
+                            matchesArticle(item, entry) ? { ...item, likes: updatedLikes } : item
+                        );
+                        persistSavedState();
                     }
-                    favoriteItems.value = favoriteItems.value.map((item) =>
-                        matchesArticle(item, entry) ? { ...item, likes: updatedLikes } : item
-                    );
-                    persistSavedState();
-                    return { liked: nextLiked, likes: updatedLikes };
-                }
-            } catch {
-                // Keep optimistic state seamlessly on transient network failure
-            }
+                })
+                .catch((err) => {
+                    if (err?.response?.status === 429) {
+                        if (article && typeof article === 'object') {
+                            article.likes = prevLikes;
+                        }
+                        if (alreadyLiked) {
+                            likedItems.value = [{ ...entry, likes: prevLikes, savedAt: Date.now() }, ...likedItems.value];
+                        } else {
+                            likedItems.value = likedItems.value.filter((item) => !matchesArticle(item, entry));
+                        }
+                        favoriteItems.value = favoriteItems.value.map((item) =>
+                            matchesArticle(item, entry) ? { ...item, likes: prevLikes } : item
+                        );
+                        persistSavedState();
+                    }
+                });
         }
 
-        return { liked: nextLiked, likes: entry.likes };
+        return { liked: nextLiked, likes: optimisticLikes };
     }
 
     function clearTab(tab) {
