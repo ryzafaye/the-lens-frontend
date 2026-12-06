@@ -389,4 +389,19 @@ export function isArticleBodyModified(originalContent, newContent) {
     return normalize(originalContent) !== normalize(newContent);
 }
 
+/**
+ * Computes human-readable reading time (e.g., "3 min read") from HTML or plain text.
+ */
+export function formatReadingTime(text) {
+    if (!text) return '1 min read';
+    const plainText = String(text)
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .trim();
+    const words = plainText ? plainText.split(/\s+/).filter(Boolean).length : 0;
+    const minutes = Math.max(1, Math.ceil(words / 200));
+    return `${minutes} min read`;
+}
+
+
 

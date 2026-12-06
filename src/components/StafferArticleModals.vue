@@ -321,56 +321,63 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <!-- Officer-Matched Article Viewer Modal -->
-    <div
-        v-if="viewerArticle"
-        id="article-viewer-modal"
-        class="modal-overlay active"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="staffer-viewer-title"
-        @click.self="emit('close-viewer')"
-    >
-        <div class="modal-card-wide viewer-modal-card">
-            <div class="modal-head viewer-modal-head">
-                <div class="viewer-head-copy">
-                    <div class="card-top-badges viewer-top-badges">
-                        <span class="cat-badge">{{ formatCategoryDisplay(viewerArticle.category) }}</span>
-                        <span class="status-badge" :class="getStatusClass(viewerArticle)">
-                            {{ resolveDisplayStatus(viewerArticle) }}
-                        </span>
+    <Teleport to="body">
+        <!-- Officer-Matched Article Viewer Modal -->
+        <div
+            v-if="viewerArticle"
+            id="article-viewer-modal"
+            class="modal-overlay active"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="staffer-viewer-title"
+            @click.self="emit('close-viewer')"
+        >
+            <div class="modal-card-wide viewer-modal-card">
+                <div class="modal-head viewer-modal-head">
+                    <div class="viewer-head-copy">
+                        <div class="card-top-badges viewer-top-badges">
+                            <span class="cat-badge">{{ formatCategoryDisplay(viewerArticle.category) }}</span>
+                            <span class="status-badge" :class="getStatusClass(viewerArticle)">
+                                {{ resolveDisplayStatus(viewerArticle) }}
+                            </span>
+                            <span class="card-date-inline">
+                                <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                {{ viewerArticle.date }}
+                            </span>
+                        </div>
+                        <h2 id="staffer-viewer-title" class="viewer-headline">{{ viewerArticle.title }}</h2>
+                        <div class="card-meta-line" style="margin-top: 12px;">
+                            <span class="card-author-maroon">
+                                <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
+                                <span>By {{ viewerArticle.author }}</span>
+                            </span>
+                            <template v-if="resolveDisplayStatus(viewerArticle) === 'Published' || resolveDisplayStatus(viewerArticle) === 'Archived'">
+                                <span class="meta-sep">&bull;</span>
+                                <span class="card-stat-pill" title="Views">
+                                    <i class="fa-regular fa-eye" aria-hidden="true"></i> {{ formatNumber(viewerArticle.views ?? 0) }}
+                                </span>
+                                <span class="card-stat-pill" title="Likes">
+                                    <i class="fa-regular fa-heart" aria-hidden="true"></i> {{ formatNumber(viewerArticle.likes ?? 0) }}
+                                </span>
+                                <span class="card-stat-pill" title="Shares">
+                                    <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ formatNumber(viewerArticle.shares ?? 0) }}
+                                </span>
+                                <span class="card-stat-pill" title="Favorites">
+                                    <i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ formatNumber(viewerArticle.favorites ?? 0) }}
+                                </span>
+                            </template>
+                        </div>
                     </div>
-                    <h2 id="staffer-viewer-title" class="viewer-headline">{{ viewerArticle.title }}</h2>
-                    <div class="card-meta-line" style="margin-top: 12px;">
-                        <span class="card-author-maroon">
-                            <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                            <span>By {{ viewerArticle.author }}</span>
-                        </span>
-                        <span class="meta-sep">&bull;</span>
-                        <span>{{ viewerArticle.date }}</span>
-                        <span class="meta-sep">&bull;</span>
-                        <span class="card-stat-pill">
+                    <div class="viewer-head-actions">
+                        <span class="viewer-read-time-pill" title="Estimated reading time">
                             <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                            {{ calculateReadingTime(viewerArticle.content || viewerArticle.excerpt) }}
+                            <span>{{ calculateReadingTime(viewerArticle.content || viewerArticle.excerpt) }}</span>
                         </span>
-                        <template v-if="resolveDisplayStatus(viewerArticle) === 'Published'">
-                            <span class="meta-sep">&bull;</span>
-                            <span class="card-stat-pill" title="Likes">
-                                <i class="fa-regular fa-heart" aria-hidden="true"></i> {{ formatNumber(viewerArticle.likes ?? 0) }}
-                            </span>
-                            <span class="card-stat-pill" title="Views">
-                                <i class="fa-regular fa-eye" aria-hidden="true"></i> {{ formatNumber(viewerArticle.views ?? 0) }}
-                            </span>
-                            <span class="card-stat-pill" title="Shares">
-                                <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ formatNumber(viewerArticle.shares ?? 0) }}
-                            </span>
-                        </template>
+                        <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="emit('close-viewer')">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
                     </div>
                 </div>
-                <button type="button" class="logout-modal-close-btn" aria-label="Close reader" @click="emit('close-viewer')">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
 
             <div class="modal-scroll-body viewer-scroll-body">
                 <div
@@ -546,6 +553,7 @@ onUnmounted(() => {
             </div>
         </div>
     </div>
+    </Teleport>
 </template>
 
 <style scoped>
@@ -656,6 +664,15 @@ onUnmounted(() => {
     border: 1px solid #d0d5dd;
 }
 
+.card-date-inline {
+    font-size: 0.76rem;
+    color: #667085;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
 .edit-modal-title {
     margin: 0;
     font-family: var(--font-heading, 'Merriweather', Georgia, serif);
@@ -709,11 +726,64 @@ onUnmounted(() => {
     font-size: 0.78rem;
 }
 
+.modal-head.viewer-modal-head {
+    padding: 22px 24px 20px 28px;
+}
+
+.viewer-head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.viewer-read-time-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #475467;
+    background: #f9fafb;
+    border: 1px solid #eaecf0;
+    padding: 5px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.viewer-read-time-pill i {
+    color: #5c0a18;
+    font-size: 0.74rem;
+}
+
+.modal-head .viewer-close-inline {
+    position: static !important;
+    top: auto !important;
+    right: auto !important;
+}
+
 .modal-head .logout-modal-close-btn {
-    transition: transform 0.2s ease, background-color 0.15s ease, color 0.15s ease !important;
+    position: absolute;
+    top: 18px;
+    right: 18px;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid #eaecf0;
+    background: #ffffff;
+    color: #667085;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: transform 0.2s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
 }
 
 .modal-head .logout-modal-close-btn:hover {
+    background: #fdf2f4;
+    border-color: #5c0a18;
+    color: #5c0a18;
     transform: rotate(90deg) scale(1.06);
 }
 

@@ -457,10 +457,19 @@ onUnmounted(() => {
                                     <span class="article-card-date">
                                         <i class="fa-regular fa-calendar"></i> {{ art.date }}
                                     </span>
-                                    <template v-if="resolveDisplayStatus(art) === 'Published' && art.views !== undefined">
+                                    <template v-if="resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived'">
                                         <span class="meta-dot">&bull;</span>
-                                        <span class="article-card-date">
-                                            <i class="fa-regular fa-eye"></i> {{ formatNumber(art.views) }} views
+                                        <span class="article-card-date" title="Views">
+                                            <i class="fa-regular fa-eye"></i> {{ formatNumber(art.views || 0) }}
+                                        </span>
+                                        <span class="article-card-date" title="Likes">
+                                            <i class="fa-regular fa-heart"></i> {{ formatNumber(art.likes || 0) }}
+                                        </span>
+                                        <span class="article-card-date" title="Shares">
+                                            <i class="fa-solid fa-share-nodes"></i> {{ formatNumber(art.shares || 0) }}
+                                        </span>
+                                        <span class="article-card-date" title="Favorites">
+                                            <i class="fa-regular fa-bookmark"></i> {{ formatNumber(art.favorites || 0) }}
                                         </span>
                                     </template>
                                     <template v-if="art.content">

@@ -186,9 +186,15 @@ onUnmounted(() => {
                     <i class="fa-regular fa-newspaper" aria-hidden="true"></i>
                     <span>THE LENS</span>
                 </router-link>
-                <button type="button" class="modal-topbar-close" aria-label="Close article reader" title="Close reader (Esc)" @click="closeArticleReader">
-                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                </button>
+                <div class="flex items-center gap-3">
+                    <span v-if="article" class="modal-reading-time">
+                        <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                        <span>{{ article.readingTime || `${article.readMinutes || 1} min read` }}</span>
+                    </span>
+                    <button type="button" class="modal-topbar-close" aria-label="Close article reader" title="Close reader (Esc)" @click="closeArticleReader">
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    </button>
+                </div>
             </header>
 
             <!-- Loading State -->
@@ -220,7 +226,7 @@ onUnmounted(() => {
                         <span><strong>Archived Article:</strong> This published dispatch is preserved in The Lens Archive for historical reference.</span>
                     </div>
 
-                    <!-- Category & Reading Time Row -->
+                    <!-- Category Row -->
                     <div class="modal-category-row">
                         <span class="modal-category">
                             <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
@@ -230,10 +236,6 @@ onUnmounted(() => {
                             <span v-if="article.isArchived" class="ml-2 px-2 py-0.5 rounded bg-stone-100 text-stone-600 border border-stone-200 text-[10px] font-bold tracking-wide">
                                 ARCHIVED
                             </span>
-                        </span>
-                        <span class="modal-reading-time">
-                            <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                            <span>{{ article.readingTime || `${article.readMinutes || 1} min read` }}</span>
                         </span>
                     </div>
 

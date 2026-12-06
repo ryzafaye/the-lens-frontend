@@ -11,7 +11,7 @@ import {
     returnOfficerSubmissionToDraft,
 } from '../../services/api.js';
 import { setOfficerPendingSubmissionsCount } from '../../composables/useSidebarPendingCounts.js';
-import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml } from '../../utils/articleContent.js';
+import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml, formatReadingTime } from '../../utils/articleContent.js';
 import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor } from '../../utils/richEditor.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
 
@@ -438,19 +438,27 @@ onMounted(() => {
                                     <span class="cat-badge">{{ formatCategoryBadge(activeItem.category) }}</span>
                                     <span class="meta-sep">&bull;</span>
                                     <span class="status-pending-inline">Pending Review</span>
+                                    <span class="card-date-inline">
+                                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                        {{ activeItem.date }}
+                                    </span>
                                 </div>
                                 <h2 class="viewer-headline">{{ activeItem.title }}</h2>
                                 <div class="card-meta-line" style="margin-top: 12px;">
                                     <span class="card-author-maroon">
                                         <i class="fa-solid fa-pen-nib"></i> By {{ activeItem.author }}
                                     </span>
-                                    <span class="meta-sep">&bull;</span>
-                                    <span>{{ activeItem.date }}</span>
                                 </div>
                             </div>
-                            <button type="button" class="logout-modal-close-btn" aria-label="Close reader" @click="closeViewerModal">
-                                <i class="fa-solid fa-xmark"></i>
-                            </button>
+                            <div class="viewer-head-actions">
+                                <span class="viewer-read-time-pill" title="Estimated reading time">
+                                    <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                    <span>{{ formatReadingTime(activeItem.content || activeItem.excerpt) }}</span>
+                                </span>
+                                <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="closeViewerModal">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
                         </div>
 
                         <div class="modal-scroll-body">
@@ -690,6 +698,11 @@ onMounted(() => {
 .revision-modal-card { max-width: 540px; }
 .revision-modal-form { display: flex; flex-direction: column; min-height: 0; }
 .modal-head { position: relative; padding: 24px 62px 20px 28px; border-bottom: 1px solid #eaecf0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: #fff; }
+.modal-head.viewer-modal-head { padding: 22px 24px 20px 28px; }
+.viewer-head-actions { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.viewer-read-time-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; font-weight: 600; color: #475467; background: #f9fafb; border: 1px solid #eaecf0; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+.viewer-read-time-pill i { color: #5c0a18; font-size: 0.74rem; }
+.modal-head .viewer-close-inline { position: static !important; top: auto !important; right: auto !important; }
 .viewer-top-badges { margin-bottom: 14px; }
 .modal-head :deep(.logout-modal-close-btn),
 .modal-head .logout-modal-close-btn { transition: transform 0.2s ease, background-color 0.15s ease, color 0.15s ease !important; }

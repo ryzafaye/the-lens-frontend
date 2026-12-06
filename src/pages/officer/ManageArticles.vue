@@ -15,7 +15,7 @@ import {
     updateOfficerArticle,
     destroyOfficerArticle,
 } from '../../services/api.js';
-import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml } from '../../utils/articleContent.js';
+import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml, formatReadingTime } from '../../utils/articleContent.js';
 import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor } from '../../utils/richEditor.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
 
@@ -470,17 +470,21 @@ onUnmounted(() => {
                                 <span>By {{ art.author }}</span>
                             </span>
                             <span class="meta-sep">&bull;</span>
-                            <span class="card-stat-pill" title="Likes">
-                                <i class="fa-regular fa-heart" aria-hidden="true"></i>
-                                <span>{{ art.likes ?? 0 }}</span>
-                            </span>
                             <span class="card-stat-pill" title="Views">
                                 <i class="fa-regular fa-eye" aria-hidden="true"></i>
                                 <span>{{ art.views ?? 0 }}</span>
                             </span>
+                            <span class="card-stat-pill" title="Likes">
+                                <i class="fa-regular fa-heart" aria-hidden="true"></i>
+                                <span>{{ art.likes ?? 0 }}</span>
+                            </span>
                             <span class="card-stat-pill" title="Shares">
                                 <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
                                 <span>{{ art.shares ?? 0 }}</span>
+                            </span>
+                            <span class="card-stat-pill" title="Favorites">
+                                <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
+                                <span>{{ art.favorites ?? 0 }}</span>
                             </span>
                         </div>
                     </div>
@@ -579,6 +583,10 @@ onUnmounted(() => {
                             <div class="card-top-badges viewer-top-badges">
                                 <span class="cat-badge">{{ activeArticle.category }}</span>
                                 <span class="status-badge" :class="`state-${activeArticle.tab}`">{{ activeArticle.status }}</span>
+                                <span class="card-date-inline">
+                                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                    {{ activeArticle.date }}
+                                </span>
                             </div>
                             <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
                             <div class="card-meta-line" style="margin-top: 12px;">
@@ -587,16 +595,21 @@ onUnmounted(() => {
                                     <span>By {{ activeArticle.author }}</span>
                                 </span>
                                 <span class="meta-sep">&bull;</span>
-                                <span>{{ activeArticle.date }}</span>
-                                <span class="meta-sep">&bull;</span>
-                                <span class="card-stat-pill"><i class="fa-regular fa-heart"></i> {{ activeArticle.likes ?? 0 }}</span>
-                                <span class="card-stat-pill"><i class="fa-regular fa-eye"></i> {{ activeArticle.views ?? 0 }}</span>
-                                <span class="card-stat-pill"><i class="fa-solid fa-share-nodes"></i> {{ activeArticle.shares ?? 0 }}</span>
+                                <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ activeArticle.views ?? 0 }}</span>
+                                <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ activeArticle.likes ?? 0 }}</span>
+                                <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ activeArticle.shares ?? 0 }}</span>
+                                <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ activeArticle.favorites ?? 0 }}</span>
                             </div>
                         </div>
-                        <button type="button" class="logout-modal-close-btn" aria-label="Close reader" @click="closeViewer">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
+                        <div class="viewer-head-actions">
+                            <span class="viewer-read-time-pill" title="Estimated reading time">
+                                <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                <span>{{ formatReadingTime(activeArticle.content || activeArticle.excerpt) }}</span>
+                            </span>
+                            <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="closeViewer">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
                     </div>
                     <div class="modal-scroll-body viewer-scroll-body">
                         <p v-if="activeArticle.excerpt" class="viewer-excerpt">{{ activeArticle.excerpt }}</p>
@@ -803,6 +816,11 @@ onUnmounted(() => {
 .modal-card-wide { position: relative; background: #fff; border: 1px solid #5c0a18; border-radius: 14px; width: 96%; max-width: 1040px; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22); }
 .edit-modal-card { width: 96vw !important; max-width: 1400px !important; min-height: 82vh; max-height: 94vh; }
 .modal-head { position: relative; padding: 24px 62px 20px 28px; border-bottom: 1px solid #eaecf0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: #fff; }
+.modal-head.viewer-modal-head { padding: 22px 24px 20px 28px; }
+.viewer-head-actions { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.viewer-read-time-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; font-weight: 600; color: #475467; background: #f9fafb; border: 1px solid #eaecf0; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
+.viewer-read-time-pill i { color: #5c0a18; font-size: 0.74rem; }
+.modal-head .viewer-close-inline { position: static !important; top: auto !important; right: auto !important; }
 .viewer-top-badges { margin-bottom: 14px; }
 .modal-head :deep(.logout-modal-close-btn),
 .modal-head .logout-modal-close-btn { transition: transform 0.2s ease, background-color 0.15s ease, color 0.15s ease !important; }

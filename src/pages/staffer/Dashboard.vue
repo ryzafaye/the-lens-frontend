@@ -256,10 +256,19 @@ onMounted(() => {
                                     <span class="article-card-date">
                                         <i class="fa-regular fa-calendar"></i> {{ art.date }}
                                     </span>
-                                    <template v-if="resolveDisplayStatus(art) === 'Published'">
+                                    <template v-if="resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived'">
                                         <span class="meta-dot">&bull;</span>
-                                        <span class="article-card-date">
-                                            <i class="fa-regular fa-eye"></i> {{ formatNumber(art.views) }} views
+                                        <span class="article-card-date" title="Views">
+                                            <i class="fa-regular fa-eye"></i> {{ formatNumber(art.views) }}
+                                        </span>
+                                        <span class="article-card-date" title="Likes">
+                                            <i class="fa-regular fa-heart"></i> {{ formatNumber(art.likes || 0) }}
+                                        </span>
+                                        <span class="article-card-date" title="Shares">
+                                            <i class="fa-solid fa-share-nodes"></i> {{ formatNumber(art.shares || 0) }}
+                                        </span>
+                                        <span class="article-card-date" title="Favorites">
+                                            <i class="fa-regular fa-bookmark"></i> {{ formatNumber(art.favorites || 0) }}
                                         </span>
                                     </template>
                                 </div>
@@ -310,22 +319,19 @@ onMounted(() => {
                     <section class="card-panel">
                         <div class="panel-header">
                             <h2 class="panel-title">Top Performing Articles</h2>
-                            <span
-                                class="panel-badge"
-                                :title="metrics.currentMonthLabel ? `Current month: ${metrics.currentMonthLabel}` : 'By Views'"
-                            >
-                                By Views
+                            <span class="panel-badge" title="Top 5 most viewed published articles">
+                                Most Viewed
                             </span>
                         </div>
 
                         <div class="ranked-list">
                             <div
-                                v-for="(topArt, index) in mostViewedThisMonth"
+                                v-for="(topArt, index) in mostViewedThisMonth.slice(0, 5)"
                                 :key="topArt.id"
                                 class="ranked-item cursor-pointer"
                                 @click="openArticleViewer(topArt)"
                             >
-                                <span class="rank-number" :class="{ 'top-rank': index === 0 }">{{ index + 1 }}</span>
+                                <span class="rank-number" :class="{ 'top-rank': index === 0 }">{{ index + 1 }}.</span>
                                 <div v-if="topArt.image && !brokenImages[topArt.id]" class="ranked-thumb">
                                     <img
                                         :src="optimizeCloudinaryUrl(topArt.image, { width: 200 })"
@@ -345,16 +351,22 @@ onMounted(() => {
                                         {{ topArt.title }}
                                     </button>
                                     <div class="ranked-meta-row">
-                                        <span class="ranked-author">
-                                            <i class="fa-solid fa-pen-nib" aria-hidden="true" style="font-size: 0.70rem; margin-right: 4px; color: var(--text-muted, #667085);"></i>
-                                            {{ topArt.author }}
+                                        <span class="ranked-author" :title="topArt.author">
+                                            <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
+                                            <span class="ranked-author-name">{{ topArt.author }}</span>
                                         </span>
                                         <span class="ranked-stats">
                                             <span class="stat-metric" title="Views">
                                                 <i class="fa-regular fa-eye" aria-hidden="true"></i> {{ formatNumber(topArt.views) }}
                                             </span>
+                                            <span class="stat-metric" title="Likes">
+                                                <i class="fa-regular fa-heart" aria-hidden="true"></i> {{ formatNumber(topArt.likes || 0) }}
+                                            </span>
                                             <span class="stat-metric" title="Shares">
                                                 <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ formatNumber(topArt.shares || 0) }}
+                                            </span>
+                                            <span class="stat-metric" title="Favorites">
+                                                <i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ formatNumber(topArt.favorites || 0) }}
                                             </span>
                                         </span>
                                     </div>
@@ -981,7 +993,12 @@ onMounted(() => {
     border: none;
     padding: 0;
     cursor: pointer;
-    display: block;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: normal;
     word-break: break-word;
     transition: color 0.15s ease;
@@ -993,33 +1010,57 @@ onMounted(() => {
 
 .writer-top-performing-column .ranked-meta-row {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
     font-size: 0.75rem;
     color: var(--text-muted, #667085);
-    margin-top: 2px;
-    flex-wrap: wrap;
+    margin-top: 4px;
+    min-width: 0;
+    width: 100%;
 }
 
 .writer-top-performing-column .ranked-author {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 4px;
-    font-weight: 500;
-    color: #475467;
+    gap: 5px;
+    font-weight: 700;
+    color: var(--sidebar-maroon, #5c0a18);
+    max-width: 100%;
+    min-width: 0;
+}
+
+.writer-top-performing-column .ranked-author i {
+    font-size: 0.70rem;
+    flex-shrink: 0;
+}
+
+.writer-top-performing-column .ranked-author-name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
 }
 
 .writer-top-performing-column .ranked-stats {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 10px;
-    color: #667085;
+    color: #475467;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
 }
 
 .writer-top-performing-column .stat-metric {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+}
+
+.writer-top-performing-column .stat-metric i {
+    color: #667085;
 }
 
 @media (max-width: 1080px) {
