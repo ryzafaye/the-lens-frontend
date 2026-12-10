@@ -335,7 +335,7 @@ onUnmounted(() => {
         >
             <div class="modal-card-wide viewer-modal-card">
                 <div class="modal-head viewer-modal-head">
-                    <div class="viewer-head-copy">
+                    <div class="viewer-head-top">
                         <div class="card-top-badges viewer-top-badges">
                             <span class="cat-badge">{{ formatCategoryDisplay(viewerArticle.category) }}</span>
                             <span class="status-badge" :class="getStatusClass(viewerArticle)">
@@ -346,37 +346,37 @@ onUnmounted(() => {
                                 {{ viewerArticle.date }}
                             </span>
                         </div>
-                        <h2 id="staffer-viewer-title" class="viewer-headline">{{ viewerArticle.title }}</h2>
-                        <div class="card-meta-line" style="margin-top: 12px;">
-                            <span class="card-author-maroon">
-                                <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                <span>By {{ viewerArticle.author }}</span>
+                        <div class="viewer-head-actions">
+                            <span class="viewer-read-time-pill" title="Estimated reading time">
+                                <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                <span>{{ calculateReadingTime(viewerArticle.content || viewerArticle.excerpt) }}</span>
                             </span>
-                            <template v-if="resolveDisplayStatus(viewerArticle) === 'Published' || resolveDisplayStatus(viewerArticle) === 'Archived'">
-                                <span class="meta-sep">&bull;</span>
-                                <span class="card-stat-pill" title="Views">
-                                    <i class="fa-regular fa-eye" aria-hidden="true"></i> {{ formatNumber(viewerArticle.views ?? 0) }}
-                                </span>
-                                <span class="card-stat-pill" title="Likes">
-                                    <i class="fa-regular fa-heart" aria-hidden="true"></i> {{ formatNumber(viewerArticle.likes ?? 0) }}
-                                </span>
-                                <span class="card-stat-pill" title="Shares">
-                                    <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ formatNumber(viewerArticle.shares ?? 0) }}
-                                </span>
-                                <span class="card-stat-pill" title="Favorites">
-                                    <i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ formatNumber(viewerArticle.favorites ?? 0) }}
-                                </span>
-                            </template>
+                            <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="emit('close-viewer')">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
                         </div>
                     </div>
-                    <div class="viewer-head-actions">
-                        <span class="viewer-read-time-pill" title="Estimated reading time">
-                            <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                            <span>{{ calculateReadingTime(viewerArticle.content || viewerArticle.excerpt) }}</span>
+                    <h2 id="staffer-viewer-title" class="viewer-headline">{{ viewerArticle.title }}</h2>
+                    <div class="card-meta-line" style="margin-top: 12px;">
+                        <span class="card-author-maroon">
+                            <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
+                            <span>By {{ viewerArticle.author }}</span>
                         </span>
-                        <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="emit('close-viewer')">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
+                        <template v-if="resolveDisplayStatus(viewerArticle) === 'Published' || resolveDisplayStatus(viewerArticle) === 'Archived'">
+                            <span class="meta-sep">&bull;</span>
+                            <span class="card-stat-pill" title="Views">
+                                <i class="fa-regular fa-eye" aria-hidden="true"></i> {{ formatNumber(viewerArticle.views ?? 0) }}
+                            </span>
+                            <span class="card-stat-pill" title="Likes">
+                                <i class="fa-regular fa-heart" aria-hidden="true"></i> {{ formatNumber(viewerArticle.likes ?? 0) }}
+                            </span>
+                            <span class="card-stat-pill" title="Shares">
+                                <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ formatNumber(viewerArticle.shares ?? 0) }}
+                            </span>
+                            <span class="card-stat-pill" title="Favorites">
+                                <i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ formatNumber(viewerArticle.favorites ?? 0) }}
+                            </span>
+                        </template>
                     </div>
                 </div>
 
@@ -732,7 +732,29 @@ onUnmounted(() => {
 }
 
 .modal-head.viewer-modal-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
     padding: 22px 24px 20px 28px;
+}
+
+.viewer-head-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    margin-bottom: 14px;
+}
+
+.viewer-head-top .viewer-top-badges {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.viewer-modal-head .viewer-headline {
+    width: 100%;
 }
 
 .viewer-head-actions {

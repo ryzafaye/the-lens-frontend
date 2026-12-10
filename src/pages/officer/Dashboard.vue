@@ -903,7 +903,7 @@ onUnmounted(() => {
             <div v-if="isViewerOpen && activeArticle" class="modal-overlay viewer-modal-overlay active" @click.self="closeViewerModal">
                 <div class="modal-card-wide viewer-modal-card">
                     <div class="modal-head viewer-modal-head">
-                        <div class="viewer-head-copy">
+                        <div class="viewer-head-top">
                             <div class="card-top-badges viewer-top-badges">
                                 <span class="cat-badge">{{ formatCategoryBadge(activeArticle.category) }}</span>
                                 <template v-if="activeContext === 'pending'">
@@ -916,28 +916,28 @@ onUnmounted(() => {
                                     {{ activeArticle.date }}
                                 </span>
                             </div>
-                            <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
-                            <div class="viewer-meta-line">
-                                <span class="ranked-author-maroon">
-                                    <i class="fa-solid fa-pen-nib"></i> {{ activeArticle.author }}
+                            <div class="viewer-head-actions">
+                                <span class="viewer-read-time-pill" title="Estimated reading time">
+                                    <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                    <span>{{ formatReadingTime(activeArticle.content || activeArticle.excerpt) }}</span>
                                 </span>
-                                <template v-if="activeContext !== 'pending'">
-                                    <span class="meta-sep">&bull;</span>
-                                    <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ formatCount(activeArticle.views) }}</span>
-                                    <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ formatCount(activeArticle.likes) }}</span>
-                                    <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ formatCount(activeArticle.shares) }}</span>
-                                    <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ formatCount(activeArticle.favorites) }}</span>
-                                </template>
+                                <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close modal" @click="closeViewerModal">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
                             </div>
                         </div>
-                        <div class="viewer-head-actions">
-                            <span class="viewer-read-time-pill" title="Estimated reading time">
-                                <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                                <span>{{ formatReadingTime(activeArticle.content || activeArticle.excerpt) }}</span>
+                        <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
+                        <div class="viewer-meta-line">
+                            <span class="ranked-author-maroon">
+                                <i class="fa-solid fa-pen-nib"></i> {{ activeArticle.author }}
                             </span>
-                            <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close modal" @click="closeViewerModal">
-                                <i class="fa-solid fa-xmark"></i>
-                            </button>
+                            <template v-if="activeContext !== 'pending'">
+                                <span class="meta-sep">&bull;</span>
+                                <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ formatCount(activeArticle.views) }}</span>
+                                <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ formatCount(activeArticle.likes) }}</span>
+                                <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ formatCount(activeArticle.shares) }}</span>
+                                <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ formatCount(activeArticle.favorites) }}</span>
+                            </template>
                         </div>
                     </div>
 
@@ -2562,7 +2562,29 @@ onUnmounted(() => {
 }
 
 .modal-head.viewer-modal-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
     padding: 22px 24px 20px 28px;
+}
+
+.viewer-head-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    margin-bottom: 14px;
+}
+
+.viewer-head-top .viewer-top-badges {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.viewer-modal-head .viewer-headline {
+    width: 100%;
 }
 
 .viewer-head-actions {

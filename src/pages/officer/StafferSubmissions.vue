@@ -368,8 +368,8 @@ onMounted(() => {
                 <!-- Card Queue (Matching ManageArticles Layout & Dashboard Shortcut Icons) -->
                 <div v-else class="manage-articles-list">
                     <article v-for="item in filteredSubmissions" :key="item.id" class="manage-article-card">
-                        <div class="card-thumb" v-if="item.image" @click="openViewerModal(item)">
-                            <img :src="item.image" :alt="item.title" loading="lazy" decoding="async">
+                        <div class="card-thumb" :class="{ 'is-blank': !item.image }" @click="openViewerModal(item)">
+                            <img v-if="item.image" :src="item.image" :alt="item.title" loading="lazy" decoding="async">
                         </div>
 
                         <div class="card-info" @click="openViewerModal(item)">
@@ -434,7 +434,7 @@ onMounted(() => {
                 <div v-if="isViewerOpen && activeItem" class="modal-overlay viewer-modal-overlay active" @click.self="closeViewerModal">
                     <div class="modal-card-wide viewer-modal-card">
                         <div class="modal-head viewer-modal-head">
-                            <div class="viewer-head-copy">
+                            <div class="viewer-head-top">
                                 <div class="card-top-badges viewer-top-badges">
                                     <span class="cat-badge">{{ formatCategoryBadge(activeItem.category) }}</span>
                                     <span class="meta-sep">&bull;</span>
@@ -444,21 +444,21 @@ onMounted(() => {
                                         {{ activeItem.date }}
                                     </span>
                                 </div>
-                                <h2 class="viewer-headline">{{ activeItem.title }}</h2>
-                                <div class="card-meta-line" style="margin-top: 12px;">
-                                    <span class="card-author-maroon">
-                                        <i class="fa-solid fa-pen-nib"></i> By {{ activeItem.author }}
+                                <div class="viewer-head-actions">
+                                    <span class="viewer-read-time-pill" title="Estimated reading time">
+                                        <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                        <span>{{ formatReadingTime(activeItem.content || activeItem.excerpt) }}</span>
                                     </span>
+                                    <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="closeViewerModal">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
                                 </div>
                             </div>
-                            <div class="viewer-head-actions">
-                                <span class="viewer-read-time-pill" title="Estimated reading time">
-                                    <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                                    <span>{{ formatReadingTime(activeItem.content || activeItem.excerpt) }}</span>
+                            <h2 class="viewer-headline">{{ activeItem.title }}</h2>
+                            <div class="card-meta-line" style="margin-top: 12px;">
+                                <span class="card-author-maroon">
+                                    <i class="fa-solid fa-pen-nib"></i> By {{ activeItem.author }}
                                 </span>
-                                <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="closeViewerModal">
-                                    <i class="fa-solid fa-xmark"></i>
-                                </button>
                             </div>
                         </div>
 
@@ -669,7 +669,8 @@ onMounted(() => {
 .manage-article-card { position: relative; background: #fff; border: 1.5px solid #eaecf0; border-radius: 12px; padding: 22px 26px; display: flex; align-items: center; justify-content: space-between; gap: 22px; flex-wrap: wrap; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04); transition: border-color 0.16s ease, box-shadow 0.16s ease; }
 .manage-article-card:hover { border-color: #5c0a18; box-shadow: 0 6px 18px rgba(92, 10, 24, 0.09); }
 
-.card-thumb { width: 120px; height: 86px; border-radius: 8px; overflow: hidden; flex-shrink: 0; cursor: pointer; border: 1px solid #eaecf0; background: #f2f4f7; }
+.card-thumb { width: 112px; height: 112px; border-radius: 8px; overflow: hidden; flex-shrink: 0; cursor: pointer; border: 1px solid #eaecf0; background: #f2f4f7; }
+.card-thumb.is-blank { background: transparent; border-color: transparent; }
 .card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card-info { flex: 1; min-width: 240px; cursor: pointer; }
 .card-top-badges { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
@@ -704,7 +705,10 @@ onMounted(() => {
 .revision-modal-card { max-width: 540px; }
 .revision-modal-form { display: flex; flex-direction: column; min-height: 0; }
 .modal-head { position: relative; padding: 24px 62px 20px 28px; border-bottom: 1px solid #eaecf0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: #fff; }
-.modal-head.viewer-modal-head { padding: 22px 24px 20px 28px; }
+.modal-head.viewer-modal-head { flex-direction: column; align-items: stretch; gap: 0; padding: 22px 24px 20px 28px; }
+.viewer-head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; width: 100%; margin-bottom: 14px; }
+.viewer-head-top .viewer-top-badges { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
+.viewer-modal-head .viewer-headline { width: 100%; }
 .viewer-head-actions { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .viewer-read-time-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; font-weight: 600; color: #475467; background: #f9fafb; border: 1px solid #eaecf0; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
 .viewer-read-time-pill i { color: #5c0a18; font-size: 0.74rem; }
@@ -829,17 +833,40 @@ onMounted(() => {
     }
 
     .card-thumb {
-        width: 84px;
-        height: 84px;
+        width: 108px;
+        height: 108px;
     }
 
     .card-info {
         min-width: 0;
         flex: 1 1 0;
+        display: flex;
+        flex-direction: column;
+        min-height: 108px;
+    }
+
+    .card-top-badges {
+        gap: 5px 7px;
+        margin-bottom: 5px;
     }
 
     .card-headline {
-        font-size: 0.95rem !important;
+        font-size: 0.94rem !important;
+        line-height: 1.32 !important;
+        margin: 0 0 4px;
+    }
+
+    .card-excerpt {
+        font-size: 0.8rem;
+        line-height: 1.45;
+        margin: 0 0 6px;
+    }
+
+    .card-meta-line {
+        margin-top: auto;
+        padding-top: 4px;
+        gap: 4px 10px;
+        font-size: 0.74rem;
     }
 
     .card-actions {

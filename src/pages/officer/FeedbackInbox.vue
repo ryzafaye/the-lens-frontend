@@ -730,6 +730,7 @@ onMounted(() => {
 .gmail-row-right {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 10px;
     flex-shrink: 0;
 }
@@ -980,14 +981,28 @@ onMounted(() => {
 
 @media (max-width: 768px) {
     .gmail-row {
-        grid-template-columns: 1fr auto;
+        grid-template-columns: minmax(0, 1fr);
         gap: 6px 12px;
         padding: 12px 16px;
     }
 
+    .gmail-row-left {
+        grid-column: 1 / -1;
+    }
+
     .gmail-row-mid {
         grid-column: 1 / -1;
-        padding-left: 48px;
+        padding-left: 58px;
+    }
+
+    .gmail-row-right {
+        grid-column: 1 / -1;
+        padding-left: 58px;
+        justify-content: flex-start;
+    }
+
+    .gmail-row-mark-btn {
+        display: none;
     }
 
     .gmail-thread-content {

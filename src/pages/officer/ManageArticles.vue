@@ -450,8 +450,8 @@ onUnmounted(() => {
                         <i :class="art.isFeatured ? 'fa-solid fa-star' : 'fa-regular fa-star'"></i>
                     </button>
 
-                    <div class="card-thumb" v-if="art.image" @click="openViewer(art)">
-                        <img :src="art.image" :alt="art.title" loading="lazy" decoding="async">
+                    <div class="card-thumb" :class="{ 'is-blank': !art.image }" @click="openViewer(art)">
+                        <img v-if="art.image" :src="art.image" :alt="art.title" loading="lazy" decoding="async">
                     </div>
 
                     <div class="card-info" @click="openViewer(art)">
@@ -580,7 +580,7 @@ onUnmounted(() => {
             <div v-if="isViewerOpen && activeArticle" class="modal-overlay viewer-modal-overlay active" @click.self="closeViewer">
                 <div class="modal-card-wide viewer-modal-card">
                     <div class="modal-head viewer-modal-head">
-                        <div class="viewer-head-copy">
+                        <div class="viewer-head-top">
                             <div class="card-top-badges viewer-top-badges">
                                 <span class="cat-badge">{{ activeArticle.category }}</span>
                                 <span class="status-badge" :class="`state-${activeArticle.tab}`">{{ activeArticle.status }}</span>
@@ -589,27 +589,27 @@ onUnmounted(() => {
                                     {{ activeArticle.date }}
                                 </span>
                             </div>
-                            <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
-                            <div class="card-meta-line" style="margin-top: 12px;">
-                                <span class="card-author-maroon">
-                                    <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                    <span>By {{ activeArticle.author }}</span>
+                            <div class="viewer-head-actions">
+                                <span class="viewer-read-time-pill" title="Estimated reading time">
+                                    <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                    <span>{{ formatReadingTime(activeArticle.content || activeArticle.excerpt) }}</span>
                                 </span>
-                                <span class="meta-sep">&bull;</span>
-                                <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ activeArticle.views ?? 0 }}</span>
-                                <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ activeArticle.likes ?? 0 }}</span>
-                                <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ activeArticle.shares ?? 0 }}</span>
-                                <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ activeArticle.favorites ?? 0 }}</span>
+                                <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="closeViewer">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
                             </div>
                         </div>
-                        <div class="viewer-head-actions">
-                            <span class="viewer-read-time-pill" title="Estimated reading time">
-                                <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                                <span>{{ formatReadingTime(activeArticle.content || activeArticle.excerpt) }}</span>
+                        <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
+                        <div class="card-meta-line" style="margin-top: 12px;">
+                            <span class="card-author-maroon">
+                                <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
+                                <span>By {{ activeArticle.author }}</span>
                             </span>
-                            <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="closeViewer">
-                                <i class="fa-solid fa-xmark"></i>
-                            </button>
+                            <span class="meta-sep">&bull;</span>
+                            <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ activeArticle.views ?? 0 }}</span>
+                            <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ activeArticle.likes ?? 0 }}</span>
+                            <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ activeArticle.shares ?? 0 }}</span>
+                            <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ activeArticle.favorites ?? 0 }}</span>
                         </div>
                     </div>
                     <div class="modal-scroll-body viewer-scroll-body">
@@ -776,7 +776,8 @@ onUnmounted(() => {
 .btn-star-top:hover { border-color: #5c0a18; color: #5c0a18; background: #fdf2f4; }
 .btn-star-top.featured { border-color: #5c0a18; background: #5c0a18; color: #ffffff; box-shadow: 0 2px 8px rgba(92, 10, 24, 0.25); }
 .btn-star-top.featured:hover { background: #780c1a; border-color: #780c1a; }
-.card-thumb { width: 120px; height: 86px; border-radius: 8px; overflow: hidden; flex-shrink: 0; cursor: pointer; border: 1px solid #eaecf0; background: #f2f4f7; }
+.card-thumb { width: 112px; height: 112px; border-radius: 8px; overflow: hidden; flex-shrink: 0; cursor: pointer; border: 1px solid #eaecf0; background: #f2f4f7; }
+.card-thumb.is-blank { background: transparent; border-color: transparent; }
 .card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card-info { flex: 1; min-width: 240px; cursor: pointer; }
 .card-top-badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
@@ -821,7 +822,10 @@ onUnmounted(() => {
 .modal-card-wide { position: relative; background: #fff; border: 1px solid #5c0a18; border-radius: 14px; width: 96%; max-width: 1040px; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22); }
 .edit-modal-card { width: 96vw !important; max-width: 1400px !important; min-height: 82vh; max-height: 94vh; }
 .modal-head { position: relative; padding: 24px 62px 20px 28px; border-bottom: 1px solid #eaecf0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: #fff; }
-.modal-head.viewer-modal-head { padding: 22px 24px 20px 28px; }
+.modal-head.viewer-modal-head { flex-direction: column; align-items: stretch; gap: 0; padding: 22px 24px 20px 28px; }
+.viewer-head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; width: 100%; margin-bottom: 14px; }
+.viewer-head-top .viewer-top-badges { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
+.viewer-modal-head .viewer-headline { width: 100%; }
 .viewer-head-actions { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .viewer-read-time-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; font-weight: 600; color: #475467; background: #f9fafb; border: 1px solid #eaecf0; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
 .viewer-read-time-pill i { color: #5c0a18; font-size: 0.74rem; }
@@ -930,21 +934,48 @@ onUnmounted(() => {
 
     .manage-article-card.has-top-tools {
         padding-top: 14px;
-        padding-right: 52px;
+        padding-right: 14px;
+    }
+
+    .manage-article-card.has-top-tools .card-top-badges {
+        padding-right: 40px;
     }
 
     .card-thumb {
-        width: 84px;
-        height: 84px;
+        width: 108px;
+        height: 108px;
     }
 
     .card-info {
         min-width: 0;
         flex: 1 1 0;
+        display: flex;
+        flex-direction: column;
+        min-height: 108px;
+    }
+
+    .card-top-badges {
+        gap: 5px 7px;
+        margin-bottom: 5px;
     }
 
     .card-headline {
-        font-size: 0.95rem !important;
+        font-size: 0.94rem !important;
+        line-height: 1.32 !important;
+        margin: 0 0 4px;
+    }
+
+    .card-excerpt {
+        font-size: 0.8rem;
+        line-height: 1.45;
+        margin: 0 0 6px;
+    }
+
+    .card-meta-line {
+        margin-top: auto;
+        padding-top: 4px;
+        gap: 4px 10px;
+        font-size: 0.74rem;
     }
 
     .card-actions {
