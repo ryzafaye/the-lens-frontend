@@ -256,21 +256,6 @@ onMounted(() => {
                                     <span class="article-card-date">
                                         <i class="fa-regular fa-calendar"></i> {{ art.date }}
                                     </span>
-                                    <template v-if="resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived'">
-                                        <span class="meta-dot">&bull;</span>
-                                        <span class="article-card-date" title="Views">
-                                            <i class="fa-regular fa-eye"></i> {{ formatNumber(art.views) }}
-                                        </span>
-                                        <span class="article-card-date" title="Likes">
-                                            <i class="fa-regular fa-heart"></i> {{ formatNumber(art.likes || 0) }}
-                                        </span>
-                                        <span class="article-card-date" title="Shares">
-                                            <i class="fa-solid fa-share-nodes"></i> {{ formatNumber(art.shares || 0) }}
-                                        </span>
-                                        <span class="article-card-date" title="Favorites">
-                                            <i class="fa-regular fa-bookmark"></i> {{ formatNumber(art.favorites || 0) }}
-                                        </span>
-                                    </template>
                                 </div>
                                 <div class="article-card-status-top">
                                     <span class="status-badge" :class="getBadgeClass(art)">{{ resolveDisplayStatus(art) }}</span>
@@ -294,6 +279,23 @@ onMounted(() => {
                                 <div class="article-card-body-content">
                                     <h3 class="article-card-title">{{ art.title }}</h3>
                                     <p v-if="art.excerpt" class="article-card-excerpt">{{ art.excerpt }}</p>
+                                    <div
+                                        v-if="resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived'"
+                                        class="article-card-stats-row"
+                                    >
+                                        <span class="article-card-date" title="Views">
+                                            <i class="fa-regular fa-eye"></i> {{ formatNumber(art.views) }}
+                                        </span>
+                                        <span class="article-card-date" title="Likes">
+                                            <i class="fa-regular fa-heart"></i> {{ formatNumber(art.likes || 0) }}
+                                        </span>
+                                        <span class="article-card-date" title="Shares">
+                                            <i class="fa-solid fa-share-nodes"></i> {{ formatNumber(art.shares || 0) }}
+                                        </span>
+                                        <span class="article-card-date" title="Favorites">
+                                            <i class="fa-regular fa-bookmark"></i> {{ formatNumber(art.favorites || 0) }}
+                                        </span>
+                                    </div>
                                 </div>
 
                                 <div v-if="art.canEdit" class="article-card-actions">
@@ -796,6 +798,14 @@ onMounted(() => {
     line-height: 1.45;
 }
 
+.article-card-stats-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+}
+
 .btn-box-edit {
     background-color: #f2f4f7;
     border: 1px solid #eaecf0;
@@ -1156,12 +1166,13 @@ onMounted(() => {
     }
 
     .writer-analytics-grid {
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
     }
 
     .writer-stat-card {
-        padding: 14px 16px;
+        min-width: 0;
+        padding: 14px;
         border-radius: 10px;
     }
 
@@ -1221,7 +1232,12 @@ onMounted(() => {
 
 @media (max-width: 380px) {
     .writer-analytics-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .writer-stat-card {
+        padding: 12px;
     }
 }
 </style>

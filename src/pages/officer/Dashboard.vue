@@ -2017,13 +2017,9 @@ onUnmounted(() => {
     font-size: 0.86rem;
     line-height: 1.48;
     color: #1f2937;
-    margin: 0 0 4px 0;
+    margin: 0 0 6px 0;
+    overflow-wrap: break-word;
     word-break: break-word;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .causer-name-token {
