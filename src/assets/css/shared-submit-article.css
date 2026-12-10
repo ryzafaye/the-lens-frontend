@@ -685,8 +685,8 @@
     background-color: transparent !important;
 }
 
-.rich-editor-content :is(h1, h2, h3, h4),
-.rich-editor-content :is(h1, h2, h3, h4) * {
+.rich-editor-content :is(h1, h2, h3, h4, h5, h6),
+.rich-editor-content :is(h1, h2, h3, h4, h5, h6) * {
     font-family: 'Merriweather', Georgia, serif !important;
 }
 
@@ -1144,18 +1144,29 @@
     }
 
     .draft-box {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 14px;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 14px;
     }
 
     .draft-box-thumb {
-        width: 100%;
-        height: 180px;
+        width: 84px;
+        height: 84px;
+        flex-shrink: 0;
+    }
+
+    .draft-box-content {
+        flex: 1 1 0;
+        min-width: 0;
     }
 
     .draft-box-actions {
+        flex-basis: 100%;
         width: 100%;
         justify-content: flex-end;
+        padding-top: 8px;
+        border-top: 1px solid #f2f4f7;
     }
 }

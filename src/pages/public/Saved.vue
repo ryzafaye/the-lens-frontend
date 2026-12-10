@@ -24,7 +24,6 @@ const {
 
 const activeTab = ref(route.query.tab === 'favorites' ? 'favorites' : 'likes');
 const syncing = ref(false);
-const filterCategory = ref('All');
 const searchTerm = ref('');
 const confirmingClear = ref(false);
 const copyNotice = ref('');
@@ -40,7 +39,6 @@ function showCopyNotice(msg) {
 
 function switchTab(tab) {
     activeTab.value = tab;
-    filterCategory.value = 'All';
     confirmingClear.value = false;
     router.replace({ path: '/saved', query: tab === 'favorites' ? { tab: 'favorites' } : {} });
 }
@@ -49,27 +47,15 @@ const activeList = computed(() => {
     return activeTab.value === 'likes' ? likes.value : favorites.value;
 });
 
-const availableCategories = computed(() => {
-    const names = new Set();
-    activeList.value.forEach((item) => {
-        if (item.category) names.add(item.category);
-    });
-    return ['All', ...Array.from(names)];
-});
-
 const filteredArticles = computed(() => {
     const q = searchTerm.value.trim().toLowerCase();
-    return activeList.value.filter((item) => {
-        const matchCat = filterCategory.value === 'All' || item.category === filterCategory.value;
-        if (!matchCat) return false;
-        if (!q) return true;
-        return (
-            String(item.title || '').toLowerCase().includes(q) ||
-            String(item.excerpt || '').toLowerCase().includes(q) ||
-            String(item.author || '').toLowerCase().includes(q) ||
-            String(item.category || '').toLowerCase().includes(q)
-        );
-    });
+    if (!q) return activeList.value;
+    return activeList.value.filter((item) => (
+        String(item.title || '').toLowerCase().includes(q) ||
+        String(item.excerpt || '').toLowerCase().includes(q) ||
+        String(item.author || '').toLowerCase().includes(q) ||
+        String(item.category || '').toLowerCase().includes(q)
+    ));
 });
 
 async function handleShare(article, e) {
@@ -97,7 +83,6 @@ function confirmClearActiveTab() {
     const label = activeTab.value === 'likes' ? 'liked articles' : 'favorites';
     clearTab(activeTab.value);
     confirmingClear.value = false;
-    filterCategory.value = 'All';
     searchTerm.value = '';
     showCopyNotice(`Cleared all ${label} from this browser.`);
 }
@@ -118,7 +103,7 @@ onMounted(async () => {
     <PublicLayout>
         <PublicGoBackBar to="/" :prefer-history="true" />
 
-        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-2 pb-10">
             <transition name="fade">
                 <div
                     v-if="copyNotice"
@@ -215,28 +200,16 @@ onMounted(async () => {
                     </button>
                 </div>
 
-                <!-- Right-aligned Search Bar then Category Dropdown inline with tabs -->
-                <div class="grid grid-cols-1 sm:flex sm:items-center gap-2 md:ml-auto w-full md:w-auto">
-                    <div class="relative w-full sm:w-56 md:w-60">
-                        <i class="fa-solid fa-magnifying-glass text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 text-xs sm:text-[11px]" aria-hidden="true"></i>
-                        <input
-                            v-model="searchTerm"
-                            type="search"
-                            placeholder="Search saved stories…"
-                            aria-label="Search saved stories"
-                            class="w-full h-10 sm:h-8 pl-8 pr-3 text-sm sm:text-xs bg-white border border-stone-200 rounded-lg text-stone-800 focus:outline-none focus:border-[#700f2b] focus:ring-2 focus:ring-[#700f2b]/10"
-                        >
-                    </div>
-
-                    <select
-                        v-model="filterCategory"
-                        aria-label="Filter saved stories by category"
-                        class="w-full sm:w-auto h-10 sm:h-8 px-2.5 text-sm sm:text-xs font-semibold text-stone-700 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-[#700f2b] cursor-pointer"
+                <!-- Right-aligned Search Bar inline with tabs -->
+                <div class="relative w-full md:w-72 md:ml-auto">
+                    <i class="fa-solid fa-magnifying-glass text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 text-xs" aria-hidden="true"></i>
+                    <input
+                        v-model="searchTerm"
+                        type="search"
+                        placeholder="Search saved articles or category…"
+                        aria-label="Search saved articles or category"
+                        class="w-full h-10 sm:h-9 pl-8 pr-3 text-xs sm:text-sm bg-white border border-stone-200 rounded-lg text-stone-800 focus:outline-none focus:border-[#700f2b] focus:ring-2 focus:ring-[#700f2b]/10"
                     >
-                        <option v-for="cat in availableCategories" :key="cat" :value="cat">
-                            {{ cat === 'All' ? 'All categories' : formatPublicCategory(cat, cat) }}
-                        </option>
-                    </select>
                 </div>
             </div>
 

@@ -1141,13 +1141,21 @@ onMounted(() => {
     }
 
     .article-card-body {
-        flex-direction: column !important;
-        align-items: stretch !important;
-        gap: 10px !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        align-items: flex-start !important;
+        gap: 12px !important;
+    }
+
+    .article-card-thumb {
+        width: 80px !important;
+        height: 80px !important;
+        flex-shrink: 0 !important;
     }
 
     .article-card-body-content {
-        width: 100% !important;
+        flex: 1 1 0 !important;
+        width: auto !important;
         min-width: 0 !important;
     }
 
@@ -1158,6 +1166,7 @@ onMounted(() => {
     }
 
     .article-card-actions {
+        flex-basis: 100% !important;
         width: 100% !important;
         justify-content: flex-end !important;
         flex-wrap: wrap !important;

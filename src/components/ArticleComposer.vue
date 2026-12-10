@@ -952,7 +952,8 @@ onUnmounted(() => {
                                         @click="coverInputRef?.click()"
                                     >
                                         <i class="fa-solid fa-arrow-up-from-bracket"></i>
-                                        <span>Replace Photo</span>
+                                        <span class="hidden md:inline">Replace Photo</span>
+                                        <span class="md:hidden">Replace</span>
                                     </button>
                                 </div>
 

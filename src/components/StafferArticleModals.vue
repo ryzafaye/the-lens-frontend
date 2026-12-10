@@ -408,8 +408,8 @@ onUnmounted(() => {
                 ></div>
             </div>
 
-            <div class="modal-foot">
-                <button type="button" class="btn-act" @click="emit('close-viewer')">Close</button>
+            <div class="modal-foot viewer-modal-foot" :class="{ 'is-empty-mobile': !canEditArticle(viewerArticle) }">
+                <button type="button" class="btn-act viewer-close-foot-btn" @click="emit('close-viewer')">Close</button>
                 <button
                     v-if="canEditArticle(viewerArticle)"
                     type="button"
@@ -510,7 +510,11 @@ onUnmounted(() => {
                                 >
                                 <button type="button" class="btn-act" @click="editCoverInputRef?.click()">
                                     <i class="fa-regular fa-image"></i>
-                                    {{ editForm.coverPreview ? 'Replace Cover' : 'Upload Cover' }}
+                                    <template v-if="editForm.coverPreview">
+                                        <span class="hidden md:inline">Replace Cover</span>
+                                        <span class="md:hidden">Replace</span>
+                                    </template>
+                                    <span v-else>Upload Cover</span>
                                 </button>
                                 <button v-if="editForm.coverPreview" type="button" class="btn-act danger" @click="clearEditCover">
                                     <i class="fa-regular fa-trash-can"></i>
@@ -541,8 +545,8 @@ onUnmounted(() => {
                 </div>
             </div>
 
-            <div class="modal-foot">
-                <button type="button" class="btn-act" @click="requestCloseEdit">Cancel</button>
+            <div class="modal-foot edit-modal-foot">
+                <button type="button" class="btn-act edit-cancel-btn" @click="requestCloseEdit">Cancel</button>
                 <button type="button" class="btn-act" :disabled="isSavingEdit" @click="saveEdit('draft')">
                     <i class="fa-regular fa-floppy-disk"></i>
                     {{ isSavingEdit ? 'Saving…' : 'Save Draft' }}
@@ -1232,9 +1236,32 @@ onUnmounted(() => {
     cursor: not-allowed;
 }
 
-@media (max-width: 640px) {
-    .modal-head {
-        padding: 18px 52px 16px 18px;
+@media (max-width: 768px) {
+    .modal-overlay {
+        padding: 0 !important;
+    }
+
+    .modal-card-wide,
+    .viewer-modal-card,
+    .edit-modal-card {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100dvh !important;
+        min-height: 100dvh !important;
+        max-height: 100dvh !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    .edit-modal-card .modal-head {
+        padding: 16px 52px 14px 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-card .modal-head.viewer-modal-head {
+        padding: 16px;
+        flex-shrink: 0;
     }
 
     .viewer-headline {
@@ -1242,15 +1269,66 @@ onUnmounted(() => {
     }
 
     .modal-scroll-body {
-        padding: 18px;
-    }
-
-    .edit-composer-shell {
+        flex: 1;
         padding: 16px;
     }
 
-    .modal-foot {
-        padding: 14px 18px;
+    .edit-composer-shell {
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    .edit-category-dropdown-wrap {
+        max-width: 100%;
+    }
+
+    .edit-cover-box {
+        flex-wrap: nowrap;
+        padding: 10px 12px;
+        gap: 12px;
+    }
+
+    .edit-cover-thumb {
+        width: 76px;
+        height: 58px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-foot.is-empty-mobile {
+        display: none !important;
+    }
+
+    .viewer-modal-foot {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        padding: 12px 16px;
+        flex-shrink: 0;
+    }
+
+    .edit-modal-foot {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        padding: 12px 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-foot .viewer-close-foot-btn,
+    .edit-modal-foot .edit-cancel-btn {
+        display: none !important;
+    }
+
+    .viewer-modal-foot .btn-act,
+    .edit-modal-foot .btn-act {
+        width: 100%;
+        min-height: 42px;
+        justify-content: center;
+        padding: 10px 8px;
+        font-size: 0.78rem;
+        white-space: nowrap;
     }
 }
 </style>

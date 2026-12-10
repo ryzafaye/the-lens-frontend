@@ -431,7 +431,7 @@ onMounted(() => {
                 </div>
 
                 <!-- Standard Viewer Modal -->
-                <div v-if="isViewerOpen && activeItem" class="modal-overlay active" @click.self="closeViewerModal">
+                <div v-if="isViewerOpen && activeItem" class="modal-overlay viewer-modal-overlay active" @click.self="closeViewerModal">
                     <div class="modal-card-wide viewer-modal-card">
                         <div class="modal-head viewer-modal-head">
                             <div class="viewer-head-copy">
@@ -472,8 +472,8 @@ onMounted(() => {
                             <div v-else class="viewer-html-body" v-html="formatCleanArticleContent(activeItem.content)"></div>
                         </div>
 
-                        <div class="modal-foot">
-                            <button type="button" class="btn-act" @click="closeViewerModal">Close</button>
+                        <div class="modal-foot viewer-modal-foot">
+                            <button type="button" class="btn-act viewer-close-foot-btn" @click="closeViewerModal">Close</button>
                             <button type="button" class="btn-act" @click="openEditModal(activeItem)">
                                 <i class="fa-regular fa-pen-to-square"></i> Edit
                             </button>
@@ -488,7 +488,7 @@ onMounted(() => {
                 </div>
 
                 <!-- Standard Edit Modal -->
-                <div v-if="isEditOpen && activeItem" class="modal-overlay active" @click.self="closeEditModal">
+                <div v-if="isEditOpen && activeItem" class="modal-overlay edit-modal-overlay active" @click.self="closeEditModal">
                     <div class="modal-card-wide edit-modal-card">
                         <div class="modal-head">
                             <h2 class="edit-modal-title">Edit Staffer Submission</h2>
@@ -546,7 +546,12 @@ onMounted(() => {
                                         <img v-if="coverPreview" :src="coverPreview" alt="Cover preview" class="edit-cover-thumb">
                                         <div class="edit-cover-actions">
                                             <button type="button" class="btn-act" @click="coverInputRef?.click()">
-                                                <i class="fa-regular fa-image"></i> {{ coverPreview ? 'Replace Photo' : 'Upload Cover Photo' }}
+                                                <i class="fa-regular fa-image"></i>
+                                                <template v-if="coverPreview">
+                                                    <span class="hidden md:inline">Replace Photo</span>
+                                                    <span class="md:hidden">Replace</span>
+                                                </template>
+                                                <span v-else>Upload Cover Photo</span>
                                             </button>
                                             <button v-if="coverPreview" type="button" class="btn-act danger" @click="clearCover">Remove Photo</button>
                                         </div>
@@ -572,7 +577,7 @@ onMounted(() => {
                                 </div>
                             </div>
                         </div>
-                        <div class="modal-foot">
+                        <div class="modal-foot edit-modal-foot">
                             <button type="button" class="btn-act warn" @click="openRevisionModal(activeItem)">
                                 <i class="fa-solid fa-rotate-left"></i> For Revision
                             </button>
@@ -815,4 +820,117 @@ onMounted(() => {
     80% { transform: translateX(4px); }
 }
 .field-shake { animation: shakeField 0.36s ease both; }
+
+@media (max-width: 768px) {
+    .manage-article-card {
+        padding: 14px;
+        gap: 12px;
+        align-items: flex-start;
+    }
+
+    .card-thumb {
+        width: 84px;
+        height: 84px;
+    }
+
+    .card-info {
+        min-width: 0;
+        flex: 1 1 0;
+    }
+
+    .card-headline {
+        font-size: 0.95rem !important;
+    }
+
+    .card-actions {
+        flex-basis: 100%;
+        justify-content: flex-end;
+        padding-top: 10px;
+        border-top: 1px solid #f2f4f7;
+    }
+
+    .modal-overlay.viewer-modal-overlay,
+    .modal-overlay.edit-modal-overlay {
+        padding: 0 !important;
+    }
+
+    .viewer-modal-card,
+    .edit-modal-card {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100dvh !important;
+        min-height: 100dvh !important;
+        max-height: 100dvh !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    .edit-modal-card .modal-head {
+        padding: 16px 52px 14px 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-card .modal-head.viewer-modal-head {
+        padding: 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-card .viewer-headline {
+        font-size: 1.2rem;
+    }
+
+    .viewer-modal-card .modal-scroll-body,
+    .edit-modal-card .modal-scroll-body {
+        flex: 1;
+        padding: 16px;
+    }
+
+    .edit-modal-card .edit-composer-shell {
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    .edit-modal-card .edit-category-dropdown-wrap {
+        max-width: 100%;
+    }
+
+    .edit-modal-card .edit-cover-box {
+        flex-wrap: nowrap;
+        padding: 10px 12px;
+        gap: 12px;
+    }
+
+    .edit-modal-card .edit-cover-thumb {
+        width: 76px;
+        height: 58px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-foot,
+    .edit-modal-foot {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        padding: 12px 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-foot .viewer-close-foot-btn {
+        display: none !important;
+    }
+
+    .viewer-modal-foot .btn-act,
+    .edit-modal-foot .btn-act {
+        width: 100%;
+        min-height: 42px;
+        justify-content: center;
+        padding: 10px 6px;
+        font-size: 0.75rem;
+        white-space: nowrap;
+    }
+}
 </style>

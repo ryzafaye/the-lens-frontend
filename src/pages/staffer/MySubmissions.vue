@@ -1284,17 +1284,20 @@ onUnmounted(() => {
     }
 
     .article-card-split {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 12px;
+        flex-direction: row !important;
+        align-items: flex-start !important;
+        gap: 12px !important;
     }
 
     .card-thumb {
-        width: 100%;
-        height: 180px;
+        width: 84px !important;
+        height: 84px !important;
+        flex-shrink: 0 !important;
     }
 
     .article-card-body {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
         flex-direction: column !important;
         align-items: stretch !important;
         gap: 10px !important;

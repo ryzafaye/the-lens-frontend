@@ -260,11 +260,11 @@
 
 .byline-main-title {
     margin: 0;
-    font-family: 'Merriweather', Georgia, serif;
-    font-size: clamp(18px, 2.4vw, 18px);
-    font-weight: 700;
-    color: var(--lens-ink);
-    line-height: 1.35;
+    font-family: var(--body-font, 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--lens-maroon-dark);
+    line-height: 1.5;
 }
 
 /* Beat Filter Tabs */
@@ -551,10 +551,16 @@
     }
 }
 
+@media (max-width: 767px) {
+    .author-profile-page {
+        padding-top: 22px;
+    }
+}
+
 @media (max-width: 640px) {
     .author-profile-page {
         width: calc(100% - 24px);
-        padding-top: 20px;
+        padding-top: 22px;
     }
 
     .author-dossier-layout {
@@ -569,6 +575,23 @@
 
     .author-badges-row {
         justify-content: center;
+    }
+
+    .author-article-count-box {
+        width: auto;
+        min-width: 112px;
+        padding: 8px 16px;
+        border-radius: 12px;
+        margin-top: 2px;
+    }
+
+    .author-article-count-number {
+        font-size: 20px;
+        margin-bottom: 2px;
+    }
+
+    .author-article-count-label {
+        font-size: 9.5px;
     }
 
     .author-byline-header {

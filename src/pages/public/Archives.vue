@@ -5,6 +5,7 @@ import PublicLayout from '../../layouts/PublicLayout.vue';
 import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import FavoriteButton from '../../components/FavoriteButton.vue';
 import ArticleByline from '../../components/ArticleByline.vue';
+import LensDropdown from '../../components/LensDropdown.vue';
 import { getPublicArchives, shareArticle } from '../../services/api.js';
 import { optimizeCloudinaryUrl, hasArticleImage } from '../../utils/image.js';
 import { formatPublicCategory } from '../../utils/categoryFormat.js';
@@ -23,10 +24,53 @@ const total = ref(0);
 const searchQuery = ref(route.query.q || '');
 const selectedCategory = ref(route.query.category || 'All');
 const selectedYear = ref(route.query.year || 'all');
+const selectedMonth = ref(route.query.month || 'all');
 const sortBy = ref(route.query.sort || 'newest');
-const dateType = ref(route.query.dateType || 'any');
-const dateValue = ref(route.query.dateValue || '');
 const isFilterOpen = ref(false);
+
+const sortOptions = [
+    { value: 'newest', label: 'Newest' },
+    { value: 'oldest', label: 'Oldest' },
+    { value: 'popular', label: 'Most Viewed' },
+    { value: 'az', label: 'A-Z' },
+];
+
+const monthOptions = [
+    { value: 'all', label: 'All months' },
+    { value: '1', label: 'January' },
+    { value: '2', label: 'February' },
+    { value: '3', label: 'March' },
+    { value: '4', label: 'April' },
+    { value: '5', label: 'May' },
+    { value: '6', label: 'June' },
+    { value: '7', label: 'July' },
+    { value: '8', label: 'August' },
+    { value: '9', label: 'September' },
+    { value: '10', label: 'October' },
+    { value: '11', label: 'November' },
+    { value: '12', label: 'December' },
+];
+
+const categoryDropdownOptions = computed(() => [
+    { value: 'All', label: 'All categories' },
+    ...(categories.value || []).map((cat) => ({
+        value: cat.name,
+        label: cat.name,
+    })),
+]);
+
+const yearDropdownOptions = computed(() => [
+    { value: 'all', label: 'All years' },
+    ...(years.value || []).map((yr) => ({
+        value: String(yr),
+        label: String(yr),
+    })),
+]);
+
+const selectedMonthLabel = computed(() => {
+    const found = monthOptions.find((m) => m.value === String(selectedMonth.value));
+    return found && found.value !== 'all' ? found.label : '';
+});
 
 const copyNotice = ref('');
 let copyTimeout = null;
@@ -36,8 +80,8 @@ const hasActiveFilters = computed(() => {
         (route.query.q && String(route.query.q).trim()) ||
         (selectedCategory.value && selectedCategory.value !== 'All') ||
         (selectedYear.value && selectedYear.value !== 'all') ||
-        (sortBy.value && sortBy.value !== 'newest') ||
-        (dateType.value && dateType.value !== 'any')
+        (selectedMonth.value && selectedMonth.value !== 'all') ||
+        (sortBy.value && sortBy.value !== 'newest')
     );
 });
 
@@ -98,9 +142,8 @@ async function fetchArchives(page = 1) {
             q: route.query.q || '',
             category: selectedCategory.value || 'All',
             year: selectedYear.value || 'all',
+            month: selectedMonth.value || 'all',
             sort: sortBy.value || 'newest',
-            dateType: dateType.value || 'any',
-            dateValue: dateType.value === 'choose' ? (dateValue.value || '') : '',
         };
         const res = await getPublicArchives(params);
         const data = res?.props || res || {};
@@ -122,9 +165,8 @@ function applyArchiveFilters() {
     if (searchQuery.value && searchQuery.value.trim()) query.q = searchQuery.value.trim();
     if (selectedCategory.value && selectedCategory.value !== 'All') query.category = selectedCategory.value;
     if (selectedYear.value && selectedYear.value !== 'all') query.year = selectedYear.value;
+    if (selectedMonth.value && selectedMonth.value !== 'all') query.month = selectedMonth.value;
     if (sortBy.value && sortBy.value !== 'newest') query.sort = sortBy.value;
-    if (dateType.value && dateType.value !== 'any') query.dateType = dateType.value;
-    if (dateType.value === 'choose' && dateValue.value) query.dateValue = dateValue.value;
     closeFilterDropdown();
     router.push({ path: '/archive', query });
 }
@@ -133,8 +175,7 @@ function clearFilterControls() {
     sortBy.value = 'newest';
     selectedCategory.value = 'All';
     selectedYear.value = 'all';
-    dateType.value = 'any';
-    dateValue.value = '';
+    selectedMonth.value = 'all';
 }
 
 function goToPage(page) {
@@ -148,9 +189,8 @@ watch(() => route.query, (q) => {
     searchQuery.value = q.q || '';
     selectedCategory.value = q.category || 'All';
     selectedYear.value = q.year || 'all';
+    selectedMonth.value = q.month || 'all';
     sortBy.value = q.sort || 'newest';
-    dateType.value = q.dateType || 'any';
-    dateValue.value = q.dateValue || '';
     fetchArchives(q.page || 1);
 });
 
@@ -174,7 +214,7 @@ onUnmounted(() => {
     <PublicLayout>
         <PublicGoBackBar to="/" :prefer-history="true" />
 
-        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-2 pb-10">
             <transition name="fade">
                 <div
                     v-if="copyNotice"
@@ -190,23 +230,18 @@ onUnmounted(() => {
             </transition>
 
             <!-- Page Title -->
-            <section class="mb-5 pb-3">
+            <section class="mb-0 pb-2.5">
                 <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine">
                     Article Archives
                 </h1>
             </section>
 
             <!-- Results Section Header with Matching Compact Search + Sort & Filter Popover -->
-            <section class="border-t-2 border-wine pt-5">
-                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-                    <div class="flex items-baseline gap-3">
-                        <h2 class="font-display text-lg sm:text-xl font-bold text-stone-900">
-                            Browse archived stories
-                        </h2>
-                        <span id="archive-count" class="text-xs font-bold text-stone-500">
-                            ({{ total }} {{ total === 1 ? 'article' : 'articles' }})
-                        </span>
-                    </div>
+            <section class="border-t-2 border-wine pt-4">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4 mb-4 md:mb-5">
+                    <h2 class="font-display text-lg sm:text-xl font-bold text-stone-900">
+                        Browse archived articles
+                    </h2>
 
                     <!-- Dedicated Archive Search Bar using same Sort & Filter format -->
                     <div class="relative w-full md:w-auto md:min-w-[400px] lg:min-w-[440px]" id="archive-search-shell">
@@ -232,59 +267,49 @@ onUnmounted(() => {
                                 <i class="fa-solid fa-chevron-down filter-chevron" aria-hidden="true"></i>
                             </button>
 
-                            <div id="archive-filter-dropdown" class="filter-dropdown" :class="{ hidden: !isFilterOpen }" @click.stop>
+                            <div id="archive-filter-dropdown" class="filter-dropdown !overflow-visible" :class="{ hidden: !isFilterOpen }" @click.stop>
                                 <div class="filter-panel-heading">
                                     <span>Sort &amp; Filter Archives</span>
                                     <button type="button" class="icon-button" aria-label="Close archive filters" @click="closeFilterDropdown">
                                         <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                                     </button>
                                 </div>
-                                <div class="filter-grid">
+                                <div class="grid grid-cols-2 gap-3 pt-3.5">
                                     <div class="filter-field">
-                                        <label for="archive-sort-select">Sort by</label>
-                                        <select id="archive-sort-select" v-model="sortBy" class="archive-select">
-                                            <option value="newest">Newest</option>
-                                            <option value="oldest">Oldest</option>
-                                            <option value="popular">Most Viewed</option>
-                                            <option value="az">A-Z</option>
-                                        </select>
+                                        <label>Sort by</label>
+                                        <LensDropdown
+                                            v-model="sortBy"
+                                            :options="sortOptions"
+                                            placeholder="Newest"
+                                            aria-label="Sort archived articles"
+                                        />
                                     </div>
                                     <div class="filter-field">
-                                        <label for="archive-category-select">Category</label>
-                                        <select id="archive-category-select" v-model="selectedCategory" class="archive-select">
-                                            <option value="All">All categories</option>
-                                            <option v-for="cat in categories" :key="cat.id" :value="cat.name">
-                                                {{ cat.name }}
-                                            </option>
-                                        </select>
+                                        <label>Category</label>
+                                        <LensDropdown
+                                            v-model="selectedCategory"
+                                            :options="categoryDropdownOptions"
+                                            placeholder="All categories"
+                                            aria-label="Filter by category"
+                                        />
                                     </div>
                                     <div class="filter-field">
-                                        <label for="archive-year-select">Year</label>
-                                        <select id="archive-year-select" v-model="selectedYear" class="archive-select">
-                                            <option value="all">All years</option>
-                                            <option v-for="yr in years" :key="yr" :value="yr">
-                                                {{ yr }}
-                                            </option>
-                                        </select>
+                                        <label>Year</label>
+                                        <LensDropdown
+                                            v-model="selectedYear"
+                                            :options="yearDropdownOptions"
+                                            placeholder="All years"
+                                            aria-label="Filter by year"
+                                        />
                                     </div>
-                                    <div class="filter-field filter-date-field">
-                                        <label for="archive-date-filter-type">Published date</label>
-                                        <div class="published-date-controls" :class="{ 'is-choose-mode': dateType === 'choose' }">
-                                            <select id="archive-date-filter-type" v-model="dateType" class="archive-select">
-                                                <option value="any">Any date</option>
-                                                <option value="today">Today</option>
-                                                <option value="this_week">This week</option>
-                                                <option value="choose">Choose date</option>
-                                            </select>
-                                            <input
-                                                v-show="dateType === 'choose'"
-                                                type="date"
-                                                id="archive-date-filter-value"
-                                                v-model="dateValue"
-                                                class="archive-select date-picker-input"
-                                                aria-label="Choose archived date"
-                                            >
-                                        </div>
+                                    <div class="filter-field">
+                                        <label>Month</label>
+                                        <LensDropdown
+                                            v-model="selectedMonth"
+                                            :options="monthOptions"
+                                            placeholder="All months"
+                                            aria-label="Filter by month"
+                                        />
                                     </div>
                                 </div>
                                 <div class="filter-panel-footer">
@@ -299,12 +324,13 @@ onUnmounted(() => {
                 </div>
 
                 <!-- Active filter summary -->
-                <div v-if="hasActiveFilters" id="search-message" class="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs text-wine font-medium bg-[#fbf6f8] border border-[#ebd8df] rounded-lg px-3.5 py-2">
+                <div v-if="hasActiveFilters" id="search-message" class="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-wine font-medium bg-[#fbf6f8] border border-[#ebd8df] rounded-lg px-3.5 py-2">
                     <span>
-                        Showing archived results
+                        Showing archived articles
                         <span v-if="route.query.q"> for “{{ route.query.q }}”</span>
                         <span v-if="selectedCategory !== 'All'"> in {{ selectedCategory }}</span>
-                        ({{ total }} {{ total === 1 ? 'article' : 'articles' }})
+                        <span v-if="selectedMonthLabel"> in {{ selectedMonthLabel }}</span>
+                        <span v-if="selectedYear !== 'all'"> ({{ selectedYear }})</span>
                     </span>
                     <button type="button" class="text-[11px] font-bold underline cursor-pointer" @click="searchQuery = ''; clearFilterControls(); applyArchiveFilters();">
                         Reset
@@ -368,8 +394,8 @@ onUnmounted(() => {
                         <!-- Empty State -->
                         <div v-if="articles.length === 0" class="archive-empty-state col-span-full p-12 text-center text-slate-400 border border-dashed border-slate-200 rounded-2xl my-6">
                             <i class="fa-regular fa-folder-open text-4xl mb-3 text-slate-300 block" aria-hidden="true"></i>
-                            <h3 class="font-bold text-lg text-slate-700">No archived stories found</h3>
-                            <p class="text-xs text-slate-500 mt-1">Only officer-archived stories or articles published four or more years ago appear here.</p>
+                            <h3 class="font-bold text-lg text-slate-700">No archived articles found</h3>
+                            <p class="text-xs text-slate-500 mt-1">Only officer-archived articles or articles published three or more years ago appear here.</p>
                         </div>
                     </div>
 

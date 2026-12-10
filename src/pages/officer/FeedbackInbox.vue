@@ -1033,8 +1033,22 @@ onMounted(() => {
         border-top: 1px solid #eceff3;
     }
 
+    .gmail-thread-view {
+        position: fixed;
+        inset: 0;
+        z-index: 1200;
+        background: #ffffff;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+    }
+
     .gmail-thread-toolbar {
-        padding: 10px 12px;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: #ffffff;
+        padding: 12px 14px;
         gap: 8px;
         flex-wrap: wrap;
     }

@@ -314,9 +314,9 @@ onUnmounted(() => {
                     <!-- Sanitized Article Body -->
                     <div class="modal-body article-content" v-html="formatCleanArticleContent(article?.content)"></div>
 
-                    <!-- Engagement & Sharing Row: Like + Share, then Add to favorites (left) + More in Category (right) -->
-                    <div class="modal-engagement-row flex flex-col gap-3">
-                        <div class="article-stats !mt-0 flex flex-wrap items-center gap-3 sm:gap-4">
+                    <!-- Engagement & Sharing Row: Like + Share + Favorites (same pill design) + More in Category -->
+                    <div class="modal-engagement-row flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div class="article-stats !mt-0 flex flex-wrap items-center gap-2.5 sm:gap-3">
                             <button
                                 type="button"
                                 class="copy-link-btn inline-flex items-center gap-2"
@@ -334,18 +334,20 @@ onUnmounted(() => {
                                 <span>Share</span>
                                 <span class="text-[11px] font-bold tabular-nums">({{ Number(article.shares || 0).toLocaleString() }})</span>
                             </button>
-                        </div>
-                        <div class="flex items-center justify-between gap-3 w-full pt-1">
                             <button
                                 type="button"
-                                class="inline-flex items-center gap-1.5 text-xs font-bold text-[#700f2b] hover:underline underline-offset-4 cursor-pointer"
+                                class="copy-link-btn inline-flex items-center gap-2"
+                                :class="{ 'is-liked': isArticleFavorited }"
                                 :aria-pressed="isArticleFavorited"
+                                title="Save to favorites"
                                 @click="handleToggleFavoriteBottom"
                             >
                                 <i :class="isArticleFavorited ? 'fa-solid fa-bookmark text-[#700f2b]' : 'fa-regular fa-bookmark'" aria-hidden="true"></i>
-                                <span>{{ isArticleFavorited ? 'Saved in Favorites' : 'Add to favorites?' }}</span>
+                                <span>Favorites</span>
                                 <span class="text-[11px] font-bold tabular-nums">({{ Number(article.favorites || 0).toLocaleString() }})</span>
                             </button>
+                        </div>
+                        <div class="flex justify-end w-full sm:w-auto">
                             <router-link :to="'/category/' + (article.category?.slug || 'news')" class="more-in-category-link shrink-0">
                                 More in {{ formatPublicCategory(article.category?.name, 'Section') }} →
                             </router-link>

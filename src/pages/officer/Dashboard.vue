@@ -900,7 +900,7 @@ onUnmounted(() => {
             </template>
 
             <!-- Standard Article / Submission Viewer Modal -->
-            <div v-if="isViewerOpen && activeArticle" class="modal-overlay active" @click.self="closeViewerModal">
+            <div v-if="isViewerOpen && activeArticle" class="modal-overlay viewer-modal-overlay active" @click.self="closeViewerModal">
                 <div class="modal-card-wide viewer-modal-card">
                     <div class="modal-head viewer-modal-head">
                         <div class="viewer-head-copy">
@@ -951,8 +951,8 @@ onUnmounted(() => {
                         <div v-else class="viewer-html-body" v-html="formatCleanArticleContent(activeArticle.content)"></div>
                     </div>
 
-                    <div class="modal-foot">
-                        <button type="button" class="btn-act" @click="closeViewerModal">Close</button>
+                    <div class="modal-foot viewer-modal-foot" :class="{ 'is-empty-mobile': activeContext !== 'pending' }">
+                        <button type="button" class="btn-act viewer-close-foot-btn" @click="closeViewerModal">Close</button>
                         <template v-if="activeContext === 'pending'">
                             <button type="button" class="btn-act" @click="openEditModal(activeArticle, 'pending')">
                                 <i class="fa-regular fa-pen-to-square"></i> Edit
@@ -974,7 +974,7 @@ onUnmounted(() => {
             </div>
 
             <!-- Standard Edit Modal -->
-            <div v-if="isEditOpen" class="modal-overlay active" @click.self="closeEditModal">
+            <div v-if="isEditOpen" class="modal-overlay edit-modal-overlay active" @click.self="closeEditModal">
                 <div class="modal-card-wide edit-modal-card">
                     <div class="modal-head">
                         <h2 class="edit-modal-title">
@@ -1035,7 +1035,12 @@ onUnmounted(() => {
                                     <img v-if="editForm.coverPreview" :src="editForm.coverPreview" alt="Cover preview" class="edit-cover-thumb">
                                     <div class="edit-cover-actions">
                                         <button type="button" class="btn-act" @click="editCoverInputRef?.click()">
-                                            <i class="fa-regular fa-image"></i> {{ editForm.coverPreview ? 'Replace Photo' : 'Upload Cover Photo' }}
+                                            <i class="fa-regular fa-image"></i>
+                                            <template v-if="editForm.coverPreview">
+                                                <span class="hidden md:inline">Replace Photo</span>
+                                                <span class="md:hidden">Replace</span>
+                                            </template>
+                                            <span v-else>Upload Cover Photo</span>
                                         </button>
                                         <button v-if="editForm.coverPreview" type="button" class="btn-act danger" @click="clearEditCover">
                                             Remove Photo
@@ -1064,15 +1069,15 @@ onUnmounted(() => {
                         </div>
                     </div>
 
-                    <div class="modal-foot">
-                        <button type="button" class="btn-act" @click="closeEditModal">Cancel</button>
-                        <button type="button" class="btn-act" :disabled="isSavingEdit" @click="saveEditModal({ publishAfterSave: false })">
+                    <div class="modal-foot edit-modal-foot" :class="{ 'is-single-action': editContext !== 'pending' }">
+                        <button type="button" class="btn-act edit-cancel-btn" @click="closeEditModal">Cancel</button>
+                        <button type="button" class="btn-act edit-save-btn" :disabled="isSavingEdit" @click="saveEditModal({ publishAfterSave: false })">
                             {{ isSavingEdit ? 'Saving...' : 'Save Changes' }}
                         </button>
                         <button
                             v-if="editContext === 'pending'"
                             type="button"
-                            class="btn-act primary"
+                            class="btn-act primary edit-approve-btn"
                             :disabled="isSavingEdit"
                             @click="saveEditModal({ publishAfterSave: true })"
                         >
@@ -2590,5 +2595,109 @@ onUnmounted(() => {
     position: static !important;
     top: auto !important;
     right: auto !important;
+}
+
+@media (max-width: 768px) {
+    .modal-overlay.edit-modal-overlay,
+    .modal-overlay.viewer-modal-overlay {
+        padding: 0 !important;
+    }
+
+    .edit-modal-card,
+    .viewer-modal-card {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100dvh !important;
+        min-height: 100dvh !important;
+        max-height: 100dvh !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    .edit-modal-card .modal-head {
+        padding: 16px 52px 14px 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-card .modal-head.viewer-modal-head {
+        padding: 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-card .viewer-headline {
+        font-size: 1.2rem;
+    }
+
+    .edit-modal-card .modal-scroll-body,
+    .viewer-modal-card .modal-scroll-body {
+        flex: 1;
+        padding: 16px;
+    }
+
+    .edit-modal-card .edit-composer-shell {
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        background: transparent !important;
+    }
+
+    .edit-modal-card .edit-category-dropdown-wrap {
+        max-width: 100%;
+    }
+
+    .edit-modal-card .edit-cover-box {
+        flex-wrap: nowrap;
+        padding: 10px 12px;
+        gap: 12px;
+    }
+
+    .edit-modal-card .edit-cover-thumb {
+        width: 76px;
+        height: 58px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-foot.is-empty-mobile {
+        display: none !important;
+    }
+
+    .viewer-modal-foot {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        padding: 12px 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-foot .viewer-close-foot-btn {
+        display: none !important;
+    }
+
+    .edit-modal-foot {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        padding: 12px 16px;
+        flex-shrink: 0;
+    }
+
+    .edit-modal-foot.is-single-action {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .edit-modal-foot .edit-cancel-btn {
+        display: none !important;
+    }
+
+    .edit-modal-foot .btn-act,
+    .viewer-modal-foot .btn-act {
+        width: 100%;
+        min-height: 42px;
+        justify-content: center;
+        padding: 10px 6px;
+        font-size: 0.78rem;
+        white-space: nowrap;
+    }
 }
 </style>

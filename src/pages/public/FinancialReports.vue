@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import PublicLayout from '../../layouts/PublicLayout.vue';
 import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
+import LensDropdown from '../../components/LensDropdown.vue';
 import { getPublicTransparency } from '../../services/api.js';
 import { resolveGoogleDocLinks } from '../../utils/googleDocs.js';
 
@@ -20,6 +21,14 @@ const schoolYearOptions = computed(() => {
     const unique = Array.from(new Set(records.value.map(r => r.school_year).filter(Boolean)));
     return unique.sort((a, b) => extractStartYear(b) - extractStartYear(a));
 });
+
+const schoolYearDropdownOptions = computed(() => [
+    { value: 'all', label: 'All School Years' },
+    ...schoolYearOptions.value.map((sy) => ({
+        value: sy,
+        label: `S.Y. ${sy}`,
+    })),
+]);
 
 const filteredRecords = computed(() => {
     let list = [...(records.value || [])];
@@ -91,7 +100,7 @@ onUnmounted(() => {
     <PublicLayout>
         <PublicGoBackBar to="/about#transparency-section" />
 
-        <main class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
+        <main class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-2 pb-10">
 
             <!-- Title Row with Search Bar & School Year Dropdown on the Right -->
             <header class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 mb-8 pb-5 border-b border-stone-200">
@@ -99,15 +108,15 @@ onUnmounted(() => {
                     Financial Reports
                 </h1>
 
-                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
-                    <div class="relative w-full sm:w-64">
-                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-xs pointer-events-none" aria-hidden="true"></i>
+                <div class="flex flex-row items-center gap-2 w-full lg:w-auto shrink-0">
+                    <div class="relative flex-1 min-w-0 sm:w-64 sm:flex-none">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-xs pointer-events-none" aria-hidden="true"></i>
                         <input
                             v-model="searchQuery"
                             type="text"
-                            placeholder="Search school year or title..."
+                            placeholder="Search reports..."
                             aria-label="Search financial reports"
-                            class="w-full h-10 pl-9 pr-8 text-xs sm:text-sm text-stone-900 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-[#571525] transition-colors"
+                            class="w-full h-10 pl-8 pr-7 text-xs sm:text-sm text-stone-900 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-[#571525] transition-colors"
                         />
                         <button
                             v-if="searchQuery"
@@ -120,16 +129,14 @@ onUnmounted(() => {
                         </button>
                     </div>
 
-                    <select
-                        v-model="selectedSchoolYear"
-                        aria-label="Filter by School Year"
-                        class="h-10 px-3 text-xs font-bold text-stone-700 bg-white border border-stone-200 rounded-lg hover:border-[#571525]/50 focus:outline-none focus:border-[#571525] cursor-pointer"
-                    >
-                        <option value="all">All School Years</option>
-                        <option v-for="sy in schoolYearOptions" :key="sy" :value="sy">
-                            S.Y. {{ sy }}
-                        </option>
-                    </select>
+                    <div class="w-[152px] sm:w-52 shrink-0">
+                        <LensDropdown
+                            v-model="selectedSchoolYear"
+                            :options="schoolYearDropdownOptions"
+                            placeholder="All School Years"
+                            aria-label="Filter by School Year"
+                        />
+                    </div>
                 </div>
             </header>
 
@@ -193,24 +200,28 @@ onUnmounted(() => {
                             </p>
                         </div>
 
-                        <div class="flex flex-wrap items-center gap-1.5 pt-3 border-t border-stone-100">
+                        <div class="grid grid-cols-3 gap-2 pt-3 border-t border-stone-100">
                             <button
                                 type="button"
-                                class="py-1 px-2.5 bg-[#571525] hover:bg-[#400817] text-white text-[10px] font-bold rounded-md transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xs inline-flex items-center justify-center gap-1 cursor-pointer"
+                                aria-label="View financial report"
+                                title="View"
+                                class="w-full h-10 sm:h-auto sm:py-2 px-2.5 bg-[#571525] hover:bg-[#400817] text-white text-xs font-bold rounded-lg transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                                 @click="openPreview(doc)"
                             >
-                                <i class="fa-regular fa-eye text-[10px]" aria-hidden="true"></i>
-                                <span>View</span>
+                                <i class="fa-regular fa-eye text-sm sm:text-xs" aria-hidden="true"></i>
+                                <span class="hidden sm:inline">View</span>
                             </button>
 
                             <a
                                 :href="getDocLinks(doc).openUrl"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                class="py-1 px-2.5 bg-blue-50 hover:bg-blue-100 text-[#1967d2] border border-blue-200 hover:border-blue-300 text-[10px] font-bold rounded-md transition-all duration-150 hover:-translate-y-0.5 inline-flex items-center justify-center gap-1 text-center"
+                                aria-label="Open with Google Docs"
+                                title="Open with Docs"
+                                class="w-full h-10 sm:h-auto sm:py-2 px-2.5 bg-blue-50 hover:bg-blue-100 text-[#1967d2] border border-blue-200 hover:border-blue-300 text-xs font-bold rounded-lg transition-all duration-150 hover:-translate-y-0.5 inline-flex items-center justify-center gap-1.5 text-center"
                             >
-                                <i class="fa-solid fa-arrow-up-right-from-square text-[9px]" aria-hidden="true"></i>
-                                <span>Open with Docs</span>
+                                <i class="fa-solid fa-arrow-up-right-from-square text-sm sm:text-[11px]" aria-hidden="true"></i>
+                                <span class="hidden sm:inline">Open with Docs</span>
                             </a>
 
                             <a
@@ -218,20 +229,23 @@ onUnmounted(() => {
                                 :href="getDocLinks(doc).downloadUrl"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                class="py-1 px-2.5 bg-white hover:bg-rose-50 text-[#571525] border border-[#571525]/35 hover:border-[#571525] text-[10px] font-bold rounded-md transition-all duration-150 hover:-translate-y-0.5 inline-flex items-center justify-center gap-1"
+                                aria-label="Download PDF"
+                                title="Download"
+                                class="w-full h-10 sm:h-auto sm:py-2 px-2.5 bg-white hover:bg-rose-50 text-[#571525] border border-[#571525]/35 hover:border-[#571525] text-xs font-bold rounded-lg transition-all duration-150 hover:-translate-y-0.5 inline-flex items-center justify-center gap-1.5"
                             >
-                                <i class="fa-solid fa-download text-[10px]" aria-hidden="true"></i>
-                                <span>Download</span>
+                                <i class="fa-solid fa-download text-sm sm:text-xs" aria-hidden="true"></i>
+                                <span class="hidden sm:inline">Download</span>
                             </a>
                             <button
                                 v-else
                                 type="button"
                                 disabled
+                                aria-label="PDF export unavailable"
                                 title="PDF export unavailable for published-web links; use View or Open with Docs."
-                                class="py-1 px-2.5 bg-stone-100 text-stone-400 border border-stone-200 text-[10px] font-bold rounded-md inline-flex items-center justify-center gap-1 cursor-not-allowed"
+                                class="w-full h-10 sm:h-auto sm:py-2 px-2.5 bg-stone-100 text-stone-400 border border-stone-200 text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
                             >
-                                <i class="fa-solid fa-download text-[10px]" aria-hidden="true"></i>
-                                <span>PDF N/A</span>
+                                <i class="fa-solid fa-download text-sm sm:text-xs" aria-hidden="true"></i>
+                                <span class="hidden sm:inline">PDF N/A</span>
                             </button>
                         </div>
                     </div>
@@ -250,10 +264,10 @@ onUnmounted(() => {
                 <div class="bg-white w-screen h-[100dvh] overflow-hidden flex flex-col">
                     <div class="relative px-4 sm:px-6 py-3.5 pr-14 sm:pr-6 border-b border-stone-200 flex flex-wrap items-start sm:items-center justify-between gap-3 sm:gap-4 bg-stone-50 shrink-0">
                         <div class="min-w-0 flex-1 basis-full sm:basis-auto">
-                            <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#571525] text-white text-[10px] font-bold uppercase tracking-wider mb-1">
+                            <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#571525] text-white text-[10px] font-bold uppercase tracking-wider mb-2.5">
                                 S.Y. {{ previewDoc.school_year }}
                             </span>
-                            <h3 class="font-display font-extrabold text-base sm:text-xl text-stone-900 truncate">{{ previewDoc.title }}</h3>
+                            <h3 class="font-display font-extrabold text-base sm:text-xl text-stone-900 leading-snug">{{ previewDoc.title }}</h3>
                         </div>
 
                         <div class="flex items-center gap-2.5 flex-wrap shrink-0">
