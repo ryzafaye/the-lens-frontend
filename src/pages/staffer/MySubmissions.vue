@@ -438,96 +438,98 @@ onUnmounted(() => {
                     @click="openViewer(art)"
                     @keydown.enter="openViewer(art)"
                 >
-                    <div class="article-card-split">
-                        <div v-if="art.image && !brokenImages[art.id]" class="card-thumb">
-                            <img
-                                :src="art.image"
-                                :alt="art.coverTitle || art.title"
-                                loading="lazy"
-                                decoding="async"
-                                @error="markImageBroken(art.id)"
+                    <div class="card-thumb" :class="{ 'is-blank': !art.image || brokenImages[art.id] }">
+                        <img
+                            v-if="art.image && !brokenImages[art.id]"
+                            :src="art.image"
+                            :alt="art.coverTitle || art.title"
+                            loading="lazy"
+                            decoding="async"
+                            @error="markImageBroken(art.id)"
+                        >
+                    </div>
+
+                    <div class="card-info">
+                        <div class="card-top-badges">
+                            <span class="cat-badge">{{ formatCategoryDisplay(art.category) }}</span>
+                            <span class="status-badge" :class="getBadgeClass(art)">{{ resolveDisplayStatus(art) }}</span>
+                            <span class="card-date-inline">
+                                <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                {{ art.date }}
+                            </span>
+                            <button
+                                v-if="art.remarks && resolveDisplayStatus(art) === 'For Revision'"
+                                type="button"
+                                class="btn-show-remarks"
+                                title="View feedback"
+                                @click.stop="openRemarksModal(art, $event)"
                             >
+                                <i class="fa-solid fa-comment-dots" aria-hidden="true"></i>
+                                <span>Feedback</span>
+                            </button>
                         </div>
 
-                        <div class="article-card-content-col">
-                            <div class="article-card-header">
-                                <div class="article-card-meta">
-                                    <span class="article-card-category">{{ formatCategoryDisplay(art.category) }}</span>
-                                    <span class="meta-dot">&bull;</span>
-                                    <span class="article-card-date">
-                                        <i class="fa-regular fa-calendar"></i> {{ art.date }}
-                                    </span>
-                                    <template v-if="resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived'">
-                                        <span class="meta-dot">&bull;</span>
-                                        <span class="article-card-date" title="Views">
-                                            <i class="fa-regular fa-eye"></i> {{ formatNumber(art.views || 0) }}
-                                        </span>
-                                        <span class="article-card-date" title="Likes">
-                                            <i class="fa-regular fa-heart"></i> {{ formatNumber(art.likes || 0) }}
-                                        </span>
-                                        <span class="article-card-date" title="Shares">
-                                            <i class="fa-solid fa-share-nodes"></i> {{ formatNumber(art.shares || 0) }}
-                                        </span>
-                                        <span class="article-card-date" title="Favorites">
-                                            <i class="fa-regular fa-bookmark"></i> {{ formatNumber(art.favorites || 0) }}
-                                        </span>
-                                    </template>
-                                    <template v-if="art.content">
-                                        <span class="meta-dot">&bull;</span>
-                                        <span class="article-card-date">
-                                            <i class="fa-regular fa-clock"></i> {{ calculateReadingTime(art.content) }}
-                                        </span>
-                                    </template>
-                                    <template v-if="art.remarks && resolveDisplayStatus(art) === 'For Revision'">
-                                        <span class="meta-dot">&bull;</span>
-                                        <span
-                                            class="btn-show-remarks"
-                                            @click="openRemarksModal(art, $event)"
-                                            style="color: #700f2b; font-size: 0.74rem; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;"
-                                            title="View feedback"
-                                        >
-                                            <i class="fa-solid fa-comment-dots"></i> Feedback
-                                        </span>
-                                    </template>
-                                </div>
-                                <div class="article-card-status-top">
-                                    <span class="status-badge" :class="getBadgeClass(art)">{{ resolveDisplayStatus(art) }}</span>
-                                </div>
-                            </div>
+                        <h3 class="card-headline">{{ art.title }}</h3>
+                        <p v-if="art.excerpt" class="card-excerpt">{{ art.excerpt }}</p>
 
-                            <div class="article-card-body">
-                                <div class="article-card-body-content">
-                                    <h3 class="article-card-title">{{ art.title }}</h3>
-                                    <p v-if="art.excerpt" class="article-card-excerpt">{{ art.excerpt }}</p>
-                                </div>
-
-                                <div
-                                    v-if="resolveDisplayStatus(art) === 'Draft' || resolveDisplayStatus(art) === 'For Revision'"
-                                    class="article-card-actions"
-                                >
-                                    <button
-                                        type="button"
-                                        class="btn-box-view btn-box-edit"
-                                        :title="resolveDisplayStatus(art) === 'Draft' ? 'Edit draft in editor' : 'Edit and revise manuscript'"
-                                        @click.stop="goToEdit(art, $event)"
-                                    >
-                                        <i class="fa-solid fa-pen-to-square"></i>
-                                        <span>Edit</span>
-                                    </button>
-
-                                    <button
-                                        v-if="resolveDisplayStatus(art) === 'Draft'"
-                                        type="button"
-                                        class="btn-box-delete btn-delete-draft"
-                                        title="Delete draft"
-                                        @click.stop="confirmDeleteDraft(art, $event)"
-                                    >
-                                        <i class="fa-regular fa-trash-can"></i>
-                                        <span>Delete</span>
-                                    </button>
-                                </div>
-                            </div>
+                        <div
+                            v-if="resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived' || art.content"
+                            class="card-meta-line"
+                        >
+                            <template v-if="resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived'">
+                                <span class="card-stat-pill" title="Views">
+                                    <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                                    <span>{{ formatNumber(art.views || 0) }}</span>
+                                </span>
+                                <span class="card-stat-pill" title="Likes">
+                                    <i class="fa-regular fa-heart" aria-hidden="true"></i>
+                                    <span>{{ formatNumber(art.likes || 0) }}</span>
+                                </span>
+                                <span class="card-stat-pill" title="Shares">
+                                    <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+                                    <span>{{ formatNumber(art.shares || 0) }}</span>
+                                </span>
+                                <span class="card-stat-pill" title="Favorites">
+                                    <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
+                                    <span>{{ formatNumber(art.favorites || 0) }}</span>
+                                </span>
+                            </template>
+                            <span
+                                v-if="art.content && (resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived')"
+                                class="meta-sep"
+                            >&bull;</span>
+                            <span v-if="art.content" class="card-stat-pill" title="Estimated reading time">
+                                <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                <span>{{ calculateReadingTime(art.content) }}</span>
+                            </span>
                         </div>
+                    </div>
+
+                    <div
+                        v-if="resolveDisplayStatus(art) === 'Draft' || resolveDisplayStatus(art) === 'For Revision'"
+                        class="card-actions"
+                        @click.stop
+                    >
+                        <button
+                            type="button"
+                            class="btn-box-view btn-box-edit"
+                            :title="resolveDisplayStatus(art) === 'Draft' ? 'Edit draft in editor' : 'Edit and revise manuscript'"
+                            @click.stop="goToEdit(art, $event)"
+                        >
+                            <i class="fa-solid fa-pen-to-square"></i>
+                            <span>Edit</span>
+                        </button>
+
+                        <button
+                            v-if="resolveDisplayStatus(art) === 'Draft'"
+                            type="button"
+                            class="btn-box-delete btn-delete-draft"
+                            title="Delete draft"
+                            @click.stop="confirmDeleteDraft(art, $event)"
+                        >
+                            <i class="fa-regular fa-trash-can"></i>
+                            <span>Delete</span>
+                        </button>
                     </div>
                 </article>
 
@@ -843,46 +845,48 @@ onUnmounted(() => {
 .writer-articles-list {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
     margin-bottom: 40px;
 }
 
 .writer-article-card {
+    position: relative;
     background-color: #ffffff;
-    border: 1px solid var(--border-subtle, #eaecf0);
-    border-radius: 10px;
-    padding: 20px 24px;
-    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.03);
+    border: 1.5px solid #eaecf0;
+    border-radius: 12px;
+    padding: 22px 26px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 22px;
+    flex-wrap: wrap;
     cursor: pointer;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
     box-sizing: border-box;
 }
 
 .writer-article-card:hover {
     border-color: #5c0a18;
-    box-shadow: 0 6px 16px rgba(92, 10, 24, 0.07);
-    transform: translateY(-2px);
-}
-
-.article-card-split {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    width: 100%;
+    box-shadow: 0 6px 18px rgba(92, 10, 24, 0.09);
+    transform: none;
 }
 
 .card-thumb {
-    width: 120px;
-    height: 86px;
+    width: 112px;
+    height: 112px;
     border-radius: 8px;
     overflow: hidden;
     flex-shrink: 0;
     cursor: pointer;
     border: 1px solid #eaecf0;
     background: #f2f4f7;
+}
+
+.card-thumb.is-blank {
+    background: transparent;
+    border-color: transparent;
 }
 
 .card-thumb img {
@@ -892,12 +896,10 @@ onUnmounted(() => {
     display: block;
 }
 
-.article-card-content-col {
+.card-info {
     flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+    min-width: 240px;
+    cursor: pointer;
 }
 
 .viewer-cover-img {
@@ -911,31 +913,15 @@ onUnmounted(() => {
     border-radius: 10px;
 }
 
-.article-card-header {
+.card-top-badges {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    width: 100%;
-}
-
-.article-card-meta {
-    display: flex;
-    align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
-    flex: 1;
-    min-width: 0;
-}
-
-.article-card-status-top {
-    flex-shrink: 0;
-    display: flex;
     align-items: center;
-    justify-content: flex-end;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
 }
 
-.article-card-category {
+.cat-badge {
     font-size: 0.70rem;
     font-weight: 700;
     text-transform: uppercase;
@@ -948,72 +934,102 @@ onUnmounted(() => {
     line-height: 1.2;
 }
 
-.meta-dot {
-    color: #98a2b3;
-    font-size: 0.75rem;
-}
-
-.article-card-date {
+.card-date-inline {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     font-size: 0.76rem;
-    color: var(--text-muted, #667085);
+    color: #667085;
     font-weight: 500;
 }
 
-.article-card-date i {
+.card-date-inline i {
     font-size: 0.72rem;
     color: #98a2b3;
 }
 
-.article-card-body {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    width: 100%;
-}
-
-.article-card-body-content {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex: 1;
-    min-width: 0;
-}
-
-.article-card-title {
-    font-family: var(--font-heading, 'Merriweather', Georgia, serif);
-    font-size: 1.05rem;
-    font-weight: 700;
-    color: var(--text-primary, #101828);
-    line-height: 1.35;
-    margin: 0;
-    text-align: left;
-    transition: color 0.15s ease;
-    word-break: break-word;
-}
-
-.writer-article-card:hover .article-card-title {
-    color: var(--sidebar-maroon, #5c0a18);
-}
-
-.article-card-excerpt {
-    margin: 4px 0 0 0;
-    font-size: 0.84rem;
-    color: #667085;
-    line-height: 1.45;
-    word-break: break-word;
-}
-
-.article-card-actions {
+.btn-show-remarks {
     display: inline-flex;
     align-items: center;
-    justify-content: flex-end;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    border: 1px solid #fecdd3;
+    background: #fff5f6;
+    color: #700f2b;
+    font-size: 0.70rem;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1.2;
+}
+
+.btn-show-remarks:hover {
+    background: #fdf2f4;
+    border-color: #5c0a18;
+    color: #5c0a18;
+}
+
+.card-headline {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif) !important;
+    font-size: 1.05rem !important;
+    font-weight: 700 !important;
+    color: #101828;
+    line-height: 1.38 !important;
+    margin: 0 0 8px;
+    text-align: left;
+    word-break: break-word;
+    transition: color 0.15s ease;
+}
+
+.writer-article-card:hover .card-headline {
+    color: #5c0a18;
+}
+
+.card-excerpt {
+    font-size: 0.86rem;
+    color: #475467;
+    line-height: 1.58;
+    margin: 0 0 12px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+.card-meta-line {
+    font-size: 0.78rem;
+    color: #667085;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.meta-sep {
+    color: #98a2b3;
+}
+
+.card-stat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: #475467;
+    font-weight: 600;
+    font-size: 0.78rem;
+}
+
+.card-stat-pill i {
+    color: #667085;
+    font-size: 0.78rem;
+}
+
+.card-actions {
+    display: flex;
     gap: 8px;
-    flex-shrink: 0;
+    flex-wrap: wrap;
+    align-items: center;
 }
 
 .btn-box-view,
@@ -1067,22 +1083,20 @@ onUnmounted(() => {
 
 /* Status Badges */
 .status-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 3px 10px;
-    border-radius: 9999px;
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    line-height: 1.3;
+    font-size: 0.70rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 2px 7px;
+    border-radius: 4px;
+    line-height: 1.2;
     white-space: nowrap;
 }
 
 .status-badge.status-published {
-    background-color: #e6f4ea;
-    color: #137333;
-    border: 1px solid #cce8d4;
+    background-color: #ecfdf3;
+    color: #027a48;
+    border: 1px solid #abefc6;
 }
 
 .status-badge.status-pending {
@@ -1100,7 +1114,7 @@ onUnmounted(() => {
 .status-badge.status-draft {
     background-color: #f2f4f7;
     color: #475467;
-    border: 1px solid #eaecf0;
+    border: 1px solid #d0d5dd;
 }
 
 /* Empty States */
@@ -1278,46 +1292,57 @@ onUnmounted(() => {
     .review-sort-select {
         width: 100%;
     }
+}
 
+@media (max-width: 768px) {
     .writer-article-card {
-        padding: 14px 16px;
-    }
-
-    .article-card-split {
-        flex-direction: row !important;
-        align-items: flex-start !important;
-        gap: 12px !important;
+        padding: 14px;
+        gap: 12px;
+        align-items: flex-start;
     }
 
     .card-thumb {
-        width: 84px !important;
-        height: 84px !important;
-        flex-shrink: 0 !important;
+        width: 108px;
+        height: 108px;
     }
 
-    .article-card-body {
-        flex: 1 1 0 !important;
-        min-width: 0 !important;
-        flex-direction: column !important;
-        align-items: stretch !important;
-        gap: 10px !important;
+    .card-info {
+        min-width: 0;
+        flex: 1 1 0;
+        display: flex;
+        flex-direction: column;
+        min-height: 108px;
     }
 
-    .article-card-body-content {
-        width: 100% !important;
-        min-width: 0 !important;
+    .card-top-badges {
+        gap: 5px 7px;
+        margin-bottom: 5px;
     }
 
-    .article-card-title {
-        width: 100% !important;
-        overflow-wrap: break-word !important;
-        word-break: normal !important;
+    .card-headline {
+        font-size: 0.94rem !important;
+        line-height: 1.32 !important;
+        margin: 0 0 4px;
     }
 
-    .article-card-actions {
-        width: 100% !important;
-        justify-content: flex-end !important;
-        flex-wrap: wrap !important;
+    .card-excerpt {
+        font-size: 0.8rem;
+        line-height: 1.45;
+        margin: 0 0 6px;
+    }
+
+    .card-meta-line {
+        margin-top: auto;
+        padding-top: 4px;
+        gap: 4px 10px;
+        font-size: 0.74rem;
+    }
+
+    .card-actions {
+        flex-basis: 100%;
+        justify-content: flex-end;
+        padding-top: 10px;
+        border-top: 1px solid #f2f4f7;
     }
 }
 </style>

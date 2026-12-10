@@ -278,8 +278,12 @@ onMounted(() => {
                             </div>
 
                             <div class="article-card-body">
-                                <div v-if="art.image && !brokenImages[art.id]" class="article-card-thumb">
+                                <div
+                                    class="article-card-thumb"
+                                    :class="{ 'is-blank': !art.image || brokenImages[art.id] }"
+                                >
                                     <img
+                                        v-if="art.image && !brokenImages[art.id]"
                                         :src="optimizeCloudinaryUrl(art.image, { width: 320 })"
                                         :alt="art.coverTitle || art.title"
                                         loading="lazy"
@@ -332,8 +336,12 @@ onMounted(() => {
                                 @click="openArticleViewer(topArt)"
                             >
                                 <span class="rank-number" :class="{ 'top-rank': index === 0 }">{{ index + 1 }}.</span>
-                                <div v-if="topArt.image && !brokenImages[topArt.id]" class="ranked-thumb">
+                                <div
+                                    class="ranked-thumb"
+                                    :class="{ 'is-blank': !topArt.image || brokenImages[topArt.id] }"
+                                >
                                     <img
+                                        v-if="topArt.image && !brokenImages[topArt.id]"
                                         :src="optimizeCloudinaryUrl(topArt.image, { width: 200 })"
                                         :alt="topArt.coverTitle || topArt.title"
                                         loading="lazy"
@@ -398,6 +406,10 @@ onMounted(() => {
 <style scoped>
 .staffer-dashboard-container {
     gap: 24px !important;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }
 
 .dash-error-banner {
@@ -603,6 +615,8 @@ onMounted(() => {
     flex-direction: column;
     gap: 12px;
     margin-bottom: 40px;
+    min-width: 0;
+    width: 100%;
 }
 
 .writer-article-card {
@@ -614,6 +628,9 @@ onMounted(() => {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
     cursor: pointer;
     transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
@@ -667,6 +684,11 @@ onMounted(() => {
     border: 1px solid #eaecf0;
 }
 
+.article-card-thumb.is-blank {
+    background: transparent;
+    border-color: transparent;
+}
+
 .article-card-thumb img {
     width: 100%;
     height: 100%;
@@ -682,6 +704,11 @@ onMounted(() => {
     flex-shrink: 0;
     background: #f8f5f6;
     border: 1px solid #eaecf0;
+}
+
+.ranked-thumb.is-blank {
+    background: transparent;
+    border-color: transparent;
 }
 
 .ranked-thumb img {
@@ -873,18 +900,25 @@ onMounted(() => {
     align-items: start;
     margin-top: 8px;
     margin-bottom: 40px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
 }
 
 .writer-recent-column {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .writer-top-performing-column {
     display: flex;
     flex-direction: column;
     gap: 16px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .writer-top-performing-column .card-panel {
@@ -893,13 +927,17 @@ onMounted(() => {
     border-radius: 12px;
     padding: 22px 24px;
     box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .writer-top-performing-column .panel-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 10px 12px;
     margin-bottom: 18px;
     padding-bottom: 14px;
     border-bottom: 1px solid var(--border-light, #eaecf0);
@@ -1065,7 +1103,7 @@ onMounted(() => {
 
 @media (max-width: 1080px) {
     .writer-dashboard-content-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
@@ -1140,11 +1178,17 @@ onMounted(() => {
         padding: 14px 16px;
     }
 
+    .writer-top-performing-column .card-panel {
+        padding: 16px;
+    }
+
     .article-card-body {
         flex-direction: row !important;
         flex-wrap: wrap !important;
         align-items: flex-start !important;
         gap: 12px !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
     }
 
     .article-card-thumb {
@@ -1159,10 +1203,12 @@ onMounted(() => {
         min-width: 0 !important;
     }
 
-    .article-card-title {
+    .article-card-title,
+    .article-card-excerpt {
         width: 100% !important;
+        max-width: 100% !important;
         overflow-wrap: break-word !important;
-        word-break: normal !important;
+        word-break: break-word !important;
     }
 
     .article-card-actions {

@@ -1895,12 +1895,13 @@ onUnmounted(() => {
 
 .ranked-meta-row {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
     margin-top: 6px;
     font-size: 0.74rem;
+    min-width: 0;
+    width: 100%;
 }
 
 .ranked-author-maroon {
@@ -1909,6 +1910,7 @@ onUnmounted(() => {
     gap: 5px;
     color: #5c0a18;
     font-weight: 600;
+    max-width: 100%;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
