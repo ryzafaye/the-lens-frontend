@@ -603,6 +603,16 @@ body.archive-page .header-utility-links,
     body.nav-open { overflow: hidden; }
 }
 
+@media (max-width: 768px) {
+    .sort-filter-btn > span:not(.filter-active-dot) {
+        display: none !important;
+    }
+    .sort-filter-btn {
+        gap: 5px;
+        padding: 8px 9px;
+    }
+}
+
 @media (max-width: 480px) {
     .top-bar-inner {
         display: grid;

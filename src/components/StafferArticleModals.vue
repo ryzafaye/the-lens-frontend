@@ -4,7 +4,7 @@ import LensDropdown from './LensDropdown.vue';
 import ArticleRichToolbar from './ArticleRichToolbar.vue';
 import { getStafferSubmitArticle, saveStafferArticle } from '../services/api.js';
 import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml } from '../utils/articleContent.js';
-import { handleRichEditorKeydown, handleRichEditorPaste } from '../utils/richEditor.js';
+import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../utils/richEditor.js';
 import { formatCategoryDisplay } from '../utils/categoryFormat.js';
 import { confirmAction, showToast } from '../utils/modal.js';
 
@@ -122,8 +122,21 @@ function autoResizeEditField(elRef, minHeight = 46) {
 
 function syncEditBody() {
     if (editBodyRef.value) {
+        stripForeignStylesInEditor(editBodyRef.value);
         editForm.value.content = editBodyRef.value.innerHTML;
     }
+}
+
+function onEditHeadlinePaste(e) {
+    handlePlainTextFieldPaste(e, editForm.value.title, (val) => {
+        editForm.value.title = val;
+    }, { singleLine: true, maxLength: 255, afterUpdate: () => autoResizeEditField(editHeadlineRef, 46) });
+}
+
+function onEditExcerptPaste(e) {
+    handlePlainTextFieldPaste(e, editForm.value.excerpt, (val) => {
+        editForm.value.excerpt = val;
+    }, { singleLine: false, maxLength: 255, afterUpdate: () => autoResizeEditField(editExcerptRef, 54) });
 }
 
 function buildSnapshot() {
@@ -341,7 +354,7 @@ onUnmounted(() => {
                             <span class="status-badge" :class="getStatusClass(viewerArticle)">
                                 {{ resolveDisplayStatus(viewerArticle) }}
                             </span>
-                            <span class="card-date-inline">
+                            <span class="card-date-inline viewer-top-date-desktop">
                                 <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                 {{ viewerArticle.date }}
                             </span>
@@ -357,12 +370,19 @@ onUnmounted(() => {
                         </div>
                     </div>
                     <h2 id="staffer-viewer-title" class="viewer-headline">{{ viewerArticle.title }}</h2>
-                    <div class="card-meta-line" style="margin-top: 12px;">
+                    <div class="card-meta-line viewer-byline-meta" style="margin-top: 12px;">
                         <span class="card-author-maroon">
                             <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
                             <span>By {{ viewerArticle.author }}</span>
                         </span>
-                        <template v-if="resolveDisplayStatus(viewerArticle) === 'Published' || resolveDisplayStatus(viewerArticle) === 'Archived'">
+                        <span class="card-date-inline viewer-sub-date-mobile">
+                            <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                            {{ viewerArticle.date }}
+                        </span>
+                        <div
+                            v-if="resolveDisplayStatus(viewerArticle) === 'Published' || resolveDisplayStatus(viewerArticle) === 'Archived'"
+                            class="viewer-staffer-stats-desktop"
+                        >
                             <span class="meta-sep">&bull;</span>
                             <span class="card-stat-pill" title="Views">
                                 <i class="fa-regular fa-eye" aria-hidden="true"></i> {{ formatNumber(viewerArticle.views ?? 0) }}
@@ -376,7 +396,7 @@ onUnmounted(() => {
                             <span class="card-stat-pill" title="Favorites">
                                 <i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ formatNumber(viewerArticle.favorites ?? 0) }}
                             </span>
-                        </template>
+                        </div>
                     </div>
                 </div>
 
@@ -463,6 +483,7 @@ onUnmounted(() => {
                             class="edit-input edit-headline-input edit-autoresize"
                             placeholder="Write your headline here..."
                             @input="editForm.title = editForm.title.replace(/[\r\n]+/g, ' '); autoResizeEditField(editHeadlineRef, 46)"
+                            @paste="onEditHeadlinePaste"
                         ></textarea>
                     </div>
 
@@ -492,6 +513,7 @@ onUnmounted(() => {
                             class="edit-input edit-autoresize"
                             placeholder="Write a brief excerpt or teaser..."
                             @input="autoResizeEditField(editExcerptRef, 54)"
+                            @paste="onEditExcerptPaste"
                         ></textarea>
                     </div>
 
@@ -1258,6 +1280,17 @@ onUnmounted(() => {
     cursor: not-allowed;
 }
 
+.viewer-sub-date-mobile {
+    display: none;
+}
+
+.viewer-staffer-stats-desktop {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
 @media (max-width: 768px) {
     .modal-overlay {
         padding: 0 !important;
@@ -1276,21 +1309,51 @@ onUnmounted(() => {
         box-shadow: none !important;
     }
 
+    .viewer-modal-card {
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
     .edit-modal-card .modal-head {
         padding: 16px 52px 14px 16px;
         flex-shrink: 0;
     }
 
     .viewer-modal-card .modal-head.viewer-modal-head {
+        position: static !important;
         padding: 16px;
         flex-shrink: 0;
+    }
+
+    .viewer-modal-card .viewer-top-date-desktop,
+    .viewer-modal-card .viewer-staffer-stats-desktop {
+        display: none !important;
+    }
+
+    .viewer-modal-card .viewer-byline-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        width: 100%;
+    }
+
+    .viewer-modal-card .viewer-sub-date-mobile {
+        display: inline-flex !important;
+        font-size: 0.75rem;
     }
 
     .viewer-headline {
         font-size: 1.2rem;
     }
 
-    .modal-scroll-body {
+    .viewer-modal-card .modal-scroll-body {
+        flex: 1 0 auto !important;
+        overflow: visible !important;
+        padding: 16px;
+    }
+
+    .edit-modal-card .modal-scroll-body {
         flex: 1;
         padding: 16px;
     }

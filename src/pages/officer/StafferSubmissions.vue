@@ -12,7 +12,7 @@ import {
 } from '../../services/api.js';
 import { setOfficerPendingSubmissionsCount } from '../../composables/useSidebarPendingCounts.js';
 import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml, formatReadingTime } from '../../utils/articleContent.js';
-import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor } from '../../utils/richEditor.js';
+import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../../utils/richEditor.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
 
 const isLoading = ref(true);
@@ -24,10 +24,24 @@ const categoryFilter = ref('all');
 const processingId = ref(null);
 const isMobileFilterOpen = ref(false);
 const mobileFilterShellRef = ref(null);
+const brokenImages = ref({});
+
+function markImageBroken(id) {
+    if (!id) return;
+    brokenImages.value = { ...brokenImages.value, [id]: true };
+}
 
 const hasActiveMobileFilters = computed(() =>
     String(categoryFilter.value) !== 'all' || sortBy.value !== 'newest'
 );
+const mobileCategoryFilterOptions = computed(() => [
+    { value: 'all', label: 'All Categories' },
+    ...categories.value.map((c) => ({ value: c.id, label: formatCategoryBadge(c.name) })),
+]);
+const mobileSortFilterOptions = [
+    { value: 'newest', label: 'Newest First' },
+    { value: 'oldest', label: 'Oldest First' },
+];
 
 function toggleMobileFilter() {
     isMobileFilterOpen.value = !isMobileFilterOpen.value;
@@ -44,7 +58,12 @@ function resetMobileFilters() {
 }
 
 function handleDocumentClick(e) {
-    if (isMobileFilterOpen.value && mobileFilterShellRef.value && !mobileFilterShellRef.value.contains(e.target)) {
+    if (
+        isMobileFilterOpen.value &&
+        mobileFilterShellRef.value &&
+        e.target?.isConnected !== false &&
+        !mobileFilterShellRef.value.contains(e.target)
+    ) {
         closeMobileFilter();
     }
 }
@@ -388,17 +407,18 @@ onUnmounted(() => {
                             aria-label="Search pending submissions"
                         >
 
-                        <!-- Mobile Sort & Filter Button (inside search bar) -->
+                        <!-- Mobile Sort & Filter Button (inside search bar, icon-only) -->
                         <button
                             type="button"
                             class="mobile-sort-filter-btn"
                             :class="{ 'has-active-filters': hasActiveMobileFilters }"
                             :aria-expanded="isMobileFilterOpen"
                             aria-controls="staffer-subs-mobile-filter-dropdown"
+                            aria-label="Sort and filter submissions"
+                            title="Sort &amp; Filter"
                             @click.stop="toggleMobileFilter"
                         >
                             <i class="fa-solid fa-sliders" aria-hidden="true"></i>
-                            <span>Sort &amp; Filter</span>
                             <span v-if="hasActiveMobileFilters" class="mobile-filter-active-dot" aria-hidden="true"></span>
                             <i class="fa-solid fa-chevron-down mobile-filter-chevron" :class="{ open: isMobileFilterOpen }" aria-hidden="true"></i>
                         </button>
@@ -418,18 +438,26 @@ onUnmounted(() => {
                             </div>
                             <div class="mobile-filter-fields">
                                 <div class="mobile-filter-field">
-                                    <label for="subs-mobile-category">Category</label>
-                                    <select id="subs-mobile-category" v-model="categoryFilter" class="manage-select mobile-panel-select" @change="loadSubmissions(true)">
-                                        <option value="all">All Categories</option>
-                                        <option v-for="c in categories" :key="c.id" :value="c.id">{{ formatCategoryBadge(c.name) }}</option>
-                                    </select>
+                                    <label>Category</label>
+                                    <LensDropdown
+                                        v-model="categoryFilter"
+                                        :options="mobileCategoryFilterOptions"
+                                        placeholder="All Categories"
+                                        :searchable="false"
+                                        aria-label="Filter by category"
+                                        @change="loadSubmissions(true)"
+                                    />
                                 </div>
                                 <div class="mobile-filter-field">
-                                    <label for="subs-mobile-sort">Sort by</label>
-                                    <select id="subs-mobile-sort" v-model="sortBy" class="manage-select mobile-panel-select" @change="loadSubmissions(true)">
-                                        <option value="newest">Newest First</option>
-                                        <option value="oldest">Oldest First</option>
-                                    </select>
+                                    <label>Sort by</label>
+                                    <LensDropdown
+                                        v-model="sortBy"
+                                        :options="mobileSortFilterOptions"
+                                        placeholder="Newest First"
+                                        :searchable="false"
+                                        aria-label="Sort submissions"
+                                        @change="loadSubmissions(true)"
+                                    />
                                 </div>
                             </div>
                             <div class="mobile-filter-foot">
@@ -471,9 +499,21 @@ onUnmounted(() => {
 
                 <!-- Card Queue (Matching ManageArticles Layout & Dashboard Shortcut Icons) -->
                 <div v-else class="manage-articles-list">
-                    <article v-for="item in filteredSubmissions" :key="item.id" class="manage-article-card">
-                        <div class="card-thumb" :class="{ 'is-blank': !item.image }" @click="openViewerModal(item)">
-                            <img v-if="item.image" :src="item.image" :alt="item.title" loading="lazy" decoding="async">
+                    <article
+                        v-for="item in filteredSubmissions"
+                        :key="item.id"
+                        class="manage-article-card"
+                        :class="{ 'no-cover': !item.image || brokenImages[item.id] }"
+                    >
+                        <div class="card-thumb" :class="{ 'is-blank': !item.image || brokenImages[item.id] }" @click="openViewerModal(item)">
+                            <img
+                                v-if="item.image && !brokenImages[item.id]"
+                                :src="item.image"
+                                :alt="item.title"
+                                loading="lazy"
+                                decoding="async"
+                                @error="markImageBroken(item.id)"
+                            >
                             <span class="status-pending-thumb-mobile">Pending Review</span>
                         </div>
 
@@ -482,7 +522,7 @@ onUnmounted(() => {
                                 <span class="cat-badge">{{ formatCategoryBadge(item.category) }}</span>
                                 <span class="meta-sep card-status-desktop">&bull;</span>
                                 <span class="status-pending-inline card-status-desktop">Pending Review</span>
-                                <span class="meta-sep">&bull;</span>
+                                <span class="meta-sep card-date-sep">&bull;</span>
                                 <span class="card-date-inline">
                                     <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                     {{ item.date }}
@@ -544,7 +584,7 @@ onUnmounted(() => {
                                     <span class="cat-badge">{{ formatCategoryBadge(activeItem.category) }}</span>
                                     <span class="meta-sep">&bull;</span>
                                     <span class="status-pending-inline">Pending Review</span>
-                                    <span class="card-date-inline">
+                                    <span class="card-date-inline viewer-top-date-desktop">
                                         <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                         {{ activeItem.date }}
                                     </span>
@@ -560,9 +600,13 @@ onUnmounted(() => {
                                 </div>
                             </div>
                             <h2 class="viewer-headline">{{ activeItem.title }}</h2>
-                            <div class="card-meta-line" style="margin-top: 12px;">
+                            <div class="card-meta-line viewer-byline-meta" style="margin-top: 12px;">
                                 <span class="card-author-maroon">
                                     <i class="fa-solid fa-pen-nib"></i> By {{ activeItem.author }}
+                                </span>
+                                <span class="card-date-inline viewer-sub-date-mobile">
+                                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                    {{ activeItem.date }}
                                 </span>
                             </div>
                         </div>
@@ -614,6 +658,7 @@ onUnmounted(() => {
                                         class="edit-input edit-headline-input edit-autoresize"
                                         placeholder="Write headline..."
                                         @input="editTitle = editTitle.replace(/[\r\n]+/g, ' '); autoResizeEditField(editHeadlineRef, 46)"
+                                        @paste="(e) => handlePlainTextFieldPaste(e, editTitle, (val) => { editTitle = val; }, { singleLine: true, maxLength: 255, afterUpdate: () => autoResizeEditField(editHeadlineRef, 46) })"
                                     ></textarea>
                                 </div>
 
@@ -641,6 +686,7 @@ onUnmounted(() => {
                                         class="edit-input edit-autoresize"
                                         placeholder="Brief summary..."
                                         @input="autoResizeEditField(editExcerptRef, 54)"
+                                        @paste="(e) => handlePlainTextFieldPaste(e, editExcerpt, (val) => { editExcerpt = val; }, { singleLine: false, maxLength: 255, afterUpdate: () => autoResizeEditField(editExcerptRef, 54) })"
                                     ></textarea>
                                 </div>
 
@@ -1094,6 +1140,8 @@ onUnmounted(() => {
 }
 .field-shake { animation: shakeField 0.36s ease both; }
 
+.viewer-sub-date-mobile { display: none; }
+
 @media (max-width: 768px) {
     .manage-article-card {
         padding: 14px;
@@ -1104,6 +1152,11 @@ onUnmounted(() => {
     .manage-article-card .card-thumb {
         width: 108px;
         height: 108px;
+    }
+
+    .manage-article-card .card-thumb.is-blank,
+    .manage-article-card.no-cover .card-thumb {
+        display: none !important;
     }
 
     .manage-article-card .status-pending-thumb-mobile {
@@ -1130,8 +1183,13 @@ onUnmounted(() => {
         text-overflow: ellipsis;
     }
 
-    .manage-article-card .card-status-desktop {
+    .manage-article-card .card-status-desktop,
+    .manage-article-card .card-date-sep {
         display: none;
+    }
+
+    .manage-article-card.no-cover .card-status-desktop {
+        display: inline-flex;
     }
 
     .manage-article-card .card-info {
@@ -1142,9 +1200,20 @@ onUnmounted(() => {
         min-height: 108px;
     }
 
+    .manage-article-card.no-cover .card-info {
+        min-height: 0;
+    }
+
     .manage-article-card .card-top-badges {
-        gap: 5px 7px;
+        gap: 4px 7px;
         margin-bottom: 5px;
+    }
+
+    .manage-article-card .card-top-badges .card-date-inline {
+        flex-basis: 100%;
+        width: 100%;
+        order: 10;
+        font-size: 0.72rem;
     }
 
     .manage-article-card .card-headline {
@@ -1188,21 +1257,49 @@ onUnmounted(() => {
         box-shadow: none !important;
     }
 
+    .viewer-modal-card {
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
     .edit-modal-card .modal-head {
         padding: 16px 52px 14px 16px;
         flex-shrink: 0;
     }
 
     .viewer-modal-card .modal-head.viewer-modal-head {
+        position: static !important;
         padding: 16px;
         flex-shrink: 0;
+    }
+
+    .viewer-modal-card .viewer-top-date-desktop {
+        display: none !important;
+    }
+
+    .viewer-modal-card .viewer-byline-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        width: 100%;
+    }
+
+    .viewer-modal-card .viewer-sub-date-mobile {
+        display: inline-flex !important;
+        font-size: 0.75rem;
     }
 
     .viewer-modal-card .viewer-headline {
         font-size: 1.2rem;
     }
 
-    .viewer-modal-card .modal-scroll-body,
+    .viewer-modal-card .modal-scroll-body {
+        flex: 1 0 auto !important;
+        overflow: visible !important;
+        padding: 16px;
+    }
+
     .edit-modal-card .modal-scroll-body {
         flex: 1;
         padding: 16px;

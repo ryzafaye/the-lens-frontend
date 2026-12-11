@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
-import { useRouter, useRoute } from 'vue-router';
+import { useRouter, useRoute, onBeforeRouteLeave } from 'vue-router';
 import PortalLayout from '../layouts/PortalLayout.vue';
 import ArticleRichToolbar from './ArticleRichToolbar.vue';
 import LensDropdown from './LensDropdown.vue';
@@ -44,6 +44,12 @@ const isSubmitting = ref(false);
 const categories = ref([]);
 const usersList = ref([]);
 const drafts = ref([]);
+const brokenDraftImages = ref({});
+
+function markDraftImageBroken(id) {
+    if (!id) return;
+    brokenDraftImages.value = { ...brokenDraftImages.value, [id]: true };
+}
 
 // Manuscript state
 const editingDraftId = ref(null);
@@ -363,7 +369,21 @@ function clearCoverSelection() {
     }
 }
 
-function switchTab(targetTab) {
+async function switchTab(targetTab) {
+    if (targetTab === activeTab.value) return;
+
+    if (activeTab.value === 'write' && targetTab === 'drafts' && hasUnsavedChanges()) {
+        const decision = await promptUnsavedDraft();
+        if (decision === 'cancel') return;
+        if (decision === 'save') {
+            await handleSubmit('draft');
+            return;
+        }
+        if (decision === 'discard') {
+            resetComposer();
+        }
+    }
+
     activeTab.value = targetTab;
     if (targetTab === 'write') {
         nextTick(() => {
@@ -375,12 +395,39 @@ function switchTab(targetTab) {
 
 const draftSnapshot = ref(null);
 
+const unsavedPromptOpen = ref(false);
+let unsavedPromptResolver = null;
+
+function promptUnsavedDraft() {
+    return new Promise((resolve) => {
+        unsavedPromptResolver = resolve;
+        unsavedPromptOpen.value = true;
+    });
+}
+
+function resolveUnsavedPrompt(choice = 'cancel') {
+    unsavedPromptOpen.value = false;
+    const resolver = unsavedPromptResolver;
+    unsavedPromptResolver = null;
+    if (resolver) resolver(choice);
+}
+
+function handleUnsavedKeydown(e) {
+    if (e.key === 'Escape' && unsavedPromptOpen.value) {
+        e.stopPropagation();
+        resolveUnsavedPrompt('cancel');
+    }
+}
+
 function captureComposerSnapshot() {
+    const rawBody = String(editorRef.value?.innerHTML ?? bodyHtml.value ?? '');
+    const cleanedBody = sanitizeRichArticleHtml(rawBody);
+    const normalizedBody = extractPlainText(cleanedBody).length > 0 ? cleanedBody.trim() : '';
     return JSON.stringify({
         title: title.value.trim(),
         categoryId: String(categoryId.value || ''),
         excerpt: excerpt.value.trim(),
-        bodyHtml: String(editorRef.value?.innerHTML ?? bodyHtml.value ?? '').trim(),
+        bodyHtml: normalizedBody,
         authorIds: selectedAuthorIds.value.map((id) => Number(id)),
         coverTitle: coverTitle.value.trim(),
         coverUploaderId: String(coverUploaderId.value || ''),
@@ -394,8 +441,49 @@ function hasUnsavedDraftChanges() {
     return captureComposerSnapshot() !== draftSnapshot.value;
 }
 
-async function populateFromDraft(draft) {
+function hasUnsavedChanges() {
+    if (isLoading.value) return false;
+    if (editingDraftId.value) {
+        return hasUnsavedDraftChanges();
+    }
+    const rawBody = String(editorRef.value?.innerHTML ?? bodyHtml.value ?? '');
+    const hasBodyText = extractPlainText(rawBody).length > 0;
+    const hasCustomCoAuthors = selectedAuthorIds.value.length > 1;
+    const hasChangedPrimaryAuthor = Boolean(
+        isOfficer.value &&
+        defaultUserId.value &&
+        selectedAuthorIds.value[0] &&
+        Number(selectedAuthorIds.value[0]) !== Number(defaultUserId.value)
+    );
+    return Boolean(
+        title.value.trim() ||
+        excerpt.value.trim() ||
+        hasBodyText ||
+        coverFile.value ||
+        coverPreview.value ||
+        hasCustomCoAuthors ||
+        hasChangedPrimaryAuthor
+    );
+}
+
+function handleBeforeUnload(e) {
+    if (!isSubmitting.value && hasUnsavedChanges()) {
+        e.preventDefault();
+        e.returnValue = '';
+    }
+}
+
+async function populateFromDraft(draft, { skipUnsavedCheck = false } = {}) {
     if (!draft) return;
+
+    if (!skipUnsavedCheck && String(editingDraftId.value || '') !== String(draft.id) && hasUnsavedChanges()) {
+        const decision = await promptUnsavedDraft();
+        if (decision === 'cancel') return;
+        if (decision === 'save') {
+            const saved = await handleSubmit('draft', { skipPostSaveReload: true });
+            if (!saved) return;
+        }
+    }
 
     let fullDraft = draft;
     if (!draft.content && draft.id) {
@@ -440,7 +528,7 @@ async function populateFromDraft(draft) {
     removeCover.value = false;
 
     clearFieldValidation();
-    switchTab('write');
+    activeTab.value = 'write';
 
     nextTick(() => {
         if (editorRef.value) {
@@ -512,7 +600,7 @@ async function loadWorkspace(draftId = null) {
         }
 
         if (data?.editingDraft) {
-            populateFromDraft(data.editingDraft);
+            await populateFromDraft(data.editingDraft, { skipUnsavedCheck: true });
         } else {
             if (!categoryId.value && categories.value.length > 0) {
                 categoryId.value = categories.value[0].id;
@@ -548,7 +636,7 @@ async function loadWorkspace(draftId = null) {
     }
 }
 
-async function handleSubmit(actionType, { startNewAfter = false } = {}) {
+async function handleSubmit(actionType, { startNewAfter = false, leaveAfterSave = false, skipPostSaveReload = false } = {}) {
     if (isSubmitting.value) return false;
     syncEditorContent();
 
@@ -570,23 +658,26 @@ async function handleSubmit(actionType, { startNewAfter = false } = {}) {
         .map(([key]) => key);
 
     if (invalidKeys.length > 0) {
-        triggerFieldShake(invalidKeys);
+        activeTab.value = 'write';
+        nextTick(() => {
+            triggerFieldShake(invalidKeys);
 
-        const firstInvalidEl = fieldErrors.value.title
-            ? headlineBoxRef.value
-            : fieldErrors.value.category
-                ? categoryRowRef.value
-                : fieldErrors.value.excerpt
-                    ? excerptBoxRef.value
-                    : bodyBoxRef.value;
+            const firstInvalidEl = fieldErrors.value.title
+                ? headlineBoxRef.value
+                : fieldErrors.value.category
+                    ? categoryRowRef.value
+                    : fieldErrors.value.excerpt
+                        ? excerptBoxRef.value
+                        : bodyBoxRef.value;
 
-        firstInvalidEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            firstInvalidEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
 
-        if (fieldErrors.value.title) headlineInput.value?.focus?.();
-        else if (fieldErrors.value.excerpt) excerptInput.value?.focus?.();
-        else if (fieldErrors.value.body) editorRef.value?.focus?.();
+            if (fieldErrors.value.title) headlineInput.value?.focus?.();
+            else if (fieldErrors.value.excerpt) excerptInput.value?.focus?.();
+            else if (fieldErrors.value.body) editorRef.value?.focus?.();
+        });
 
-        return;
+        return false;
     }
 
     if (!isDraft) {
@@ -599,7 +690,7 @@ async function handleSubmit(actionType, { startNewAfter = false } = {}) {
             cancelText: 'Cancel',
             type: 'maroon',
         });
-        if (!confirmed) return;
+        if (!confirmed) return false;
     }
 
     isSubmitting.value = true;
@@ -644,6 +735,17 @@ async function handleSubmit(actionType, { startNewAfter = false } = {}) {
         showToast(res?.message || (isDraft ? 'Draft saved.' : 'Article saved successfully.'), 'success');
 
         if (isDraft) {
+            if (leaveAfterSave) {
+                resetComposer();
+                return true;
+            }
+            if (skipPostSaveReload) {
+                if (res?.article?.id) {
+                    editingDraftId.value = res.article.id;
+                }
+                draftSnapshot.value = captureComposerSnapshot();
+                return true;
+            }
             if (startNewAfter) {
                 resetComposer();
                 await loadWorkspace();
@@ -654,7 +756,7 @@ async function handleSubmit(actionType, { startNewAfter = false } = {}) {
                 editingDraftId.value = res.article.id;
             }
             await loadWorkspace(editingDraftId.value);
-            switchTab('drafts');
+            activeTab.value = 'drafts';
             return true;
         } else {
             resetComposer();
@@ -673,15 +775,10 @@ async function handleSubmit(actionType, { startNewAfter = false } = {}) {
 
 async function handleNewBlank() {
     if (isSubmitting.value) return;
-    if (editingDraftId.value && hasUnsavedDraftChanges()) {
-        const wantsSave = await confirmAction({
-            title: 'Save Unsaved Changes?',
-            message: 'You have unsaved changes in this draft. Do you want to save them before starting a new blank article?',
-            confirmText: 'Save & Start New',
-            cancelText: 'Discard & Start New',
-            type: 'maroon',
-        });
-        if (wantsSave) {
+    if (hasUnsavedChanges()) {
+        const decision = await promptUnsavedDraft();
+        if (decision === 'cancel') return;
+        if (decision === 'save') {
             await handleSubmit('draft', { startNewAfter: true });
             return;
         }
@@ -716,13 +813,34 @@ async function handleDeleteDraft(draft) {
     }
 }
 
+onBeforeRouteLeave(async () => {
+    if (isSubmitting.value || !currentUser?.id || !hasUnsavedChanges()) {
+        return true;
+    }
+    const decision = await promptUnsavedDraft();
+    if (decision === 'cancel') return false;
+    if (decision === 'discard') return true;
+    if (decision === 'save') {
+        const saved = await handleSubmit('draft', { leaveAfterSave: true });
+        return Boolean(saved);
+    }
+    return false;
+});
+
 onMounted(() => {
     window.addEventListener('resize', autoResizeHeadline);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('keydown', handleUnsavedKeydown);
     loadWorkspace();
 });
 
 onUnmounted(() => {
     window.removeEventListener('resize', autoResizeHeadline);
+    window.removeEventListener('beforeunload', handleBeforeUnload);
+    window.removeEventListener('keydown', handleUnsavedKeydown);
+    if (unsavedPromptOpen.value) {
+        resolveUnsavedPrompt('cancel');
+    }
     if (shakeTimer) clearTimeout(shakeTimer);
 });
 </script>
@@ -1149,8 +1267,14 @@ onUnmounted(() => {
                                     class="draft-box"
                                     @click="populateFromDraft(draft)"
                                 >
-                                    <div v-if="draft.image" class="draft-box-thumb">
-                                        <img :src="draft.image" :alt="draft.title || 'Draft cover'" loading="lazy" decoding="async">
+                                    <div v-if="draft.image && !brokenDraftImages[draft.id]" class="draft-box-thumb">
+                                        <img
+                                            :src="draft.image"
+                                            :alt="draft.title || 'Draft cover'"
+                                            loading="lazy"
+                                            decoding="async"
+                                            @error="markDraftImageBroken(draft.id)"
+                                        >
                                     </div>
                                     <div class="draft-box-content">
                                         <div class="draft-box-meta">
@@ -1209,6 +1333,51 @@ onUnmounted(() => {
                 </template>
             </div>
         </main>
+
+        <teleport to="body">
+            <div
+                v-if="unsavedPromptOpen"
+                class="global-modal-overlay"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="unsaved-draft-modal-title"
+                @click.self="resolveUnsavedPrompt('cancel')"
+            >
+                <div class="global-modal-card unsaved-draft-modal-card">
+                    <button
+                        type="button"
+                        class="logout-modal-close-btn unsaved-draft-close-btn"
+                        aria-label="Stay on editor"
+                        @click="resolveUnsavedPrompt('cancel')"
+                    >
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                    <div class="global-modal-icon-badge maroon">
+                        <i class="fa-regular fa-floppy-disk"></i>
+                    </div>
+                    <h3 id="unsaved-draft-modal-title" class="global-modal-title">Save Draft First?</h3>
+                    <p class="global-modal-message">
+                        You have unsaved work. Do you want to save it as a draft before leaving?
+                    </p>
+                    <div class="global-modal-actions unsaved-draft-modal-actions">
+                        <button
+                            type="button"
+                            class="btn-modal-cancel"
+                            @click="resolveUnsavedPrompt('discard')"
+                        >
+                            Discard
+                        </button>
+                        <button
+                            type="button"
+                            class="btn-modal-confirm maroon"
+                            @click="resolveUnsavedPrompt('save')"
+                        >
+                            Save Draft
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </teleport>
     </PortalLayout>
 </template>
 
@@ -1249,5 +1418,26 @@ onUnmounted(() => {
 .draft-remarks-banner strong {
     margin-right: 6px;
     color: #92400e;
+}
+
+.unsaved-draft-modal-card {
+    position: relative;
+    max-width: 420px;
+}
+
+.unsaved-draft-close-btn {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+}
+
+.unsaved-draft-modal-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+}
+
+.unsaved-draft-modal-actions button {
+    flex: 1 1 0;
 }
 </style>

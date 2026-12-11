@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import PublicLayout from '../../layouts/PublicLayout.vue';
 import PublicGoBackBar from '../../components/PublicGoBackBar.vue';
 import LensDropdown from '../../components/LensDropdown.vue';
+import MobileFilterPopover from '../../components/MobileFilterPopover.vue';
 import { getPublicTransparency } from '../../services/api.js';
 import { resolveGoogleDocLinks } from '../../utils/googleDocs.js';
 
@@ -109,27 +110,44 @@ onUnmounted(() => {
                 </h1>
 
                 <div class="flex flex-row items-center gap-2 w-full lg:w-auto shrink-0">
-                    <div class="relative flex-1 min-w-0 sm:w-64 sm:flex-none">
-                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-xs pointer-events-none" aria-hidden="true"></i>
+                    <div class="relative flex flex-1 min-w-0 md:w-64 md:flex-none items-center gap-2 bg-white border border-stone-200 rounded-lg pl-3 pr-1 md:pr-2.5 h-10 focus-within:border-[#571525] transition-colors">
+                        <i class="fa-solid fa-magnifying-glass text-stone-400 text-xs shrink-0 pointer-events-none" aria-hidden="true"></i>
                         <input
                             v-model="searchQuery"
                             type="text"
                             placeholder="Search reports..."
                             aria-label="Search financial reports"
-                            class="w-full h-10 pl-8 pr-7 text-xs sm:text-sm text-stone-900 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-[#571525] transition-colors"
+                            class="flex-1 min-w-0 h-full text-xs sm:text-sm text-stone-900 bg-transparent border-0 focus:outline-none"
                         />
                         <button
                             v-if="searchQuery"
                             type="button"
                             aria-label="Clear search"
-                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 cursor-pointer"
+                            class="text-stone-400 hover:text-stone-700 cursor-pointer shrink-0 px-1"
                             @click="searchQuery = ''"
                         >
                             <i class="fa-solid fa-xmark text-xs" aria-hidden="true"></i>
                         </button>
+
+                        <MobileFilterPopover
+                            title="Filter by School Year"
+                            aria-label="Filter financial reports by School Year"
+                            :active="selectedSchoolYear !== 'all'"
+                            @reset="selectedSchoolYear = 'all'"
+                        >
+                            <div class="mfilter-field">
+                                <label>School Year</label>
+                                <LensDropdown
+                                    v-model="selectedSchoolYear"
+                                    :options="schoolYearDropdownOptions"
+                                    placeholder="All School Years"
+                                    aria-label="Filter by School Year"
+                                />
+                            </div>
+                        </MobileFilterPopover>
                     </div>
 
-                    <div class="w-[152px] sm:w-52 shrink-0">
+                    <div class="hidden md:block w-52 shrink-0">
                         <LensDropdown
                             v-model="selectedSchoolYear"
                             :options="schoolYearDropdownOptions"

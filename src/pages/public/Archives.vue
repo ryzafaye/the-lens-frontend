@@ -354,39 +354,45 @@ onUnmounted(() => {
 
                 <!-- Archived Articles Grid -->
                 <template v-else>
-                    <div id="archive-articles" class="grid grid-cols-1 md:grid-cols-2 gap-3.5 md:gap-x-8 md:gap-y-8">
-                        <article v-for="article in articles" :key="article.id" class="archive-item p-3 sm:p-4 rounded-xl border border-stone-100 hover:border-stone-200 hover:shadow-sm transition-all bg-white" :class="{ 'no-image': !hasArticleImage(article.imageUrl) }" :data-article-id="article.id">
-                            <router-link v-if="hasArticleImage(article.imageUrl)" :to="'/article/' + (article.slug || article.id)" class="archive-image-trigger rounded-lg overflow-hidden bg-stone-100" :aria-label="'Read article: ' + article.title">
-                                <div class="article-image archive-image w-full h-full">
-                                    <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 600 })" :alt="article.title" class="w-full h-full object-cover hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async">
+                    <div id="archive-articles" class="grid grid-cols-1 md:grid-cols-2 gap-3.5 md:gap-5">
+                        <article v-for="article in articles" :key="article.id" class="archive-item !mb-0" :class="{ 'no-image': !hasArticleImage(article.imageUrl) }" :data-article-id="article.id">
+                            <router-link v-if="hasArticleImage(article.imageUrl)" :to="'/article/' + (article.slug || article.id)" class="archive-image-trigger article-clickable" :aria-label="'Read article: ' + article.title">
+                                <div class="article-image archive-image">
+                                    <img :src="optimizeCloudinaryUrl(article.imageUrl, { width: 800 })" :alt="article.title" loading="lazy" decoding="async">
                                 </div>
                             </router-link>
-                            <div class="archive-item-copy flex flex-col justify-between flex-grow min-w-0">
-                                <div>
-                                    <div class="flex items-start justify-between gap-2 mb-1">
-                                        <div class="article-meta !m-0 text-xs text-stone-500">
-                                            <span class="article-category-label font-bold text-wine">{{ formatPublicCategory(article.category, 'The Lens') }}</span>
-                                            <span class="article-meta-separator" aria-hidden="true">·</span>
-                                            <time>{{ article.publishedAt }}</time>
-                                        </div>
-                                        <FavoriteButton :article="article" compact />
+                            <div class="archive-item-copy">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="article-meta">
+                                        <span class="article-category-label">{{ formatPublicCategory(article.category, 'The Lens') }}</span>
+                                        <span class="article-meta-separator" aria-hidden="true">·</span>
+                                        <time>{{ article.publishedAt }}</time>
                                     </div>
-                                    <h3 class="font-display font-bold text-stone-900 line-clamp-2 mb-2">
-                                        <router-link :to="'/article/' + (article.slug || article.id)" class="article-title-button">
-                                            {{ article.title }}
-                                        </router-link>
-                                    </h3>
+                                    <FavoriteButton :article="article" compact />
                                 </div>
-                                <div>
-                                    <ArticleByline :article="article" extra-class="mb-2" />
-                                    <div class="article-stats flex items-center gap-4 text-[11px] text-[#7c6d73] font-bold">
-                                        <span class="article-like-count" :title="Number(article.likes || 0) === 1 ? '1 like' : `${Number(article.likes || 0).toLocaleString()} likes`"><i class="fa-regular fa-heart mr-1"></i> {{ Number(article.likes || 0).toLocaleString() }}</span>
-                                        <span class="article-view-count" :title="Number(article.views || 0) === 1 ? '1 view' : `${Number(article.views || 0).toLocaleString()} views`"><i class="fa-regular fa-eye mr-1"></i> {{ Number(article.views || 0).toLocaleString() }}</span>
-                                        <button type="button" class="article-share-button" :title="Number(article.shares || 0) === 1 ? '1 share — Copy article link' : `${Number(article.shares || 0).toLocaleString()} shares — Copy article link`" @click="handleShare(article, $event)">
-                                            <i class="fa-solid fa-share-nodes mr-1"></i> {{ Number(article.shares || 0).toLocaleString() }}
-                                        </button>
-                                        <span class="article-favorite-count" :title="Number(article.favorites || 0) === 1 ? '1 favorite' : `${Number(article.favorites || 0).toLocaleString()} favorites`"><i class="fa-regular fa-bookmark mr-1"></i> {{ Number(article.favorites || 0).toLocaleString() }}</span>
-                                    </div>
+                                <h3 class="category-list-title archive-item-title">
+                                    <router-link :to="'/article/' + (article.slug || article.id)" class="article-title-button">
+                                        {{ article.title }}
+                                    </router-link>
+                                </h3>
+                                <ArticleByline :article="article" />
+                                <div class="article-stats" aria-label="Article engagement">
+                                    <span class="article-like-count" :title="Number(article.likes || 0) === 1 ? '1 like' : `${Number(article.likes || 0).toLocaleString()} likes`">
+                                        <i class="fa-regular fa-heart" aria-hidden="true"></i>
+                                        <span>{{ Number(article.likes || 0).toLocaleString() }}</span>
+                                    </span>
+                                    <span class="article-view-count" :title="Number(article.views || 0) === 1 ? '1 view' : `${Number(article.views || 0).toLocaleString()} views`">
+                                        <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                                        <span>{{ Number(article.views || 0).toLocaleString() }}</span>
+                                    </span>
+                                    <button type="button" class="article-share-button" :title="Number(article.shares || 0) === 1 ? '1 share — Copy article link' : `${Number(article.shares || 0).toLocaleString()} shares — Copy article link`" @click="handleShare(article, $event)">
+                                        <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+                                        <span>{{ Number(article.shares || 0).toLocaleString() }}</span>
+                                    </button>
+                                    <span class="article-favorite-count" :title="Number(article.favorites || 0) === 1 ? '1 favorite' : `${Number(article.favorites || 0).toLocaleString()} favorites`">
+                                        <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
+                                        <span>{{ Number(article.favorites || 0).toLocaleString() }}</span>
+                                    </span>
                                 </div>
                             </div>
                         </article>

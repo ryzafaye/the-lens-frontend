@@ -3,6 +3,8 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import PortalLayout from '../../layouts/PortalLayout.vue';
 import StafferArticleModals from '../../components/StafferArticleModals.vue';
+import LensDropdown from '../../components/LensDropdown.vue';
+import MobileFilterPopover from '../../components/MobileFilterPopover.vue';
 import { getStafferSubmissions, deleteStafferDraft } from '../../services/api.js';
 import { currentUser } from '../../stores/auth.js';
 import { optimizeCloudinaryUrl } from '../../utils/image.js';
@@ -19,6 +21,12 @@ const categories = ref([]);
 const activeTab = ref('all');
 const searchQuery = ref('');
 const currentSort = ref('newest');
+const sortOptions = [
+    { value: 'newest', label: 'Newest' },
+    { value: 'oldest', label: 'Oldest' },
+    { value: 'popular', label: 'Most Viewed' },
+    { value: 'az', label: 'A–Z' },
+];
 
 const isViewerOpen = ref(false);
 const activeArticle = ref(null);
@@ -392,6 +400,24 @@ onUnmounted(() => {
                     >
                         <i class="fa-solid fa-xmark"></i>
                     </button>
+
+                    <MobileFilterPopover
+                        title="Sort Articles"
+                        aria-label="Sort my articles"
+                        :active="currentSort !== 'newest'"
+                        @reset="currentSort = 'newest'"
+                    >
+                        <div class="mfilter-field">
+                            <label>Sort by</label>
+                            <LensDropdown
+                                v-model="currentSort"
+                                :options="sortOptions"
+                                placeholder="Newest"
+                                :searchable="false"
+                                aria-label="Sort my articles"
+                            />
+                        </div>
+                    </MobileFilterPopover>
                 </div>
 
                 <div class="review-sort-container">
@@ -432,6 +458,7 @@ onUnmounted(() => {
                     v-for="art in filteredArticles"
                     :key="art.id"
                     class="writer-article-card manage-article-card"
+                    :class="{ 'no-cover': !art.image || brokenImages[art.id] }"
                     tabindex="0"
                     role="button"
                     :aria-label="'View article: ' + art.title"
@@ -1295,6 +1322,48 @@ onUnmounted(() => {
 }
 
 @media (max-width: 768px) {
+    .manage-toolbar {
+        margin-bottom: 14px;
+    }
+
+    .manage-search-shell {
+        width: 100%;
+        background-color: #ffffff;
+        border: 1.5px solid #d0d5dd;
+        border-radius: 10px;
+        padding: 0 4px 0 12px;
+        gap: 8px;
+        box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+    }
+
+    .manage-search-shell:focus-within {
+        border-color: var(--sidebar-maroon, #5c0a18);
+        box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.08);
+    }
+
+    .manage-search-shell .search-leading-icon {
+        position: static;
+        flex-shrink: 0;
+    }
+
+    .manage-search-input {
+        flex: 1 1 auto;
+        min-width: 0;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 10px 0 !important;
+        background: transparent !important;
+    }
+
+    .clear-search-icon {
+        position: static;
+        flex-shrink: 0;
+    }
+
+    .review-sort-container {
+        display: none !important;
+    }
+
     .writer-article-card {
         padding: 14px;
         gap: 12px;
@@ -1306,6 +1375,11 @@ onUnmounted(() => {
         height: 108px;
     }
 
+    .card-thumb.is-blank,
+    .writer-article-card.no-cover .card-thumb {
+        display: none !important;
+    }
+
     .card-info {
         min-width: 0;
         flex: 1 1 0;
@@ -1314,9 +1388,20 @@ onUnmounted(() => {
         min-height: 108px;
     }
 
+    .writer-article-card.no-cover .card-info {
+        min-height: 0;
+    }
+
     .card-top-badges {
-        gap: 5px 7px;
+        gap: 4px 7px;
         margin-bottom: 5px;
+    }
+
+    .card-top-badges .card-date-inline {
+        flex-basis: 100%;
+        width: 100%;
+        order: 10;
+        font-size: 0.72rem;
     }
 
     .card-headline {

@@ -2,6 +2,8 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import PortalLayout from '../layouts/PortalLayout.vue';
+import LensDropdown from './LensDropdown.vue';
+import MobileFilterPopover from './MobileFilterPopover.vue';
 import { getOfficerActivityLogs } from '../services/api.js';
 import { optimizeCloudinaryUrl } from '../utils/image.js';
 import {
@@ -43,6 +45,13 @@ const activities = ref([]);
 const searchQuery = ref('');
 const dateFilter = ref('all');
 const specificDate = ref('');
+const dateFilterOptions = [
+    { value: 'all', label: 'All Dates' },
+    { value: 'today', label: 'Today' },
+    { value: '7days', label: 'Past 7 Days' },
+    { value: '30days', label: 'Past 30 Days' },
+    { value: 'specific', label: 'Specific Date' },
+];
 
 // Helper accessors supporting normalized user/role and formatted timeline payloads
 function getCauser(item) {
@@ -259,6 +268,34 @@ onMounted(() => {
                         >
                             <i class="fa-solid fa-xmark"></i>
                         </button>
+
+                        <MobileFilterPopover
+                            title="Filter by Date"
+                            aria-label="Filter activity logs by date"
+                            :active="dateFilter !== 'all'"
+                            @reset="dateFilter = 'all'; specificDate = ''"
+                        >
+                            <div class="mfilter-field">
+                                <label>Date Range</label>
+                                <LensDropdown
+                                    v-model="dateFilter"
+                                    :options="dateFilterOptions"
+                                    placeholder="All Dates"
+                                    :searchable="false"
+                                    aria-label="Filter by time range"
+                                />
+                            </div>
+                            <div v-if="dateFilter === 'specific'" class="mfilter-field">
+                                <label for="mobile-specific-date-picker">Specific Date</label>
+                                <input
+                                    type="date"
+                                    id="mobile-specific-date-picker"
+                                    v-model="specificDate"
+                                    class="specific-date-input"
+                                    aria-label="Choose specific date"
+                                >
+                            </div>
+                        </MobileFilterPopover>
                     </div>
 
                     <div class="activity-date-controls">

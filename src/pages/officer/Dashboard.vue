@@ -16,7 +16,7 @@ import {
 import { setOfficerPendingSubmissionsCount } from '../../composables/useSidebarPendingCounts.js';
 import { formatActivityStatement, formatPhilippineDateTime } from '../../utils/activityGrammar.js';
 import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml, formatReadingTime } from '../../utils/articleContent.js';
-import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor } from '../../utils/richEditor.js';
+import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../../utils/richEditor.js';
 import { resolveUserAvatar } from '../../utils/image.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
 import { getRolePermissions } from '../../utils/permissions.js';
@@ -748,9 +748,16 @@ onUnmounted(() => {
                                         <span class="pending-cat">{{ formatCategoryBadge(sub.category) }}</span>
                                         <span class="meta-sep">&bull;</span>
                                         <span class="status-pill-pending">Pending</span>
+                                        <span class="pending-date-mobile">
+                                            <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                            {{ sub.date }}
+                                        </span>
                                     </div>
                                     <strong class="pending-title" :title="sub.title">{{ sub.title }}</strong>
-                                    <span class="pending-meta">{{ sub.author }} &bull; {{ sub.date }}</span>
+                                    <span class="pending-meta">
+                                        <span>{{ sub.author }}</span>
+                                        <span class="pending-meta-date-desktop"> &bull; {{ sub.date }}</span>
+                                    </span>
                                 </div>
 
                                 <div class="pending-shortcuts" @click.stop>
@@ -911,7 +918,7 @@ onUnmounted(() => {
                                     <span class="status-pill-pending">Pending Review</span>
                                 </template>
                                 <span v-else class="status-badge state-published">Published</span>
-                                <span class="card-date-inline">
+                                <span class="card-date-inline viewer-top-date-desktop">
                                     <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                     {{ activeArticle.date }}
                                 </span>
@@ -927,17 +934,31 @@ onUnmounted(() => {
                             </div>
                         </div>
                         <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
-                        <div class="viewer-meta-line">
+                        <div class="viewer-meta-line viewer-byline-meta">
                             <span class="ranked-author-maroon">
-                                <i class="fa-solid fa-pen-nib"></i> {{ activeArticle.author }}
+                                <i class="fa-solid fa-pen-nib"></i> By {{ activeArticle.author }}
                             </span>
                             <template v-if="activeContext !== 'pending'">
-                                <span class="meta-sep">&bull;</span>
-                                <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ formatCount(activeArticle.views) }}</span>
-                                <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ formatCount(activeArticle.likes) }}</span>
-                                <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ formatCount(activeArticle.shares) }}</span>
-                                <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ formatCount(activeArticle.favorites) }}</span>
+                                <span class="meta-sep viewer-desktop-sep">&bull;</span>
+                                <div class="viewer-date-stats-row">
+                                    <span class="card-date-inline viewer-sub-date-mobile">
+                                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                        {{ activeArticle.date }}
+                                    </span>
+                                    <div class="viewer-stats-inline">
+                                        <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ formatCount(activeArticle.views) }}</span>
+                                        <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ formatCount(activeArticle.likes) }}</span>
+                                        <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ formatCount(activeArticle.shares) }}</span>
+                                        <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ formatCount(activeArticle.favorites) }}</span>
+                                    </div>
+                                </div>
                             </template>
+                            <div v-else class="viewer-date-stats-row viewer-date-only-mobile">
+                                <span class="card-date-inline viewer-sub-date-mobile">
+                                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                    {{ activeArticle.date }}
+                                </span>
+                            </div>
                         </div>
                     </div>
 
@@ -998,6 +1019,7 @@ onUnmounted(() => {
                                     class="edit-input edit-headline-input edit-autoresize"
                                     placeholder="Write headline..."
                                     @input="editForm.title = editForm.title.replace(/[\r\n]+/g, ' '); autoResizeEditField(editHeadlineRef, 46)"
+                                    @paste="(e) => handlePlainTextFieldPaste(e, editForm.title, (val) => { editForm.title = val; }, { singleLine: true, maxLength: 255, afterUpdate: () => autoResizeEditField(editHeadlineRef, 46) })"
                                 ></textarea>
                             </div>
 
@@ -1025,6 +1047,7 @@ onUnmounted(() => {
                                     class="edit-input edit-autoresize"
                                     placeholder="Brief summary..."
                                     @input="autoResizeEditField(editExcerptRef, 54)"
+                                    @paste="(e) => handlePlainTextFieldPaste(e, editForm.excerpt, (val) => { editForm.excerpt = val; }, { singleLine: false, maxLength: 255, afterUpdate: () => autoResizeEditField(editExcerptRef, 54) })"
                                 ></textarea>
                             </div>
 
@@ -2617,7 +2640,42 @@ onUnmounted(() => {
     right: auto !important;
 }
 
+.pending-date-mobile {
+    display: none;
+}
+
+.viewer-sub-date-mobile {
+    display: none;
+}
+
+.viewer-date-stats-row,
+.viewer-stats-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.viewer-date-stats-row.viewer-date-only-mobile {
+    display: none;
+}
+
 @media (max-width: 768px) {
+    .pending-date-mobile {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-basis: 100%;
+        width: 100%;
+        font-size: 0.70rem;
+        color: #667085;
+        font-weight: 500;
+    }
+
+    .pending-meta-date-desktop {
+        display: none;
+    }
+
     .modal-overlay.edit-modal-overlay,
     .modal-overlay.viewer-modal-overlay {
         padding: 0 !important;
@@ -2635,23 +2693,70 @@ onUnmounted(() => {
         box-shadow: none !important;
     }
 
+    .viewer-modal-card {
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
     .edit-modal-card .modal-head {
         padding: 16px 52px 14px 16px;
         flex-shrink: 0;
     }
 
     .viewer-modal-card .modal-head.viewer-modal-head {
+        position: static !important;
         padding: 16px;
         flex-shrink: 0;
+    }
+
+    .viewer-modal-card .viewer-top-date-desktop,
+    .viewer-modal-card .viewer-desktop-sep {
+        display: none !important;
+    }
+
+    .viewer-modal-card .viewer-byline-meta {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        width: 100%;
+    }
+
+    .viewer-modal-card .viewer-date-stats-row,
+    .viewer-modal-card .viewer-date-only-mobile {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+    .viewer-modal-card .viewer-sub-date-mobile {
+        display: inline-flex !important;
+        font-size: 0.75rem;
+    }
+
+    .viewer-modal-card .viewer-stats-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        margin-left: auto;
     }
 
     .viewer-modal-card .viewer-headline {
         font-size: 1.2rem;
     }
 
-    .edit-modal-card .modal-scroll-body,
-    .viewer-modal-card .modal-scroll-body {
+    .edit-modal-card .modal-scroll-body {
         flex: 1;
+        padding: 16px;
+    }
+
+    .viewer-modal-card .modal-scroll-body {
+        flex: 1 0 auto !important;
+        overflow: visible !important;
         padding: 16px;
     }
 

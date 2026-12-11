@@ -1143,6 +1143,31 @@ onMounted(() => {
     border-radius: 10px;
 }
 
+@media (max-width: 768px) {
+    .article-card-header {
+        align-items: flex-start;
+    }
+
+    .article-card-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+
+    .article-card-meta .meta-dot {
+        display: none;
+    }
+
+    .article-card-meta .article-card-date {
+        font-size: 0.72rem;
+    }
+
+    .article-card-thumb.is-blank,
+    .ranked-thumb.is-blank {
+        display: none !important;
+    }
+}
+
 @media (max-width: 640px) {
     .staffer-dashboard-container {
         gap: 18px !important;

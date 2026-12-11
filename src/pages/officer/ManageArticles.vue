@@ -17,7 +17,7 @@ import {
 } from '../../services/api.js';
 import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml, formatReadingTime } from '../../utils/articleContent.js';
 import { formatPublicCategory } from '../../utils/categoryFormat.js';
-import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor } from '../../utils/richEditor.js';
+import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../../utils/richEditor.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
 
 const route = useRoute();
@@ -28,6 +28,12 @@ const searchQuery = ref('');
 const selectedCategory = ref('All');
 const sortBy = ref('newest');
 const openMenuId = ref(null);
+const brokenImages = ref({});
+
+function markImageBroken(id) {
+    if (!id) return;
+    brokenImages.value = { ...brokenImages.value, [id]: true };
+}
 const isMobileFilterOpen = ref(false);
 const mobileFilterShellRef = ref(null);
 
@@ -50,7 +56,12 @@ function resetMobileFilters() {
 
 function handleDocumentClick(e) {
     closeMoreMenu();
-    if (isMobileFilterOpen.value && mobileFilterShellRef.value && !mobileFilterShellRef.value.contains(e.target)) {
+    if (
+        isMobileFilterOpen.value &&
+        mobileFilterShellRef.value &&
+        e.target?.isConnected !== false &&
+        !mobileFilterShellRef.value.contains(e.target)
+    ) {
         closeMobileFilter();
     }
 }
@@ -98,6 +109,18 @@ const categoriesList = ['All', 'News', 'Feature', 'Opinion', 'Science & Technolo
 const editCategoryOptions = computed(() =>
     categoriesList.filter((c) => c !== 'All').map((c) => ({ value: c, label: c }))
 );
+const mobileCategoryFilterOptions = computed(() =>
+    categoriesList.map((cat) => ({
+        value: cat,
+        label: cat === 'All' ? 'All Categories' : formatPublicCategory(cat),
+    }))
+);
+const mobileSortFilterOptions = [
+    { value: 'newest', label: 'Newest' },
+    { value: 'oldest', label: 'Oldest' },
+    { value: 'popular', label: 'Most Viewed' },
+    { value: 'az', label: 'Title A-Z' },
+];
 
 const tabCounts = computed(() => ({
     published: articles.value.filter(a => a.tab === 'published').length,
@@ -449,17 +472,18 @@ onUnmounted(() => {
                     <i class="fa-solid fa-magnifying-glass search-icon-lead" aria-hidden="true"></i>
                     <input v-model="searchQuery" type="text" placeholder="Search by headline, author, or keyword..." aria-label="Search articles">
 
-                    <!-- Mobile Sort & Filter Button (inside search bar) -->
+                    <!-- Mobile Sort & Filter Button (inside search bar, icon-only) -->
                     <button
                         type="button"
                         class="mobile-sort-filter-btn"
                         :class="{ 'has-active-filters': hasActiveMobileFilters }"
                         :aria-expanded="isMobileFilterOpen"
                         aria-controls="manage-mobile-filter-dropdown"
+                        aria-label="Sort and filter articles"
+                        title="Sort &amp; Filter"
                         @click.stop="toggleMobileFilter"
                     >
                         <i class="fa-solid fa-sliders" aria-hidden="true"></i>
-                        <span>Sort &amp; Filter</span>
                         <span v-if="hasActiveMobileFilters" class="mobile-filter-active-dot" aria-hidden="true"></span>
                         <i class="fa-solid fa-chevron-down mobile-filter-chevron" :class="{ open: isMobileFilterOpen }" aria-hidden="true"></i>
                     </button>
@@ -479,19 +503,24 @@ onUnmounted(() => {
                         </div>
                         <div class="mobile-filter-fields">
                             <div class="mobile-filter-field">
-                                <label for="manage-mobile-category">Category</label>
-                                <select id="manage-mobile-category" v-model="selectedCategory" class="manage-select mobile-panel-select">
-                                    <option v-for="cat in categoriesList" :key="cat" :value="cat">{{ cat === 'All' ? 'All Categories' : formatPublicCategory(cat) }}</option>
-                                </select>
+                                <label>Category</label>
+                                <LensDropdown
+                                    v-model="selectedCategory"
+                                    :options="mobileCategoryFilterOptions"
+                                    placeholder="All Categories"
+                                    :searchable="false"
+                                    aria-label="Filter by category"
+                                />
                             </div>
                             <div class="mobile-filter-field">
-                                <label for="manage-mobile-sort">Sort by</label>
-                                <select id="manage-mobile-sort" v-model="sortBy" class="manage-select mobile-panel-select">
-                                    <option value="newest">Newest</option>
-                                    <option value="oldest">Oldest</option>
-                                    <option value="popular">Most Viewed</option>
-                                    <option value="az">Title A-Z</option>
-                                </select>
+                                <label>Sort by</label>
+                                <LensDropdown
+                                    v-model="sortBy"
+                                    :options="mobileSortFilterOptions"
+                                    placeholder="Newest"
+                                    :searchable="false"
+                                    aria-label="Sort articles"
+                                />
                             </div>
                         </div>
                         <div class="mobile-filter-foot">
@@ -533,7 +562,15 @@ onUnmounted(() => {
             </div>
 
             <div v-else class="manage-articles-list">
-                <article v-for="art in filteredArticles" :key="art.id" class="manage-article-card" :class="{ 'has-top-tools': art.tab === 'published' }">
+                <article
+                    v-for="art in filteredArticles"
+                    :key="art.id"
+                    class="manage-article-card"
+                    :class="{
+                        'has-top-tools': art.tab === 'published',
+                        'no-cover': !art.image || brokenImages[art.id],
+                    }"
+                >
                     <!-- Upper-Right Top Headline Star Toggle (Published only) -->
                     <button
                         v-if="art.tab === 'published'"
@@ -547,8 +584,15 @@ onUnmounted(() => {
                         <i :class="art.isFeatured ? 'fa-solid fa-star' : 'fa-regular fa-star'"></i>
                     </button>
 
-                    <div class="card-thumb" :class="{ 'is-blank': !art.image }" @click="openViewer(art)">
-                        <img v-if="art.image" :src="art.image" :alt="art.title" loading="lazy" decoding="async">
+                    <div class="card-thumb" :class="{ 'is-blank': !art.image || brokenImages[art.id] }" @click="openViewer(art)">
+                        <img
+                            v-if="art.image && !brokenImages[art.id]"
+                            :src="art.image"
+                            :alt="art.title"
+                            loading="lazy"
+                            decoding="async"
+                            @error="markImageBroken(art.id)"
+                        >
                         <span class="status-badge card-thumb-status-mobile" :class="`state-${art.tab}`">{{ art.status }}</span>
                     </div>
 
@@ -687,7 +731,7 @@ onUnmounted(() => {
                             <div class="card-top-badges viewer-top-badges">
                                 <span class="cat-badge">{{ activeArticle.category }}</span>
                                 <span class="status-badge" :class="`state-${activeArticle.tab}`">{{ activeArticle.status }}</span>
-                                <span class="card-date-inline">
+                                <span class="card-date-inline viewer-top-date-desktop">
                                     <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                     {{ activeArticle.date }}
                                 </span>
@@ -703,16 +747,32 @@ onUnmounted(() => {
                             </div>
                         </div>
                         <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
-                        <div class="card-meta-line" style="margin-top: 12px;">
+                        <div class="card-meta-line viewer-byline-meta" style="margin-top: 12px;">
                             <span class="card-author-maroon">
                                 <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
                                 <span>By {{ activeArticle.author }}</span>
                             </span>
-                            <span class="meta-sep">&bull;</span>
-                            <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ activeArticle.views ?? 0 }}</span>
-                            <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ activeArticle.likes ?? 0 }}</span>
-                            <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ activeArticle.shares ?? 0 }}</span>
-                            <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ activeArticle.favorites ?? 0 }}</span>
+                            <template v-if="activeArticle.tab === 'published'">
+                                <span class="meta-sep viewer-desktop-sep">&bull;</span>
+                                <div class="viewer-date-stats-row">
+                                    <span class="card-date-inline viewer-sub-date-mobile">
+                                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                        {{ activeArticle.date }}
+                                    </span>
+                                    <div class="viewer-stats-inline">
+                                        <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ activeArticle.views ?? 0 }}</span>
+                                        <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ activeArticle.likes ?? 0 }}</span>
+                                        <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ activeArticle.shares ?? 0 }}</span>
+                                        <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ activeArticle.favorites ?? 0 }}</span>
+                                    </div>
+                                </div>
+                            </template>
+                            <div v-else class="viewer-date-stats-row viewer-date-only-mobile">
+                                <span class="card-date-inline viewer-sub-date-mobile">
+                                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                    {{ activeArticle.date }}
+                                </span>
+                            </div>
                         </div>
                     </div>
                     <div class="modal-scroll-body viewer-scroll-body">
@@ -752,6 +812,7 @@ onUnmounted(() => {
                                     class="edit-input edit-headline-input edit-autoresize"
                                     placeholder="Write your headline here..."
                                     @input="editForm.title = editForm.title.replace(/[\r\n]+/g, ' '); autoResizeEditField(editHeadlineRef, 46)"
+                                    @paste="(e) => handlePlainTextFieldPaste(e, editForm.title, (val) => { editForm.title = val; }, { singleLine: true, maxLength: 255, afterUpdate: () => autoResizeEditField(editHeadlineRef, 46) })"
                                 ></textarea>
                             </div>
 
@@ -781,6 +842,7 @@ onUnmounted(() => {
                                     class="edit-input edit-autoresize"
                                     placeholder="Write a brief excerpt or teaser..."
                                     @input="autoResizeEditField(editExcerptRef, 54)"
+                                    @paste="(e) => handlePlainTextFieldPaste(e, editForm.excerpt, (val) => { editForm.excerpt = val; }, { singleLine: false, maxLength: 255, afterUpdate: () => autoResizeEditField(editExcerptRef, 54) })"
                                 ></textarea>
                             </div>
 
@@ -1218,6 +1280,11 @@ onUnmounted(() => {
 .viewer-html-body :deep(:is(h1, h2, h3, h4)),
 .viewer-html-body :deep(:is(h1, h2, h3, h4) *) { font-family: 'Merriweather', Georgia, serif !important; color: #101828 !important; }
 
+.viewer-sub-date-mobile { display: none; }
+.viewer-date-stats-row { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.viewer-date-stats-row.viewer-date-only-mobile { display: none; }
+.viewer-stats-inline { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
 @media (max-width: 768px) {
     .manage-article-card {
         padding: 14px;
@@ -1239,6 +1306,11 @@ onUnmounted(() => {
         height: 128px;
     }
 
+    .manage-article-card .card-thumb.is-blank,
+    .manage-article-card.no-cover .card-thumb {
+        display: none !important;
+    }
+
     .manage-article-card .card-thumb-status-mobile {
         display: inline-flex;
         align-items: center;
@@ -1256,12 +1328,20 @@ onUnmounted(() => {
         display: none;
     }
 
+    .manage-article-card.no-cover .card-status-desktop {
+        display: inline-flex;
+    }
+
     .manage-article-card .card-info {
         min-width: 0;
         flex: 1 1 0;
         display: flex;
         flex-direction: column;
         min-height: 128px;
+    }
+
+    .manage-article-card.no-cover .card-info {
+        min-height: 0;
     }
 
     .manage-article-card .cat-label-desktop {
@@ -1273,8 +1353,15 @@ onUnmounted(() => {
     }
 
     .manage-article-card .card-top-badges {
-        gap: 5px 7px;
+        gap: 4px 7px;
         margin-bottom: 6px;
+    }
+
+    .manage-article-card .card-top-badges .card-date-inline {
+        flex-basis: 100%;
+        width: 100%;
+        order: 10;
+        font-size: 0.72rem;
     }
 
     .manage-article-card .card-headline {
@@ -1363,21 +1450,67 @@ onUnmounted(() => {
         box-shadow: none !important;
     }
 
+    .viewer-modal-card {
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
     .edit-modal-card .modal-head {
         padding: 16px 52px 14px 16px;
         flex-shrink: 0;
     }
 
     .viewer-modal-card .modal-head.viewer-modal-head {
+        position: static !important;
         padding: 16px;
         flex-shrink: 0;
+    }
+
+    .viewer-modal-card .viewer-top-date-desktop,
+    .viewer-modal-card .viewer-desktop-sep {
+        display: none !important;
+    }
+
+    .viewer-modal-card .viewer-byline-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        width: 100%;
+    }
+
+    .viewer-modal-card .viewer-date-stats-row,
+    .viewer-modal-card .viewer-date-only-mobile {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+    .viewer-modal-card .viewer-sub-date-mobile {
+        display: inline-flex !important;
+        font-size: 0.75rem;
+    }
+
+    .viewer-modal-card .viewer-stats-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        margin-left: auto;
     }
 
     .viewer-modal-card .viewer-headline {
         font-size: 1.2rem;
     }
 
-    .viewer-modal-card .modal-scroll-body,
+    .viewer-modal-card .modal-scroll-body {
+        flex: 1 0 auto !important;
+        overflow: visible !important;
+        padding: 16px;
+    }
+
     .edit-modal-card .modal-scroll-body {
         flex: 1;
         padding: 16px;

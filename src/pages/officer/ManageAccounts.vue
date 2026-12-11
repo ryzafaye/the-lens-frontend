@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import PortalLayout from '../../layouts/PortalLayout.vue';
 import LensDropdown from '../../components/LensDropdown.vue';
+import MobileFilterPopover from '../../components/MobileFilterPopover.vue';
 import {
     getOfficerAccounts,
     createOfficerAccount,
@@ -29,6 +30,11 @@ const officers = ref([]);
 const roles = ref([]);
 const searchQuery = ref('');
 const statusFilter = ref('all');
+const statusFilterOptions = [
+    { value: 'all', label: 'All Accounts' },
+    { value: 'active', label: 'Active Only' },
+    { value: 'deactivated', label: 'Deactivated Only' },
+];
 
 // Modals State
 const isAddModalOpen = ref(false);
@@ -471,6 +477,24 @@ onMounted(() => {
                             >
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
+
+                            <MobileFilterPopover
+                                title="Filter Accounts"
+                                aria-label="Filter accounts by status"
+                                :active="statusFilter !== 'all'"
+                                @reset="statusFilter = 'all'"
+                            >
+                                <div class="mfilter-field">
+                                    <label>Account Status</label>
+                                    <LensDropdown
+                                        v-model="statusFilter"
+                                        :options="statusFilterOptions"
+                                        placeholder="All Accounts"
+                                        :searchable="false"
+                                        aria-label="Filter by account status"
+                                    />
+                                </div>
+                            </MobileFilterPopover>
                         </div>
 
                         <!-- Status Filter Dropdown -->

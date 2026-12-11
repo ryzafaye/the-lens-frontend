@@ -1231,6 +1231,18 @@
         min-width: 0;
     }
 
+    .draft-box-meta {
+        gap: 4px 7px;
+        margin-bottom: 4px;
+    }
+
+    .draft-box-meta .draft-box-date {
+        flex-basis: 100%;
+        width: 100%;
+        order: 10;
+        font-size: 0.72rem;
+    }
+
     .draft-box-actions {
         flex-basis: 100%;
         width: 100%;

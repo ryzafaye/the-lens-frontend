@@ -1,6 +1,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import PortalLayout from '../../layouts/PortalLayout.vue';
+import LensDropdown from '../../components/LensDropdown.vue';
+import MobileFilterPopover from '../../components/MobileFilterPopover.vue';
 import {
     getOfficerTransparency,
     createOfficerTransparency,
@@ -28,6 +30,10 @@ const isLoading = ref(true);
 const records = ref([]);
 const searchQuery = ref('');
 const selectedYearFilter = ref('all');
+const yearFilterDropdownOptions = computed(() => [
+    { value: 'all', label: 'All School Years' },
+    ...distinctSchoolYears.value.map((sy) => ({ value: sy, label: `S.Y. ${sy}` })),
+]);
 
 // Link / Edit Google Docs Modal state
 const showFormModal = ref(false);
@@ -344,6 +350,24 @@ onMounted(() => {
                             >
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
+
+                            <MobileFilterPopover
+                                title="Filter by School Year"
+                                aria-label="Filter transparency records by School Year"
+                                :active="selectedYearFilter !== 'all'"
+                                @reset="selectedYearFilter = 'all'"
+                            >
+                                <div class="mfilter-field">
+                                    <label>School Year</label>
+                                    <LensDropdown
+                                        v-model="selectedYearFilter"
+                                        :options="yearFilterDropdownOptions"
+                                        placeholder="All School Years"
+                                        :searchable="false"
+                                        aria-label="Filter by School Year"
+                                    />
+                                </div>
+                            </MobileFilterPopover>
                         </div>
 
                         <div class="transparency-filters-group">
@@ -354,9 +378,9 @@ onMounted(() => {
                                 </option>
                             </select>
 
-                            <button type="button" class="btn-secondary-white" @click="loadRecords" :disabled="isLoading">
+                            <button type="button" class="btn-secondary-white transparency-refresh-btn" title="Refresh records" @click="loadRecords" :disabled="isLoading">
                                 <i class="fa-solid fa-rotate" :class="{ 'fa-spin': isLoading }"></i>
-                                Refresh
+                                <span class="transparency-refresh-label">Refresh</span>
                             </button>
                         </div>
                     </div>

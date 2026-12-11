@@ -64,12 +64,25 @@ const LETTERLIKE_ASCII_MAP = {
     '\u2134': 'o',
 };
 
+// Popular Facebook / Messenger "Small Caps" generator characters
+const SMALL_CAPS_ASCII_MAP = {
+    '\u1D00': 'a', '\u0299': 'b', '\u1D04': 'c', '\u1D05': 'd', '\u1D07': 'e',
+    '\uA730': 'f', '\u0262': 'g', '\u029C': 'h', '\u026A': 'i', '\u1D0A': 'j',
+    '\u1D0B': 'k', '\u029F': 'l', '\u1D0D': 'm', '\u0274': 'n', '\u1D0F': 'o',
+    '\u1D18': 'p', '\uA7AF': 'q', '\u0280': 'r', '\uA731': 's', '\u1D1B': 't',
+    '\u1D1C': 'u', '\u1D20': 'v', '\u1D21': 'w', '\u028F': 'y', '\u1D22': 'z',
+};
+
 export function normalizeMathematicalUnicode(str) {
     if (!str) return '';
     let out = '';
     for (const ch of String(str)) {
         if (LETTERLIKE_ASCII_MAP[ch]) {
             out += LETTERLIKE_ASCII_MAP[ch];
+            continue;
+        }
+        if (SMALL_CAPS_ASCII_MAP[ch]) {
+            out += SMALL_CAPS_ASCII_MAP[ch];
             continue;
         }
         const cp = ch.codePointAt(0);
@@ -84,6 +97,27 @@ export function normalizeMathematicalUnicode(str) {
             // 5 sets of 10 digits (0-9): Bold, Double-struck, Sans, Sans Bold, Monospace
             const digit = (cp - 0x1D7CE) % 10;
             out += String.fromCharCode(48 + digit);
+        } else if (cp >= 0xFF01 && cp <= 0xFF5E) {
+            // Fullwidth ASCII variants (e.g. ＡＢＣ１２３)
+            out += String.fromCharCode(cp - 0xFEE0);
+        } else if (cp === 0x3000) {
+            // Ideographic / fullwidth space
+            out += ' ';
+        } else if (cp >= 0x24B6 && cp <= 0x24CF) {
+            // Circled uppercase A-Z
+            out += String.fromCharCode(65 + (cp - 0x24B6));
+        } else if (cp >= 0x24D0 && cp <= 0x24E9) {
+            // Circled lowercase a-z
+            out += String.fromCharCode(97 + (cp - 0x24D0));
+        } else if (cp >= 0x1F130 && cp <= 0x1F149) {
+            // Squared Latin uppercase A-Z
+            out += String.fromCharCode(65 + (cp - 0x1F130));
+        } else if (cp >= 0x1F150 && cp <= 0x1F169) {
+            // Negative circled Latin uppercase A-Z
+            out += String.fromCharCode(65 + (cp - 0x1F150));
+        } else if (cp >= 0x1F170 && cp <= 0x1F189) {
+            // Negative squared Latin uppercase A-Z
+            out += String.fromCharCode(65 + (cp - 0x1F170));
         } else {
             out += ch;
         }
@@ -109,6 +143,56 @@ export function normalizePlainTextPaste(text, { singleLine = false } = {}) {
         .replace(/\r/g, '\n')
         .replace(/\n{3,}/g, '\n\n')
         .replace(/[ ]{2,}/g, ' ');
+}
+
+/**
+ * Drop-in @paste handler for plain-text <input> / <textarea> fields (Headline, Excerpt, etc.).
+ * Normalizes FB/Messenger fancy Unicode characters, preserves caret position, and respects maxLength.
+ */
+export function handlePlainTextFieldPaste(
+    e,
+    currentValue,
+    setValue,
+    { singleLine = false, maxLength = 255, afterUpdate = null } = {}
+) {
+    const clipboardData = e?.clipboardData || (typeof window !== 'undefined' ? window.clipboardData : null);
+    if (!clipboardData) return;
+    const rawText = clipboardData.getData('text/plain');
+    if (typeof rawText !== 'string' || !rawText.length) return;
+
+    e.preventDefault();
+    const cleanChunk = normalizePlainTextPaste(rawText, { singleLine });
+    const target = e.target;
+    const current = String(currentValue || '');
+    const start = typeof target?.selectionStart === 'number' ? target.selectionStart : current.length;
+    const end = typeof target?.selectionEnd === 'number' ? target.selectionEnd : current.length;
+
+    let nextVal = current.slice(0, start) + cleanChunk + current.slice(end);
+    if (singleLine) {
+        nextVal = nextVal.replace(/[\r\n]+/g, ' ');
+    }
+    if (maxLength && nextVal.length > maxLength) {
+        nextVal = nextVal.slice(0, maxLength);
+    }
+
+    setValue(nextVal);
+
+    const nextCaret = Math.min(start + cleanChunk.length, nextVal.length);
+    const restoreCaret = () => {
+        if (target && typeof target.setSelectionRange === 'function') {
+            try {
+                target.setSelectionRange(nextCaret, nextCaret);
+            } catch {
+                // Ignore if element lost focus
+            }
+        }
+        afterUpdate?.();
+    };
+    if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(restoreCaret);
+    } else {
+        setTimeout(restoreCaret, 0);
+    }
 }
 
 function escapePlainHtml(str) {
@@ -391,15 +475,15 @@ function promoteInlineTextStyles(rootEl) {
 export function stripForeignStylesInEditor(editorEl) {
     if (!editorEl) return false;
 
-    const hasMathUnicode = /[\uD835][\uDC00-\uDFFF]|[\u2102-\u2134]/.test(editorEl.textContent || '');
-    if (hasMathUnicode) {
+    const hasStylizedUnicode = /[\uD835][\uDC00-\uDFFF]|[\uD83C][\uDD30-\uDD89]|[\u2102-\u2134\u24B6-\u24E9\uFF01-\uFF5E\u3000\u1D00-\u1D22\u0262\u026A\u0274\u0280\u028F\u0299\u029C\u029F\uA730\uA731\uA7AF]/.test(editorEl.textContent || '');
+    if (hasStylizedUnicode) {
         normalizeTextNodesInElement(editorEl);
     }
 
     const needsCleanup = editorEl.querySelector(
         'span, font, mark, code, pre, kbd, samp, tt, small, big, [style], [class], [face], [size], [color], [bgcolor], [id], [align], [dir]'
     );
-    if (!needsCleanup) return hasMathUnicode;
+    if (!needsCleanup) return hasStylizedUnicode;
 
     // 1. Promote inline bold / italic / underline styles to <strong> / <em> / <u> first
     promoteInlineTextStyles(editorEl);

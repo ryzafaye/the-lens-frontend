@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify';
+import { normalizeMathematicalUnicode } from './richEditor.js';
 
 /**
  * Utility for normalizing and sanitizing article content across all viewers and roles.
@@ -84,7 +85,7 @@ function sanitizeInlineStyle(styleStr) {
 export function formatCleanArticleContent(rawContent) {
     if (!rawContent || typeof rawContent !== 'string') return '';
 
-    let content = decodeCorruptedHtmlEntities(String(rawContent).trim());
+    let content = normalizeMathematicalUnicode(decodeCorruptedHtmlEntities(String(rawContent).trim()));
 
     // Normalize Windows/Mac line endings
     content = content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
