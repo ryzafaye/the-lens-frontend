@@ -1221,8 +1221,8 @@ onUnmounted(() => {
     font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
 }
 
-:deep(.rich-editor-content :is(h1, h2, h3, h4)),
-:deep(.rich-editor-content :is(h1, h2, h3, h4) *) {
+:deep(.rich-editor-content :is(h1, h2, h3, h4, h5, h6)),
+:deep(.rich-editor-content :is(h1, h2, h3, h4, h5, h6) *) {
     font-family: 'Merriweather', Georgia, serif !important;
 }
 

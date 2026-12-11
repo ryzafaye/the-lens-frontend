@@ -16,6 +16,7 @@ import {
     destroyOfficerArticle,
 } from '../../services/api.js';
 import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml, formatReadingTime } from '../../utils/articleContent.js';
+import { formatPublicCategory } from '../../utils/categoryFormat.js';
 import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor } from '../../utils/richEditor.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
 
@@ -27,6 +28,38 @@ const searchQuery = ref('');
 const selectedCategory = ref('All');
 const sortBy = ref('newest');
 const openMenuId = ref(null);
+const isMobileFilterOpen = ref(false);
+const mobileFilterShellRef = ref(null);
+
+const hasActiveMobileFilters = computed(() =>
+    selectedCategory.value !== 'All' || sortBy.value !== 'newest'
+);
+
+function toggleMobileFilter() {
+    isMobileFilterOpen.value = !isMobileFilterOpen.value;
+}
+
+function closeMobileFilter() {
+    isMobileFilterOpen.value = false;
+}
+
+function resetMobileFilters() {
+    selectedCategory.value = 'All';
+    sortBy.value = 'newest';
+}
+
+function handleDocumentClick(e) {
+    closeMoreMenu();
+    if (isMobileFilterOpen.value && mobileFilterShellRef.value && !mobileFilterShellRef.value.contains(e.target)) {
+        closeMobileFilter();
+    }
+}
+
+function handleDocumentKeydown(e) {
+    if (e.key === 'Escape' && isMobileFilterOpen.value) {
+        closeMobileFilter();
+    }
+}
 
 function toggleMoreMenu(id) {
     openMenuId.value = openMenuId.value === id ? null : id;
@@ -370,13 +403,15 @@ async function toggleFeature(article) {
 onMounted(() => {
     loadArticles(true);
     if (typeof document !== 'undefined') {
-        document.addEventListener('click', closeMoreMenu);
+        document.addEventListener('click', handleDocumentClick);
+        document.addEventListener('keydown', handleDocumentKeydown);
     }
 });
 
 onUnmounted(() => {
     if (typeof document !== 'undefined') {
-        document.removeEventListener('click', closeMoreMenu);
+        document.removeEventListener('click', handleDocumentClick);
+        document.removeEventListener('keydown', handleDocumentKeydown);
     }
 });
 </script>
@@ -388,9 +423,9 @@ onUnmounted(() => {
                 <div class="page-title-section">
                     <div class="manage-header-row">
                         <h1 class="page-title">Manage Articles</h1>
-                        <router-link to="/officer/write" class="btn-write-cta">
-                            <i class="fa-solid fa-plus"></i>
-                            <span>Write / Publish</span>
+                        <router-link to="/officer/write" class="btn-write-cta" title="Write / Publish" aria-label="Write / Publish Article">
+                            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                            <span class="btn-write-cta-label">Write / Publish</span>
                         </router-link>
                     </div>
                 </div>
@@ -410,14 +445,76 @@ onUnmounted(() => {
 
             <!-- Controls Bar -->
             <div class="manage-controls-bar">
-                <div class="manage-search-box">
-                    <i class="fa-solid fa-magnifying-glass"></i>
-                    <input v-model="searchQuery" type="text" placeholder="Search by headline, author, or keyword...">
+                <div ref="mobileFilterShellRef" class="manage-search-box" :class="{ 'filter-open': isMobileFilterOpen }">
+                    <i class="fa-solid fa-magnifying-glass search-icon-lead" aria-hidden="true"></i>
+                    <input v-model="searchQuery" type="text" placeholder="Search by headline, author, or keyword..." aria-label="Search articles">
+
+                    <!-- Mobile Sort & Filter Button (inside search bar) -->
+                    <button
+                        type="button"
+                        class="mobile-sort-filter-btn"
+                        :class="{ 'has-active-filters': hasActiveMobileFilters }"
+                        :aria-expanded="isMobileFilterOpen"
+                        aria-controls="manage-mobile-filter-dropdown"
+                        @click.stop="toggleMobileFilter"
+                    >
+                        <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                        <span>Sort &amp; Filter</span>
+                        <span v-if="hasActiveMobileFilters" class="mobile-filter-active-dot" aria-hidden="true"></span>
+                        <i class="fa-solid fa-chevron-down mobile-filter-chevron" :class="{ open: isMobileFilterOpen }" aria-hidden="true"></i>
+                    </button>
+
+                    <!-- Mobile Sort & Filter Dropdown Panel -->
+                    <div
+                        v-if="isMobileFilterOpen"
+                        id="manage-mobile-filter-dropdown"
+                        class="mobile-filter-dropdown"
+                        @click.stop
+                    >
+                        <div class="mobile-filter-head">
+                            <span>Sort &amp; Filter</span>
+                            <button type="button" class="mobile-filter-close" aria-label="Close filters" @click="closeMobileFilter">
+                                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="mobile-filter-fields">
+                            <div class="mobile-filter-field">
+                                <label for="manage-mobile-category">Category</label>
+                                <select id="manage-mobile-category" v-model="selectedCategory" class="manage-select mobile-panel-select">
+                                    <option v-for="cat in categoriesList" :key="cat" :value="cat">{{ cat === 'All' ? 'All Categories' : formatPublicCategory(cat) }}</option>
+                                </select>
+                            </div>
+                            <div class="mobile-filter-field">
+                                <label for="manage-mobile-sort">Sort by</label>
+                                <select id="manage-mobile-sort" v-model="sortBy" class="manage-select mobile-panel-select">
+                                    <option value="newest">Newest</option>
+                                    <option value="oldest">Oldest</option>
+                                    <option value="popular">Most Viewed</option>
+                                    <option value="az">Title A-Z</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="mobile-filter-foot">
+                            <button
+                                type="button"
+                                class="mobile-filter-reset"
+                                :disabled="!hasActiveMobileFilters"
+                                @click="resetMobileFilters"
+                            >
+                                Reset
+                            </button>
+                            <button type="button" class="mobile-filter-done" @click="closeMobileFilter">
+                                Done
+                            </button>
+                        </div>
+                    </div>
                 </div>
-                <select v-model="selectedCategory" class="manage-select">
+
+                <!-- Desktop Category & Sort Selects -->
+                <select v-model="selectedCategory" class="manage-select desktop-manage-select" aria-label="Filter by category">
                     <option v-for="cat in categoriesList" :key="cat" :value="cat">{{ cat === 'All' ? 'All Categories' : cat }}</option>
                 </select>
-                <select v-model="sortBy" class="manage-select">
+                <select v-model="sortBy" class="manage-select desktop-manage-select" aria-label="Sort articles">
                     <option value="newest">Newest</option>
                     <option value="oldest">Oldest</option>
                     <option value="popular">Most Viewed</option>
@@ -452,41 +549,47 @@ onUnmounted(() => {
 
                     <div class="card-thumb" :class="{ 'is-blank': !art.image }" @click="openViewer(art)">
                         <img v-if="art.image" :src="art.image" :alt="art.title" loading="lazy" decoding="async">
+                        <span class="status-badge card-thumb-status-mobile" :class="`state-${art.tab}`">{{ art.status }}</span>
                     </div>
 
                     <div class="card-info" @click="openViewer(art)">
                         <div class="card-top-badges">
-                            <span class="cat-badge">{{ art.category }}</span>
-                            <span class="status-badge" :class="`state-${art.tab}`">{{ art.status }}</span>
+                            <span class="cat-badge">
+                                <span class="cat-label-desktop">{{ art.category }}</span>
+                                <span class="cat-label-mobile">{{ formatPublicCategory(art.category, 'General') }}</span>
+                            </span>
+                            <span class="status-badge card-status-desktop" :class="`state-${art.tab}`">{{ art.status }}</span>
                             <span class="card-date-inline">
                                 <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                 {{ art.date }}
                             </span>
                         </div>
-                        <h3 class="card-headline">{{ art.title }}</h3>
+                        <h3 class="card-headline" :title="art.title">{{ art.title }}</h3>
                         <p class="card-excerpt" v-if="art.excerpt">{{ art.excerpt }}</p>
                         <div class="card-meta-line">
-                            <span class="card-author-maroon">
+                            <span class="card-author-maroon" :title="`By ${art.author}`">
                                 <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                <span>By {{ art.author }}</span>
+                                <span class="card-author-text">By {{ art.author }}</span>
                             </span>
                             <span class="meta-sep">&bull;</span>
-                            <span class="card-stat-pill" title="Views">
-                                <i class="fa-regular fa-eye" aria-hidden="true"></i>
-                                <span>{{ art.views ?? 0 }}</span>
-                            </span>
-                            <span class="card-stat-pill" title="Likes">
-                                <i class="fa-regular fa-heart" aria-hidden="true"></i>
-                                <span>{{ art.likes ?? 0 }}</span>
-                            </span>
-                            <span class="card-stat-pill" title="Shares">
-                                <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
-                                <span>{{ art.shares ?? 0 }}</span>
-                            </span>
-                            <span class="card-stat-pill" title="Favorites">
-                                <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
-                                <span>{{ art.favorites ?? 0 }}</span>
-                            </span>
+                            <div class="card-stats-group">
+                                <span class="card-stat-pill" title="Views">
+                                    <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                                    <span>{{ art.views ?? 0 }}</span>
+                                </span>
+                                <span class="card-stat-pill" title="Likes">
+                                    <i class="fa-regular fa-heart" aria-hidden="true"></i>
+                                    <span>{{ art.likes ?? 0 }}</span>
+                                </span>
+                                <span class="card-stat-pill" title="Shares">
+                                    <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+                                    <span>{{ art.shares ?? 0 }}</span>
+                                </span>
+                                <span class="card-stat-pill" title="Favorites">
+                                    <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
+                                    <span>{{ art.favorites ?? 0 }}</span>
+                                </span>
+                            </div>
                         </div>
                     </div>
 
@@ -753,14 +856,201 @@ onUnmounted(() => {
 .tab-count { background: #f2f4f7; color: #344054; border-radius: 9999px; padding: 2px 8px; font-size: 0.72rem; font-weight: 700; }
 .manage-tab-btn.active .tab-count { background: #f8eef2; color: #5c0a18; }
 .manage-controls-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
-.manage-search-box { flex: 1; min-width: 240px; display: flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid #d0d5dd; border-radius: 10px; padding: 0 14px; color: #667085; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
-.manage-search-box:focus-within { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
-.manage-search-box input { width: 100%; border: none; outline: none; padding: 10px 0; font-size: 0.88rem; color: #101828; background: transparent; }
+.manage-search-box { position: relative; flex: 1; min-width: 240px; display: flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid #d0d5dd; border-radius: 10px; padding: 0 14px; color: #667085; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.manage-search-box:focus-within,
+.manage-search-box.filter-open { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
+.manage-search-box input { flex: 1; min-width: 0; width: 100%; border: none; outline: none; padding: 10px 0; font-size: 0.88rem; color: #101828; background: transparent; }
+.search-icon-lead { flex-shrink: 0; }
+.mobile-sort-filter-btn { display: none; }
+.mobile-filter-dropdown { display: none; }
 .manage-select { background: #fff; border: 1.5px solid #d0d5dd; border-radius: 10px; padding: 9px 14px; font-size: 0.86rem; font-weight: 600; color: #344054; outline: none; cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .manage-select:focus { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
 @media (max-width: 768px) {
-    .manage-search-box { flex: 1 1 100%; min-width: 0; }
-    .manage-select { flex: 1 1 0; min-width: 0; width: auto; padding: 9px 10px; font-size: 0.84rem; }
+    .manage-header-row {
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .manage-header-row .page-title {
+        min-width: 0;
+    }
+
+    .btn-write-cta {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        border-radius: 9px;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .btn-write-cta-label {
+        display: none;
+    }
+
+    .desktop-manage-select {
+        display: none;
+    }
+
+    .manage-search-box {
+        flex: 1 1 100%;
+        min-width: 0;
+        padding: 0 4px 0 12px;
+        gap: 8px;
+    }
+
+    .manage-search-box input {
+        font-size: 0.84rem;
+        padding: 10px 0;
+    }
+
+    .mobile-sort-filter-btn {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 6px;
+        margin: 5px 0;
+        padding: 5px 9px;
+        border: 0;
+        border-left: 1px solid #e5dce0;
+        border-radius: 0 8px 8px 0;
+        background: transparent;
+        color: #571525;
+        font-size: 0.74rem;
+        font-weight: 700;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .mobile-sort-filter-btn:hover,
+    .mobile-sort-filter-btn:focus-visible {
+        color: #4a091b;
+        background: #fbf6f8;
+        outline: none;
+    }
+
+    .mobile-filter-active-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: #700f2b;
+        flex-shrink: 0;
+    }
+
+    .mobile-filter-chevron {
+        font-size: 0.62rem;
+        transition: transform 0.16s ease;
+    }
+
+    .mobile-filter-chevron.open {
+        transform: rotate(180deg);
+    }
+
+    .mobile-filter-dropdown {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 0;
+        right: 0;
+        z-index: 60;
+        padding: 14px;
+        background: #ffffff;
+        border: 1px solid #e5d9de;
+        border-radius: 12px;
+        box-shadow: 0 14px 32px rgba(35, 7, 18, 0.16);
+    }
+
+    .mobile-filter-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #eee6e9;
+        color: #571525;
+        font-size: 0.84rem;
+        font-weight: 800;
+    }
+
+    .mobile-filter-close {
+        width: 28px;
+        height: 28px;
+        border: 0;
+        border-radius: 50%;
+        background: #f8f3f5;
+        color: #57434b;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+
+    .mobile-filter-fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .mobile-filter-field {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        min-width: 0;
+    }
+
+    .mobile-filter-field label {
+        color: #59464e;
+        font-size: 0.66rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+
+    .mobile-panel-select {
+        width: 100%;
+        min-width: 0;
+        padding: 8px 10px;
+        font-size: 0.82rem;
+        border-radius: 8px;
+    }
+
+    .mobile-filter-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-top: 10px;
+        border-top: 1px solid #eee6e9;
+    }
+
+    .mobile-filter-reset {
+        border: 0;
+        background: transparent;
+        color: #5f4e55;
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 4px 2px;
+    }
+
+    .mobile-filter-reset:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    .mobile-filter-done {
+        border: 1px solid #571525;
+        background: #571525;
+        color: #ffffff;
+        border-radius: 8px;
+        padding: 7px 14px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
 }
 .manage-empty-box { min-height: 540px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fff; border: 1px solid #eaecf0; border-radius: 14px; padding: 64px 24px; text-align: center; color: #667085; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04); box-sizing: border-box; }
 .manage-empty-box i { font-size: 2.2rem; color: #98a2b3; margin-bottom: 10px; display: block; }
@@ -776,12 +1066,14 @@ onUnmounted(() => {
 .btn-star-top:hover { border-color: #5c0a18; color: #5c0a18; background: #fdf2f4; }
 .btn-star-top.featured { border-color: #5c0a18; background: #5c0a18; color: #ffffff; box-shadow: 0 2px 8px rgba(92, 10, 24, 0.25); }
 .btn-star-top.featured:hover { background: #780c1a; border-color: #780c1a; }
-.card-thumb { width: 112px; height: 112px; border-radius: 8px; overflow: hidden; flex-shrink: 0; cursor: pointer; border: 1px solid #eaecf0; background: #f2f4f7; }
+.card-thumb { position: relative; width: 112px; height: 112px; border-radius: 8px; overflow: hidden; flex-shrink: 0; cursor: pointer; border: 1px solid #eaecf0; background: #f2f4f7; }
+.card-thumb-status-mobile { display: none; }
 .card-thumb.is-blank { background: transparent; border-color: transparent; }
 .card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card-info { flex: 1; min-width: 240px; cursor: pointer; }
 .card-top-badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .cat-badge { font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #5c0a18; background: #fdf2f2; border: 1px solid #fde8e8; padding: 2px 7px; border-radius: 4px; line-height: 1.2; }
+.cat-label-mobile { display: none; }
 .status-badge { font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 7px; border-radius: 4px; line-height: 1.2; }
 .status-badge.state-published { background: #ecfdf3; color: #027a48; border: 1px solid #abefc6; }
 .status-badge.state-unpublished { background: #fffaeb; color: #b54708; border: 1px solid #fedf89; }
@@ -792,6 +1084,7 @@ onUnmounted(() => {
 .card-excerpt { font-size: 0.86rem; color: #475467; line-height: 1.58; margin: 0 0 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card-meta-line { font-size: 0.78rem; color: #667085; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .card-author-maroon { display: inline-flex; align-items: center; gap: 6px; color: #5c0a18; font-weight: 700; }
+.card-stats-group { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .meta-sep { color: #98a2b3; }
 .card-stat-pill { display: inline-flex; align-items: center; gap: 5px; color: #475467; font-weight: 600; font-size: 0.78rem; }
 .card-stat-pill i { color: #667085; font-size: 0.78rem; }
@@ -941,41 +1234,109 @@ onUnmounted(() => {
         padding-right: 40px;
     }
 
-    .card-thumb {
-        width: 108px;
-        height: 108px;
+    .manage-article-card .card-thumb {
+        width: 128px;
+        height: 128px;
     }
 
-    .card-info {
+    .manage-article-card .card-thumb-status-mobile {
+        display: inline-flex;
+        align-items: center;
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        z-index: 2;
+        font-size: 0.62rem;
+        padding: 2px 6px;
+        border-radius: 5px;
+        box-shadow: 0 2px 6px rgba(16, 24, 40, 0.18);
+    }
+
+    .manage-article-card .card-status-desktop {
+        display: none;
+    }
+
+    .manage-article-card .card-info {
         min-width: 0;
         flex: 1 1 0;
         display: flex;
         flex-direction: column;
-        min-height: 108px;
+        min-height: 128px;
     }
 
-    .card-top-badges {
+    .manage-article-card .cat-label-desktop {
+        display: none;
+    }
+
+    .manage-article-card .cat-label-mobile {
+        display: inline;
+    }
+
+    .manage-article-card .card-top-badges {
         gap: 5px 7px;
-        margin-bottom: 5px;
+        margin-bottom: 6px;
     }
 
-    .card-headline {
+    .manage-article-card .card-headline {
         font-size: 0.94rem !important;
         line-height: 1.32 !important;
-        margin: 0 0 4px;
-    }
-
-    .card-excerpt {
-        font-size: 0.8rem;
-        line-height: 1.45;
         margin: 0 0 6px;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
-    .card-meta-line {
+    .manage-article-card .card-excerpt {
+        display: none;
+    }
+
+    .manage-article-card .card-meta-line {
         margin-top: auto;
         padding-top: 4px;
-        gap: 4px 10px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 5px;
         font-size: 0.74rem;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .manage-article-card .card-meta-line .meta-sep {
+        display: none;
+    }
+
+    .manage-article-card .card-author-maroon {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    .manage-article-card .card-author-maroon i {
+        flex-shrink: 0;
+    }
+
+    .manage-article-card .card-author-text {
+        display: -webkit-box;
+        -webkit-line-clamp: 1;
+        line-clamp: 1;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+    }
+
+    .manage-article-card .card-stats-group {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        width: 100%;
     }
 
     .card-actions {

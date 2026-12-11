@@ -278,7 +278,6 @@ onMounted(() => {
                                 </div>
                                 <div class="article-card-body-content">
                                     <h3 class="article-card-title">{{ art.title }}</h3>
-                                    <p v-if="art.excerpt" class="article-card-excerpt">{{ art.excerpt }}</p>
                                     <div
                                         v-if="resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived'"
                                         class="article-card-stats-row"
@@ -791,13 +790,6 @@ onMounted(() => {
     color: var(--sidebar-maroon, #5c0a18);
 }
 
-.article-card-excerpt {
-    margin: 4px 0 0 0;
-    font-size: 0.84rem;
-    color: #667085;
-    line-height: 1.45;
-}
-
 .article-card-stats-row {
     display: flex;
     align-items: center;
@@ -1214,8 +1206,7 @@ onMounted(() => {
         min-width: 0 !important;
     }
 
-    .article-card-title,
-    .article-card-excerpt {
+    .article-card-title {
         width: 100% !important;
         max-width: 100% !important;
         overflow-wrap: break-word !important;

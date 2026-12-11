@@ -688,7 +688,7 @@ onUnmounted(() => {
                                 >
                                     <div v-if="hoveredCategory === cat.name" class="cat-tooltip tabular">
                                         <strong>{{ cat.name }}</strong>
-                                        <span>{{ formatCount(cat.views) }} views &middot; {{ formatCount(cat.articles) }} {{ cat.articles === 1 ? 'story' : 'stories' }}</span>
+                                        <span>{{ formatCount(cat.views) }} views &middot; {{ formatCount(cat.articles) }} {{ cat.articles === 1 ? 'article' : 'articles' }}</span>
                                     </div>
 
                                     <div class="cat-bar-stage">
@@ -703,7 +703,7 @@ onUnmounted(() => {
 
                                     <div class="cat-bar-label-group">
                                         <span class="cat-bar-name" :title="cat.name">{{ shortCategoryLabel(cat.name) }}</span>
-                                        <span class="cat-bar-stories tabular">{{ formatCount(cat.articles) }} {{ cat.articles === 1 ? 'story' : 'stories' }}</span>
+                                        <span class="cat-bar-stories tabular">{{ formatCount(cat.articles) }} {{ cat.articles === 1 ? 'article' : 'articles' }}</span>
                                     </div>
                                 </div>
                             </div>

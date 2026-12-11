@@ -313,39 +313,15 @@ defineExpose({
 
         <div class="toolbar-divider"></div>
 
-        <!-- Desktop Headings -->
-        <button
-            type="button"
-            class="tool-btn desktop-only-tool"
-            :class="{ active: toolbarActive.h2 }"
-            @mousedown.prevent
-            @click="execFormat('formatBlock', '<h2>')"
-            title="Heading 2"
-            aria-label="Heading 2"
-        >
-            <span>H2</span>
-        </button>
-        <button
-            type="button"
-            class="tool-btn desktop-only-tool"
-            :class="{ active: toolbarActive.h3 }"
-            @mousedown.prevent
-            @click="execFormat('formatBlock', '<h3>')"
-            title="Heading 3"
-            aria-label="Heading 3"
-        >
-            <span>H3</span>
-        </button>
-
-        <!-- Mobile Headings Dropdown: H2 to H6 (Slot 9 on mobile) -->
-        <div class="mobile-tool-dropdown mobile-only-tool">
+        <!-- Headings Dropdown: H2 to H6 (Shared across desktop & mobile; Slot 9 on mobile) -->
+        <div class="mobile-tool-dropdown">
             <button
                 type="button"
                 class="tool-btn tool-dropdown-trigger"
                 :class="{ active: hasActiveHeading || openMobileMenu === 'heading' }"
                 :aria-expanded="openMobileMenu === 'heading'"
                 aria-label="Headings H2 to H6"
-                title="Headings"
+                title="Headings (H2–H6)"
                 @mousedown.prevent
                 @click="toggleMobileMenu('heading')"
             >
@@ -644,8 +620,9 @@ defineExpose({
 .tool-dropdown-menu {
     position: absolute;
     top: calc(100% + 6px);
-    left: 50%;
-    transform: translateX(-50%);
+    left: 0;
+    right: auto;
+    transform: none;
     min-width: 136px;
     background: #ffffff;
     border: 1px solid #e4d5dc;
@@ -668,6 +645,7 @@ defineExpose({
     color: #344054;
     display: flex;
     align-items: center;
+    justify-content: flex-start;
     gap: 8px;
     cursor: pointer;
     text-align: left;

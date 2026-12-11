@@ -25,6 +25,7 @@ export const ACCOUNT_MANAGER_ROLES = [
     'President',
     'Executive Vice President',
     'Secretary',
+    'Associate Secretary',
 ];
 
 export const TRANSPARENCY_ROLES = [

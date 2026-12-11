@@ -17,7 +17,7 @@ import '../../assets/css/executive-manage-accounts.css';
 
 const user = currentUser;
 
-// RBAC: President, Executive Vice President, Secretary ONLY
+// RBAC: President, Executive Vice President, Secretary, Associate Secretary ONLY
 const canManageAccounts = computed(() => {
     return getRolePermissions(user?.role, user?.permissions).canManageAccounts;
 });
@@ -428,7 +428,7 @@ onMounted(() => {
                 <i class="fa-solid fa-lock text-4xl text-[#700f2b] mb-4"></i>
                 <h2 class="text-xl font-bold text-stone-800">Access Restricted</h2>
                 <p class="text-stone-500 mt-2 max-w-md mx-auto text-sm">
-                    This section is restricted to the President, Executive Vice President, and Secretary.
+                    This section is restricted to the President, Executive Vice President, Secretary, and Associate Secretary.
                 </p>
                 <router-link to="/officer/dashboard" class="btn-primary mt-6 inline-block">
                     Return to Dashboard
