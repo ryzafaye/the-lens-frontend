@@ -235,15 +235,6 @@ export function cleanContentForEditing(rawContent) {
 }
 
 /**
- * Prepares plain text from an editor/manuscript for saving to the backend/database.
- * Guarantees clean text article content only without <div><br> or HTML wrapper tags.
- */
-export function prepareContentForSaving(plainText) {
-    if (!plainText || typeof plainText !== 'string') return '';
-    return cleanContentForEditing(plainText);
-}
-
-/**
  * Formats stored draft/article content for loading back into the rich text editor,
  * preserving all formatting tags and visible paragraph spacings.
  */
@@ -355,39 +346,6 @@ export function sanitizeRichArticleHtml(rawHtml) {
         ALLOWED_ATTR: ['href', 'title', 'target', 'rel', 'style', 'start', 'type'],
         ALLOW_DATA_ATTR: false
     }).trim();
-}
-
-/**
- * Determines whether an article status indicates that the article was returned for revision.
- */
-export function isRevisionStatus(status) {
-    if (!status) return false;
-    const s = String(status).toLowerCase().trim();
-    return s.includes('revision');
-}
-
-/**
- * Checks if the new article body content is meaningfully modified
- * compared to the original content (ignoring raw HTML wrappers and whitespace).
- */
-export function isArticleBodyModified(originalContent, newContent) {
-    const normalize = (html) => {
-        if (!html) return '';
-        return String(html)
-            .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-            .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
-            .replace(/<[^>]*>/g, ' ')
-            .replace(/&nbsp;/gi, ' ')
-            .replace(/&amp;/gi, '&')
-            .replace(/&lt;/gi, '<')
-            .replace(/&gt;/gi, '>')
-            .replace(/&quot;/gi, '"')
-            .replace(/&#0?39;/gi, "'")
-            .replace(/\s+/g, ' ')
-            .trim();
-    };
-
-    return normalize(originalContent) !== normalize(newContent);
 }
 
 /**

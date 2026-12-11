@@ -106,7 +106,6 @@ export function clearApiCache(prefix = '') {
     }
 }
 
-export const invalidateCache = clearApiCache;
 
 /**
  * Initializes CSRF token via /api/ping only when necessary.
@@ -326,18 +325,6 @@ export async function updateProfileInfo(formData) {
     const isFormData = formData instanceof FormData;
     const headers = isFormData ? { 'Content-Type': 'multipart/form-data' } : {};
     const response = await apiClient.post('/api/profile/update-info', formData, { headers });
-    return response.data;
-}
-
-export async function uploadProfileAvatar(imageFile) {
-    clearApiCache();
-    const formData = imageFile instanceof FormData ? imageFile : new FormData();
-    if (!(imageFile instanceof FormData)) {
-        formData.append('image', imageFile);
-    }
-    const response = await apiClient.post('/api/profile/avatar', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-    });
     return response.data;
 }
 
@@ -652,12 +639,6 @@ export async function returnOfficerSubmissionToDraft(id, remarks = '') {
         throw err;
     }
     const response = await apiClient.post(`/api/officer/staffer-submissions/${id}/draft`, { remarks: trimmedRemarks });
-    clearApiCache('officer_');
-    return response.data;
-}
-
-export async function deleteOfficerStafferSubmission(id) {
-    const response = await apiClient.delete(`/api/officer/staffer-submissions/${id}`);
     clearApiCache('officer_');
     return response.data;
 }
