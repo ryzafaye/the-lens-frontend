@@ -115,7 +115,7 @@ onMounted(() => {
     <PublicLayout>
         <PublicGoBackBar to="/" :prefer-history="true" />
 
-        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-2 pb-10">
             <transition name="fade">
                 <div
                     v-if="copyNotice"

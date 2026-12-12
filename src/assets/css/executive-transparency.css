@@ -209,11 +209,12 @@
     border: 1px solid var(--fin-border);
     border-radius: 14px;
     box-shadow: 0 1px 3px rgba(16, 24, 40, 0.05);
-    overflow: hidden;
+    overflow: visible;
 }
 
 /* Toolbar & Filter Bar */
 .transparency-toolbar {
+    border-radius: 14px 14px 0 0;
     padding: 16px 20px;
     border-bottom: 1px solid var(--fin-border);
     background: #ffffff;
@@ -1180,6 +1181,72 @@
     color: #175cd3;
 }
 
+@media (max-width: 768px) {
+    .transparency-toolbar {
+        padding: 12px 14px;
+        flex-wrap: nowrap;
+        gap: 8px;
+    }
+
+    .transparency-search-box {
+        flex: 1 1 auto;
+        min-width: 0;
+        max-width: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: #ffffff;
+        border: 1.5px solid #d0d5dd;
+        border-radius: 10px;
+        padding: 0 4px 0 12px;
+    }
+
+    .transparency-search-box:focus-within {
+        border-color: var(--fin-maroon);
+        box-shadow: 0 0 0 3px rgba(112, 15, 43, 0.12);
+    }
+
+    .transparency-search-icon {
+        position: static;
+        transform: none;
+        flex-shrink: 0;
+    }
+
+    .transparency-search-input {
+        flex: 1 1 auto;
+        min-width: 0;
+        border: none !important;
+        box-shadow: none !important;
+        background: transparent !important;
+        padding: 0 !important;
+    }
+
+    .transparency-search-clear {
+        position: static;
+        transform: none;
+        flex-shrink: 0;
+    }
+
+    .transparency-sort-select {
+        display: none !important;
+    }
+
+    .transparency-filters-group {
+        flex-shrink: 0;
+    }
+
+    .transparency-refresh-btn {
+        width: 40px;
+        height: 40px;
+        padding: 0 !important;
+        justify-content: center;
+    }
+
+    .transparency-refresh-label {
+        display: none;
+    }
+}
+
 @media (max-width: 640px) {
     .sy-docs-grid {
         grid-template-columns: 1fr;
@@ -1203,14 +1270,6 @@
 
     .preview-embed-frame {
         height: 58vh;
-    }
-
-    .transparency-toolbar {
-        padding: 12px 14px;
-    }
-
-    .transparency-search-box {
-        min-width: 100%;
     }
 
     .transparency-table-3col {

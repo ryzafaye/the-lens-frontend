@@ -46,7 +46,7 @@ onMounted(() => {
     <PublicLayout>
         <PublicGoBackBar to="/about#leadership" />
 
-        <main class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
+        <main class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-2 pb-10">
             <!-- Header -->
             <header class="pb-5 mb-8 border-b border-stone-200">
                 <h1 id="members-page-title" class="font-display text-2xl sm:text-3xl font-extrabold text-stone-900">
@@ -136,7 +136,7 @@ onMounted(() => {
                             </div>
 
                             <span class="mt-2.5 text-[11px] font-semibold text-stone-400 group-hover:text-wine transition-colors">
-                                {{ member.articles_count > 0 ? `${member.articles_count} ${member.articles_count === 1 ? 'article' : 'articles'}` : 'View profile' }}
+                                View profile
                             </span>
                         </router-link>
                     </div>

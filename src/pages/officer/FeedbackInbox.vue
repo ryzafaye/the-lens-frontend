@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import PortalLayout from '../../layouts/PortalLayout.vue';
 import LensDropdown from '../../components/LensDropdown.vue';
+import MobileFilterPopover from '../../components/MobileFilterPopover.vue';
 import { getOfficerFeedback, markOfficerFeedbackRead } from '../../services/api.js';
 import { setOfficerFeedbackUnreadCount } from '../../composables/useSidebarPendingCounts.js';
 import { currentUser } from '../../stores/auth.js';
@@ -170,6 +171,24 @@ onMounted(() => {
                         >
                             <i class="fa-solid fa-xmark"></i>
                         </button>
+
+                        <MobileFilterPopover
+                            title="Sort Messages"
+                            aria-label="Sort feedback messages"
+                            :active="currentSort !== 'newest'"
+                            @reset="currentSort = 'newest'"
+                        >
+                            <div class="mfilter-field">
+                                <label>Sort by</label>
+                                <LensDropdown
+                                    v-model="currentSort"
+                                    :options="sortOptions"
+                                    placeholder="Sort"
+                                    :searchable="false"
+                                    aria-label="Sort feedback messages"
+                                />
+                            </div>
+                        </MobileFilterPopover>
                     </div>
 
                     <div class="feedback-sort-dropdown-wrap">
@@ -408,6 +427,7 @@ onMounted(() => {
 }
 
 .manage-search-box {
+    position: relative;
     flex: 1;
     min-width: 240px;
     display: flex;
@@ -730,6 +750,7 @@ onMounted(() => {
 .gmail-row-right {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 10px;
     flex-shrink: 0;
 }
@@ -979,15 +1000,40 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
+    .manage-search-box {
+        flex: 1 1 100%;
+        min-width: 0;
+        padding: 0 4px 0 12px;
+        gap: 8px;
+    }
+
+    .feedback-sort-dropdown-wrap {
+        display: none !important;
+    }
+
     .gmail-row {
-        grid-template-columns: 1fr auto;
+        grid-template-columns: minmax(0, 1fr);
         gap: 6px 12px;
         padding: 12px 16px;
     }
 
+    .gmail-row-left {
+        grid-column: 1 / -1;
+    }
+
     .gmail-row-mid {
         grid-column: 1 / -1;
-        padding-left: 48px;
+        padding-left: 58px;
+    }
+
+    .gmail-row-right {
+        grid-column: 1 / -1;
+        padding-left: 58px;
+        justify-content: flex-start;
+    }
+
+    .gmail-row-mark-btn {
+        display: none;
     }
 
     .gmail-thread-content {
@@ -1033,8 +1079,22 @@ onMounted(() => {
         border-top: 1px solid #eceff3;
     }
 
+    .gmail-thread-view {
+        position: fixed;
+        inset: 0;
+        z-index: 1200;
+        background: #ffffff;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+    }
+
     .gmail-thread-toolbar {
-        padding: 10px 12px;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: #ffffff;
+        padding: 12px 14px;
         gap: 8px;
         flex-wrap: wrap;
     }

@@ -501,24 +501,28 @@ onUnmounted(() => {
                                 </div>
 
                                 <!-- Action Buttons: View | Open with Docs | Download -->
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-4 border-t border-stone-100">
+                                <div class="grid grid-cols-3 gap-2 pt-4 border-t border-stone-100">
                                     <button
                                         type="button"
-                                        class="py-2.5 px-2.5 bg-[#571525] hover:bg-[#400817] text-white text-xs font-bold rounded-lg transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                        aria-label="View financial report"
+                                        title="View"
+                                        class="h-10 sm:h-auto sm:py-2.5 px-2.5 bg-[#571525] hover:bg-[#400817] text-white text-xs font-bold rounded-lg transition-all duration-150 hover:-translate-y-0.5 hover:shadow-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
                                         @click="openPreview(doc)"
                                     >
-                                        <i class="fa-regular fa-eye text-xs" aria-hidden="true"></i>
-                                        <span>View</span>
+                                        <i class="fa-regular fa-eye text-sm sm:text-xs" aria-hidden="true"></i>
+                                        <span class="hidden sm:inline">View</span>
                                     </button>
 
                                     <a
                                         :href="getDocLinks(doc).openUrl"
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        class="py-2.5 px-2.5 bg-blue-50 hover:bg-blue-100 text-[#1967d2] border border-blue-200 hover:border-blue-300 text-xs font-bold rounded-lg transition-all duration-150 hover:-translate-y-0.5 inline-flex items-center justify-center gap-1.5 text-center"
+                                        aria-label="Open with Google Docs"
+                                        title="Open with Docs"
+                                        class="h-10 sm:h-auto sm:py-2.5 px-2.5 bg-blue-50 hover:bg-blue-100 text-[#1967d2] border border-blue-200 hover:border-blue-300 text-xs font-bold rounded-lg transition-all duration-150 hover:-translate-y-0.5 inline-flex items-center justify-center gap-1.5 text-center"
                                     >
-                                        <i class="fa-solid fa-arrow-up-right-from-square text-[11px]" aria-hidden="true"></i>
-                                        <span>Open with Docs</span>
+                                        <i class="fa-solid fa-arrow-up-right-from-square text-sm sm:text-[11px]" aria-hidden="true"></i>
+                                        <span class="hidden sm:inline">Open with Docs</span>
                                     </a>
 
                                     <a
@@ -526,20 +530,23 @@ onUnmounted(() => {
                                         :href="getDocLinks(doc).downloadUrl"
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        class="py-2.5 px-2.5 bg-white hover:bg-rose-50 text-[#571525] border border-[#571525]/35 hover:border-[#571525] text-xs font-bold rounded-lg transition-all duration-150 hover:-translate-y-0.5 inline-flex items-center justify-center gap-1.5"
+                                        aria-label="Download PDF"
+                                        title="Download"
+                                        class="h-10 sm:h-auto sm:py-2.5 px-2.5 bg-white hover:bg-rose-50 text-[#571525] border border-[#571525]/35 hover:border-[#571525] text-xs font-bold rounded-lg transition-all duration-150 hover:-translate-y-0.5 inline-flex items-center justify-center gap-1.5"
                                     >
-                                        <i class="fa-solid fa-download text-xs" aria-hidden="true"></i>
-                                        <span>Download</span>
+                                        <i class="fa-solid fa-download text-sm sm:text-xs" aria-hidden="true"></i>
+                                        <span class="hidden sm:inline">Download</span>
                                     </a>
                                     <button
                                         v-else
                                         type="button"
                                         disabled
+                                        aria-label="PDF export unavailable"
                                         title="PDF export unavailable for published-web links; use View or Open with Docs."
-                                        class="py-2.5 px-2.5 bg-stone-100 text-stone-400 border border-stone-200 text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
+                                        class="h-10 sm:h-auto sm:py-2.5 px-2.5 bg-stone-100 text-stone-400 border border-stone-200 text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1.5 cursor-not-allowed"
                                     >
-                                        <i class="fa-solid fa-download text-xs" aria-hidden="true"></i>
-                                        <span>PDF N/A</span>
+                                        <i class="fa-solid fa-download text-sm sm:text-xs" aria-hidden="true"></i>
+                                        <span class="hidden sm:inline">PDF N/A</span>
                                     </button>
                                 </div>
                             </div>
@@ -570,10 +577,10 @@ onUnmounted(() => {
                 <div class="bg-white w-screen h-[100dvh] overflow-hidden flex flex-col">
                     <div class="relative px-4 sm:px-6 py-3.5 pr-14 sm:pr-6 border-b border-stone-200 flex flex-wrap items-start sm:items-center justify-between gap-3 sm:gap-4 bg-stone-50 shrink-0">
                         <div class="min-w-0 flex-1 basis-full sm:basis-auto">
-                            <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#571525] text-white text-[10px] font-bold uppercase tracking-wider mb-1">
+                            <span class="inline-block px-2.5 py-0.5 rounded-full bg-[#571525] text-white text-[10px] font-bold uppercase tracking-wider mb-2.5">
                                 S.Y. {{ previewDoc.school_year }}
                             </span>
-                            <h3 class="font-display font-extrabold text-base sm:text-xl text-stone-900 truncate">{{ previewDoc.title }}</h3>
+                            <h3 class="font-display font-extrabold text-base sm:text-xl text-stone-900 leading-snug">{{ previewDoc.title }}</h3>
                         </div>
 
                         <div class="flex items-center gap-2.5 flex-wrap shrink-0">

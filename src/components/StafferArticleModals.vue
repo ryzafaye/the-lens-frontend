@@ -4,7 +4,7 @@ import LensDropdown from './LensDropdown.vue';
 import ArticleRichToolbar from './ArticleRichToolbar.vue';
 import { getStafferSubmitArticle, saveStafferArticle } from '../services/api.js';
 import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml } from '../utils/articleContent.js';
-import { handleRichEditorKeydown, handleRichEditorPaste } from '../utils/richEditor.js';
+import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../utils/richEditor.js';
 import { formatCategoryDisplay } from '../utils/categoryFormat.js';
 import { confirmAction, showToast } from '../utils/modal.js';
 
@@ -122,8 +122,21 @@ function autoResizeEditField(elRef, minHeight = 46) {
 
 function syncEditBody() {
     if (editBodyRef.value) {
+        stripForeignStylesInEditor(editBodyRef.value);
         editForm.value.content = editBodyRef.value.innerHTML;
     }
+}
+
+function onEditHeadlinePaste(e) {
+    handlePlainTextFieldPaste(e, editForm.value.title, (val) => {
+        editForm.value.title = val;
+    }, { singleLine: true, maxLength: 255, afterUpdate: () => autoResizeEditField(editHeadlineRef, 46) });
+}
+
+function onEditExcerptPaste(e) {
+    handlePlainTextFieldPaste(e, editForm.value.excerpt, (val) => {
+        editForm.value.excerpt = val;
+    }, { singleLine: false, maxLength: 255, afterUpdate: () => autoResizeEditField(editExcerptRef, 54) });
 }
 
 function buildSnapshot() {
@@ -190,8 +203,9 @@ watch(
 function onEditCoverChange(e) {
     const file = e.target?.files?.[0];
     if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-        showToast('Cover image must not exceed 10MB.', 'error');
+    if (file.size > 5 * 1024 * 1024) {
+        showToast('File size exceeds the 5MB limit.', 'error');
+        if (e.target) e.target.value = '';
         return;
     }
     editForm.value.coverFile = file;
@@ -334,48 +348,55 @@ onUnmounted(() => {
         >
             <div class="modal-card-wide viewer-modal-card">
                 <div class="modal-head viewer-modal-head">
-                    <div class="viewer-head-copy">
+                    <div class="viewer-head-top">
                         <div class="card-top-badges viewer-top-badges">
                             <span class="cat-badge">{{ formatCategoryDisplay(viewerArticle.category) }}</span>
                             <span class="status-badge" :class="getStatusClass(viewerArticle)">
                                 {{ resolveDisplayStatus(viewerArticle) }}
                             </span>
-                            <span class="card-date-inline">
+                            <span class="card-date-inline viewer-top-date-desktop">
                                 <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                 {{ viewerArticle.date }}
                             </span>
                         </div>
-                        <h2 id="staffer-viewer-title" class="viewer-headline">{{ viewerArticle.title }}</h2>
-                        <div class="card-meta-line" style="margin-top: 12px;">
-                            <span class="card-author-maroon">
-                                <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                <span>By {{ viewerArticle.author }}</span>
+                        <div class="viewer-head-actions">
+                            <span class="viewer-read-time-pill" title="Estimated reading time">
+                                <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                <span>{{ calculateReadingTime(viewerArticle.content || viewerArticle.excerpt) }}</span>
                             </span>
-                            <template v-if="resolveDisplayStatus(viewerArticle) === 'Published' || resolveDisplayStatus(viewerArticle) === 'Archived'">
-                                <span class="meta-sep">&bull;</span>
-                                <span class="card-stat-pill" title="Views">
-                                    <i class="fa-regular fa-eye" aria-hidden="true"></i> {{ formatNumber(viewerArticle.views ?? 0) }}
-                                </span>
-                                <span class="card-stat-pill" title="Likes">
-                                    <i class="fa-regular fa-heart" aria-hidden="true"></i> {{ formatNumber(viewerArticle.likes ?? 0) }}
-                                </span>
-                                <span class="card-stat-pill" title="Shares">
-                                    <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ formatNumber(viewerArticle.shares ?? 0) }}
-                                </span>
-                                <span class="card-stat-pill" title="Favorites">
-                                    <i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ formatNumber(viewerArticle.favorites ?? 0) }}
-                                </span>
-                            </template>
+                            <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="emit('close-viewer')">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
                         </div>
                     </div>
-                    <div class="viewer-head-actions">
-                        <span class="viewer-read-time-pill" title="Estimated reading time">
-                            <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                            <span>{{ calculateReadingTime(viewerArticle.content || viewerArticle.excerpt) }}</span>
+                    <h2 id="staffer-viewer-title" class="viewer-headline">{{ viewerArticle.title }}</h2>
+                    <div class="card-meta-line viewer-byline-meta" style="margin-top: 12px;">
+                        <span class="card-author-maroon">
+                            <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
+                            <span>By {{ viewerArticle.author }}</span>
                         </span>
-                        <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="emit('close-viewer')">
-                            <i class="fa-solid fa-xmark"></i>
-                        </button>
+                        <span class="card-date-inline viewer-sub-date-mobile">
+                            <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                            {{ viewerArticle.date }}
+                        </span>
+                        <div
+                            v-if="resolveDisplayStatus(viewerArticle) === 'Published' || resolveDisplayStatus(viewerArticle) === 'Archived'"
+                            class="viewer-staffer-stats-desktop"
+                        >
+                            <span class="meta-sep">&bull;</span>
+                            <span class="card-stat-pill" title="Views">
+                                <i class="fa-regular fa-eye" aria-hidden="true"></i> {{ formatNumber(viewerArticle.views ?? 0) }}
+                            </span>
+                            <span class="card-stat-pill" title="Likes">
+                                <i class="fa-regular fa-heart" aria-hidden="true"></i> {{ formatNumber(viewerArticle.likes ?? 0) }}
+                            </span>
+                            <span class="card-stat-pill" title="Shares">
+                                <i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ formatNumber(viewerArticle.shares ?? 0) }}
+                            </span>
+                            <span class="card-stat-pill" title="Favorites">
+                                <i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ formatNumber(viewerArticle.favorites ?? 0) }}
+                            </span>
+                        </div>
                     </div>
                 </div>
 
@@ -407,8 +428,8 @@ onUnmounted(() => {
                 ></div>
             </div>
 
-            <div class="modal-foot">
-                <button type="button" class="btn-act" @click="emit('close-viewer')">Close</button>
+            <div class="modal-foot viewer-modal-foot" :class="{ 'is-empty-mobile': !canEditArticle(viewerArticle) }">
+                <button type="button" class="btn-act viewer-close-foot-btn" @click="emit('close-viewer')">Close</button>
                 <button
                     v-if="canEditArticle(viewerArticle)"
                     type="button"
@@ -462,6 +483,7 @@ onUnmounted(() => {
                             class="edit-input edit-headline-input edit-autoresize"
                             placeholder="Write your headline here..."
                             @input="editForm.title = editForm.title.replace(/[\r\n]+/g, ' '); autoResizeEditField(editHeadlineRef, 46)"
+                            @paste="onEditHeadlinePaste"
                         ></textarea>
                     </div>
 
@@ -491,12 +513,13 @@ onUnmounted(() => {
                             class="edit-input edit-autoresize"
                             placeholder="Write a brief excerpt or teaser..."
                             @input="autoResizeEditField(editExcerptRef, 54)"
+                            @paste="onEditExcerptPaste"
                         ></textarea>
                     </div>
 
                     <!-- Cover Photo -->
                     <div class="edit-field">
-                        <label>Cover Photo (Optional)</label>
+                        <label>Cover Photo (Optional &bull; Max file size: 5MB)</label>
                         <div class="edit-cover-box">
                             <img v-if="editForm.coverPreview" :src="editForm.coverPreview" alt="Cover preview" class="edit-cover-thumb">
                             <div class="edit-cover-actions">
@@ -509,7 +532,11 @@ onUnmounted(() => {
                                 >
                                 <button type="button" class="btn-act" @click="editCoverInputRef?.click()">
                                     <i class="fa-regular fa-image"></i>
-                                    {{ editForm.coverPreview ? 'Replace Cover' : 'Upload Cover' }}
+                                    <template v-if="editForm.coverPreview">
+                                        <span class="hidden md:inline">Replace Cover</span>
+                                        <span class="md:hidden">Replace</span>
+                                    </template>
+                                    <span v-else>Upload Cover</span>
                                 </button>
                                 <button v-if="editForm.coverPreview" type="button" class="btn-act danger" @click="clearEditCover">
                                     <i class="fa-regular fa-trash-can"></i>
@@ -540,8 +567,8 @@ onUnmounted(() => {
                 </div>
             </div>
 
-            <div class="modal-foot">
-                <button type="button" class="btn-act" @click="requestCloseEdit">Cancel</button>
+            <div class="modal-foot edit-modal-foot">
+                <button type="button" class="btn-act edit-cancel-btn" @click="requestCloseEdit">Cancel</button>
                 <button type="button" class="btn-act" :disabled="isSavingEdit" @click="saveEdit('draft')">
                     <i class="fa-regular fa-floppy-disk"></i>
                     {{ isSavingEdit ? 'Saving…' : 'Save Draft' }}
@@ -727,7 +754,29 @@ onUnmounted(() => {
 }
 
 .modal-head.viewer-modal-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
     padding: 22px 24px 20px 28px;
+}
+
+.viewer-head-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    margin-bottom: 14px;
+}
+
+.viewer-head-top .viewer-top-badges {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.viewer-modal-head .viewer-headline {
+    width: 100%;
 }
 
 .viewer-head-actions {
@@ -1231,25 +1280,140 @@ onUnmounted(() => {
     cursor: not-allowed;
 }
 
-@media (max-width: 640px) {
-    .modal-head {
-        padding: 18px 52px 16px 18px;
+.viewer-sub-date-mobile {
+    display: none;
+}
+
+.viewer-staffer-stats-desktop {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+    .modal-overlay {
+        padding: 0 !important;
+    }
+
+    .modal-card-wide,
+    .viewer-modal-card,
+    .edit-modal-card {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100dvh !important;
+        min-height: 100dvh !important;
+        max-height: 100dvh !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    .viewer-modal-card {
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .edit-modal-card .modal-head {
+        padding: 16px 52px 14px 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-card .modal-head.viewer-modal-head {
+        position: static !important;
+        padding: 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-card .viewer-top-date-desktop,
+    .viewer-modal-card .viewer-staffer-stats-desktop {
+        display: none !important;
+    }
+
+    .viewer-modal-card .viewer-byline-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        width: 100%;
+    }
+
+    .viewer-modal-card .viewer-sub-date-mobile {
+        display: inline-flex !important;
+        font-size: 0.75rem;
     }
 
     .viewer-headline {
         font-size: 1.2rem;
     }
 
-    .modal-scroll-body {
-        padding: 18px;
-    }
-
-    .edit-composer-shell {
+    .viewer-modal-card .modal-scroll-body {
+        flex: 1 0 auto !important;
+        overflow: visible !important;
         padding: 16px;
     }
 
-    .modal-foot {
-        padding: 14px 18px;
+    .edit-modal-card .modal-scroll-body {
+        flex: 1;
+        padding: 16px;
+    }
+
+    .edit-composer-shell {
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    .edit-category-dropdown-wrap {
+        max-width: 100%;
+    }
+
+    .edit-cover-box {
+        flex-wrap: nowrap;
+        padding: 10px 12px;
+        gap: 12px;
+    }
+
+    .edit-cover-thumb {
+        width: 76px;
+        height: 58px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-foot.is-empty-mobile {
+        display: none !important;
+    }
+
+    .viewer-modal-foot {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        padding: 12px 16px;
+        flex-shrink: 0;
+    }
+
+    .edit-modal-foot {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        padding: 12px 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-foot .viewer-close-foot-btn,
+    .edit-modal-foot .edit-cancel-btn {
+        display: none !important;
+    }
+
+    .viewer-modal-foot .btn-act,
+    .edit-modal-foot .btn-act {
+        width: 100%;
+        min-height: 42px;
+        justify-content: center;
+        padding: 10px 8px;
+        font-size: 0.78rem;
+        white-space: nowrap;
     }
 }
 </style>

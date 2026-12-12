@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { requestPasswordReset } from '../services/api.js';
 import { validateEmail, normalizeEmail, extractApiErrorMessage } from '../utils/validation.js';
@@ -31,7 +31,12 @@ function handlePageCurlClick() {
 }
 
 function onStudentNumberInput(e) {
-    const val = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const input = e.target;
+    const rawValue = input.value;
+    const rawCaret = input.selectionStart ?? rawValue.length;
+    const alnumBeforeCaret = rawValue.slice(0, rawCaret).replace(/[^A-Za-z0-9]/g, '').length;
+
+    const val = rawValue.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 12);
     let formatted = '';
 
     if (val.length > 0) formatted += val.substring(0, 4);
@@ -39,8 +44,25 @@ function onStudentNumberInput(e) {
     if (val.length > 9) formatted += '-' + val.substring(9, 11);
     if (val.length > 11) formatted += '-' + val.substring(11, 12);
 
+    let newCaret = 0;
+    let seenAlnum = 0;
+    while (newCaret < formatted.length && seenAlnum < alnumBeforeCaret) {
+        if (/[A-Za-z0-9]/.test(formatted[newCaret])) {
+            seenAlnum++;
+        }
+        newCaret++;
+    }
+
     studentNumber.value = formatted;
-    e.target.value = formatted;
+    input.value = formatted;
+    if (typeof input.setSelectionRange === 'function') {
+        input.setSelectionRange(newCaret, newCaret);
+        nextTick(() => {
+            if (document.activeElement === input) {
+                input.setSelectionRange(newCaret, newCaret);
+            }
+        });
+    }
 
     if (studentNumberError.value) {
         validateStudentNumberField();
@@ -144,10 +166,10 @@ async function handleSubmit() {
 </script>
 
 <template>
-    <div class="login-page-container min-h-screen w-full bg-white font-body text-stone-900 selection:bg-wine selection:text-white flex items-center justify-center p-4 sm:p-8 md:p-12 lg:p-16 relative overflow-x-hidden">
+    <div class="login-page-container h-[100dvh] sm:h-auto sm:min-h-screen w-full bg-white font-body text-stone-900 selection:bg-wine selection:text-white flex items-center justify-center p-4 sm:p-8 md:p-12 lg:p-16 relative overflow-hidden sm:overflow-x-hidden sm:overflow-y-auto">
         <div class="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_40%,rgba(112,15,43,0.04),transparent_70%)]"></div>
 
-        <div class="book-wrapper w-full max-w-4xl lg:max-w-5xl relative z-10 animate-book my-6">
+        <div class="book-wrapper w-full max-w-4xl lg:max-w-5xl relative z-10 animate-book my-0 sm:my-6">
             <div class="book-edge-stack hidden sm:block"></div>
             <div class="book-edge-stack-sub hidden sm:block"></div>
 
@@ -155,7 +177,7 @@ async function handleSubmit() {
                 <div class="silk-ribbon hidden lg:block" title="The Lens Bookmark"></div>
 
                 <!-- Left Maroon Editorial Cover -->
-                <section class="relative lg:w-1/2 py-6 px-4 sm:py-8 sm:px-6 lg:p-14 min-h-[140px] sm:min-h-[180px] lg:min-h-[580px] flex items-center justify-center overflow-hidden bg-gradient-to-br from-[#22020b] via-[#4a091b] to-[#120207] shadow-inner">
+                <section class="relative lg:w-1/2 py-6 px-4 sm:py-8 sm:px-6 lg:p-14 min-h-[148px] sm:min-h-[180px] lg:min-h-[580px] flex items-center justify-center overflow-hidden bg-gradient-to-br from-[#22020b] via-[#4a091b] to-[#120207] shadow-inner">
                     <div class="left-page-spine-shadow pointer-events-none absolute right-0 top-0 bottom-0 w-12 hidden lg:block z-20"></div>
                     <div class="pointer-events-none absolute -top-16 -left-16 w-80 h-80 rounded-full bg-rose-600/25 blur-3xl animate-drift-1"></div>
                     <div class="pointer-events-none absolute -bottom-16 -right-16 w-80 h-80 rounded-full bg-wine/50 blur-3xl animate-drift-2"></div>
@@ -236,8 +258,8 @@ async function handleSubmit() {
                 </section>
 
                 <!-- Right Recovery Form Section -->
-                <main class="lg:w-1/2 flex flex-col justify-center p-6 sm:p-10 lg:p-16 bg-[#ffffff] relative">
-                    <div class="absolute top-4 right-4 sm:top-8 sm:right-8 z-30">
+                <main class="lg:w-1/2 flex flex-col justify-center px-6 py-7 sm:p-10 lg:p-16 bg-[#ffffff] relative">
+                    <div class="absolute top-3.5 right-4 sm:top-8 sm:right-8 z-30">
                         <router-link
                             to="/login"
                             class="group inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-stone-500 hover:text-wine transition-colors duration-200 py-1.5 px-3 rounded-lg hover:bg-stone-100"
@@ -250,7 +272,7 @@ async function handleSubmit() {
                     <div class="right-page-spine-shadow pointer-events-none absolute left-0 top-0 bottom-0 w-10 hidden lg:block z-20"></div>
                     <div class="pointer-events-none absolute inset-4 sm:inset-6 rounded-2xl border border-stone-200/60 hidden sm:block"></div>
 
-                    <div class="w-full max-w-sm mx-auto relative z-20 pt-8 sm:pt-4">
+                    <div class="w-full max-w-sm mx-auto relative z-20 pt-6 sm:pt-4">
                         <!-- Success State -->
                         <div v-if="successMessage" class="auth-status-card">
                             <div class="auth-status-icon is-success">
@@ -294,8 +316,8 @@ async function handleSubmit() {
 
                         <!-- Form State -->
                         <template v-else>
-                            <div class="mb-6">
-                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold tracking-widest uppercase bg-rose-900/10 text-rose-900 mb-3">
+                            <div class="mb-5 sm:mb-6">
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold tracking-widest uppercase bg-rose-900/10 text-rose-900 mb-2.5 sm:mb-3">
                                     Account Recovery
                                 </span>
                                 <h1 class="font-display text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight">
@@ -305,7 +327,7 @@ async function handleSubmit() {
 
                             <div
                                 v-if="errorMessage"
-                                class="mb-5 p-3.5 rounded-xl text-xs sm:text-sm font-medium bg-rose-50 text-rose-700 border border-rose-200 flex items-start gap-2.5"
+                                class="mb-4 sm:mb-5 p-3 sm:p-3.5 rounded-xl text-xs sm:text-sm font-medium bg-rose-50 text-rose-700 border border-rose-200 flex items-start gap-2.5"
                                 role="alert"
                             >
                                 <i class="fa-solid fa-circle-exclamation text-rose-500 mt-0.5" aria-hidden="true"></i>

@@ -24,7 +24,6 @@ const {
 
 const activeTab = ref(route.query.tab === 'favorites' ? 'favorites' : 'likes');
 const syncing = ref(false);
-const filterCategory = ref('All');
 const searchTerm = ref('');
 const confirmingClear = ref(false);
 const copyNotice = ref('');
@@ -40,7 +39,6 @@ function showCopyNotice(msg) {
 
 function switchTab(tab) {
     activeTab.value = tab;
-    filterCategory.value = 'All';
     confirmingClear.value = false;
     router.replace({ path: '/saved', query: tab === 'favorites' ? { tab: 'favorites' } : {} });
 }
@@ -49,27 +47,15 @@ const activeList = computed(() => {
     return activeTab.value === 'likes' ? likes.value : favorites.value;
 });
 
-const availableCategories = computed(() => {
-    const names = new Set();
-    activeList.value.forEach((item) => {
-        if (item.category) names.add(item.category);
-    });
-    return ['All', ...Array.from(names)];
-});
-
 const filteredArticles = computed(() => {
     const q = searchTerm.value.trim().toLowerCase();
-    return activeList.value.filter((item) => {
-        const matchCat = filterCategory.value === 'All' || item.category === filterCategory.value;
-        if (!matchCat) return false;
-        if (!q) return true;
-        return (
-            String(item.title || '').toLowerCase().includes(q) ||
-            String(item.excerpt || '').toLowerCase().includes(q) ||
-            String(item.author || '').toLowerCase().includes(q) ||
-            String(item.category || '').toLowerCase().includes(q)
-        );
-    });
+    if (!q) return activeList.value;
+    return activeList.value.filter((item) => (
+        String(item.title || '').toLowerCase().includes(q) ||
+        String(item.excerpt || '').toLowerCase().includes(q) ||
+        String(item.author || '').toLowerCase().includes(q) ||
+        String(item.category || '').toLowerCase().includes(q)
+    ));
 });
 
 async function handleShare(article, e) {
@@ -97,7 +83,6 @@ function confirmClearActiveTab() {
     const label = activeTab.value === 'likes' ? 'liked articles' : 'favorites';
     clearTab(activeTab.value);
     confirmingClear.value = false;
-    filterCategory.value = 'All';
     searchTerm.value = '';
     showCopyNotice(`Cleared all ${label} from this browser.`);
 }
@@ -118,7 +103,7 @@ onMounted(async () => {
     <PublicLayout>
         <PublicGoBackBar to="/" :prefer-history="true" />
 
-        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10">
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 md:pt-2 pb-10">
             <transition name="fade">
                 <div
                     v-if="copyNotice"
@@ -134,7 +119,7 @@ onMounted(async () => {
             </transition>
 
             <!-- Saved Header -->
-            <section class="mb-5 pb-4 border-b border-stone-200 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <section class="mb-4 pb-3 border-b border-stone-200 flex items-center justify-between gap-3">
                 <h1 class="font-display text-2xl sm:text-3xl font-extrabold text-wine flex items-center gap-2">
                     <i class="fa-solid fa-bookmark text-[#700f2b] text-xl" aria-hidden="true"></i>
                     <span>Saved</span>
@@ -172,13 +157,13 @@ onMounted(async () => {
             </section>
 
             <!-- Inline Bar: Compact Tabs on Left + Search Bar & Category Dropdown on Far Right -->
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-6 pb-3 border-b border-stone-100">
-                <div class="flex items-center gap-2 shrink-0" role="tablist" aria-label="Saved reading lists">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5 pb-3 border-b border-stone-100">
+                <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0 w-full md:w-auto" role="tablist" aria-label="Saved reading lists">
                     <button
                         type="button"
                         role="tab"
                         :aria-selected="activeTab === 'likes'"
-                        class="saved-tab-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer"
+                        class="saved-tab-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer min-h-[40px] sm:min-h-0"
                         :class="activeTab === 'likes'
                             ? 'is-active bg-[#571525] text-white border-[#571525] shadow-xs'
                             : 'bg-white text-stone-700 border-stone-200 hover:border-[#700f2b]/45 hover:text-[#700f2b]'"
@@ -198,7 +183,7 @@ onMounted(async () => {
                         type="button"
                         role="tab"
                         :aria-selected="activeTab === 'favorites'"
-                        class="saved-tab-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer"
+                        class="saved-tab-btn inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer min-h-[40px] sm:min-h-0"
                         :class="activeTab === 'favorites'
                             ? 'is-active bg-[#571525] text-white border-[#571525] shadow-xs'
                             : 'bg-white text-stone-700 border-stone-200 hover:border-[#700f2b]/45 hover:text-[#700f2b]'"
@@ -215,28 +200,16 @@ onMounted(async () => {
                     </button>
                 </div>
 
-                <!-- Right-aligned Search Bar then Category Dropdown inline with tabs -->
-                <div class="flex flex-col sm:flex-row sm:items-center gap-2 md:ml-auto w-full md:w-auto">
-                    <div class="relative w-full sm:w-56 md:w-60">
-                        <i class="fa-solid fa-magnifying-glass text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 text-[11px]" aria-hidden="true"></i>
-                        <input
-                            v-model="searchTerm"
-                            type="search"
-                            placeholder="Search saved stories…"
-                            aria-label="Search saved stories"
-                            class="w-full h-8 pl-8 pr-3 text-xs bg-white border border-stone-200 rounded-lg text-stone-800 focus:outline-none focus:border-[#700f2b] focus:ring-2 focus:ring-[#700f2b]/10"
-                        >
-                    </div>
-
-                    <select
-                        v-model="filterCategory"
-                        aria-label="Filter saved stories by category"
-                        class="h-8 px-2.5 text-xs font-semibold text-stone-700 bg-white border border-stone-200 rounded-lg focus:outline-none focus:border-[#700f2b] cursor-pointer"
+                <!-- Right-aligned Search Bar inline with tabs -->
+                <div class="relative w-full md:w-72 md:ml-auto">
+                    <i class="fa-solid fa-magnifying-glass text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 text-xs" aria-hidden="true"></i>
+                    <input
+                        v-model="searchTerm"
+                        type="search"
+                        placeholder="Search saved articles or category…"
+                        aria-label="Search saved articles or category"
+                        class="w-full h-10 sm:h-9 pl-8 pr-3 text-xs sm:text-sm bg-white border border-stone-200 rounded-lg text-stone-800 focus:outline-none focus:border-[#700f2b] focus:ring-2 focus:ring-[#700f2b]/10"
                     >
-                        <option v-for="cat in availableCategories" :key="cat" :value="cat">
-                            {{ cat === 'All' ? 'All categories' : cat }}
-                        </option>
-                    </select>
                 </div>
             </div>
 
@@ -274,7 +247,7 @@ onMounted(async () => {
                     <span>Refreshing live counts…</span>
                 </div>
 
-                <section v-if="filteredArticles.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <section v-if="filteredArticles.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-6">
                     <article
                         v-for="article in filteredArticles"
                         :key="article.slug || article.id"

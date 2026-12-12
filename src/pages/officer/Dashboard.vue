@@ -16,7 +16,7 @@ import {
 import { setOfficerPendingSubmissionsCount } from '../../composables/useSidebarPendingCounts.js';
 import { formatActivityStatement, formatPhilippineDateTime } from '../../utils/activityGrammar.js';
 import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml, formatReadingTime } from '../../utils/articleContent.js';
-import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor } from '../../utils/richEditor.js';
+import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../../utils/richEditor.js';
 import { resolveUserAvatar } from '../../utils/image.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
 import { getRolePermissions } from '../../utils/permissions.js';
@@ -320,7 +320,8 @@ function onEditCoverChange(e) {
     const file = e.target?.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-        showToast('Cover image must not exceed 5MB.', 'error');
+        showToast('File size exceeds the 5MB limit.', 'error');
+        if (e.target) e.target.value = '';
         return;
     }
     editForm.value.coverFile = file;
@@ -687,7 +688,7 @@ onUnmounted(() => {
                                 >
                                     <div v-if="hoveredCategory === cat.name" class="cat-tooltip tabular">
                                         <strong>{{ cat.name }}</strong>
-                                        <span>{{ formatCount(cat.views) }} views &middot; {{ formatCount(cat.articles) }} {{ cat.articles === 1 ? 'story' : 'stories' }}</span>
+                                        <span>{{ formatCount(cat.views) }} views &middot; {{ formatCount(cat.articles) }} {{ cat.articles === 1 ? 'article' : 'articles' }}</span>
                                     </div>
 
                                     <div class="cat-bar-stage">
@@ -702,7 +703,7 @@ onUnmounted(() => {
 
                                     <div class="cat-bar-label-group">
                                         <span class="cat-bar-name" :title="cat.name">{{ shortCategoryLabel(cat.name) }}</span>
-                                        <span class="cat-bar-stories tabular">{{ formatCount(cat.articles) }} {{ cat.articles === 1 ? 'story' : 'stories' }}</span>
+                                        <span class="cat-bar-stories tabular">{{ formatCount(cat.articles) }} {{ cat.articles === 1 ? 'article' : 'articles' }}</span>
                                     </div>
                                 </div>
                             </div>
@@ -747,9 +748,16 @@ onUnmounted(() => {
                                         <span class="pending-cat">{{ formatCategoryBadge(sub.category) }}</span>
                                         <span class="meta-sep">&bull;</span>
                                         <span class="status-pill-pending">Pending</span>
+                                        <span class="pending-date-mobile">
+                                            <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                            {{ sub.date }}
+                                        </span>
                                     </div>
                                     <strong class="pending-title" :title="sub.title">{{ sub.title }}</strong>
-                                    <span class="pending-meta">{{ sub.author }} &bull; {{ sub.date }}</span>
+                                    <span class="pending-meta">
+                                        <span>{{ sub.author }}</span>
+                                        <span class="pending-meta-date-desktop"> &bull; {{ sub.date }}</span>
+                                    </span>
                                 </div>
 
                                 <div class="pending-shortcuts" @click.stop>
@@ -899,10 +907,10 @@ onUnmounted(() => {
             </template>
 
             <!-- Standard Article / Submission Viewer Modal -->
-            <div v-if="isViewerOpen && activeArticle" class="modal-overlay active" @click.self="closeViewerModal">
+            <div v-if="isViewerOpen && activeArticle" class="modal-overlay viewer-modal-overlay active" @click.self="closeViewerModal">
                 <div class="modal-card-wide viewer-modal-card">
                     <div class="modal-head viewer-modal-head">
-                        <div class="viewer-head-copy">
+                        <div class="viewer-head-top">
                             <div class="card-top-badges viewer-top-badges">
                                 <span class="cat-badge">{{ formatCategoryBadge(activeArticle.category) }}</span>
                                 <template v-if="activeContext === 'pending'">
@@ -910,33 +918,47 @@ onUnmounted(() => {
                                     <span class="status-pill-pending">Pending Review</span>
                                 </template>
                                 <span v-else class="status-badge state-published">Published</span>
-                                <span class="card-date-inline">
+                                <span class="card-date-inline viewer-top-date-desktop">
                                     <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                     {{ activeArticle.date }}
                                 </span>
                             </div>
-                            <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
-                            <div class="viewer-meta-line">
-                                <span class="ranked-author-maroon">
-                                    <i class="fa-solid fa-pen-nib"></i> {{ activeArticle.author }}
+                            <div class="viewer-head-actions">
+                                <span class="viewer-read-time-pill" title="Estimated reading time">
+                                    <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                    <span>{{ formatReadingTime(activeArticle.content || activeArticle.excerpt) }}</span>
                                 </span>
-                                <template v-if="activeContext !== 'pending'">
-                                    <span class="meta-sep">&bull;</span>
-                                    <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ formatCount(activeArticle.views) }}</span>
-                                    <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ formatCount(activeArticle.likes) }}</span>
-                                    <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ formatCount(activeArticle.shares) }}</span>
-                                    <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ formatCount(activeArticle.favorites) }}</span>
-                                </template>
+                                <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close modal" @click="closeViewerModal">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
                             </div>
                         </div>
-                        <div class="viewer-head-actions">
-                            <span class="viewer-read-time-pill" title="Estimated reading time">
-                                <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                                <span>{{ formatReadingTime(activeArticle.content || activeArticle.excerpt) }}</span>
+                        <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
+                        <div class="viewer-meta-line viewer-byline-meta">
+                            <span class="ranked-author-maroon">
+                                <i class="fa-solid fa-pen-nib"></i> By {{ activeArticle.author }}
                             </span>
-                            <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close modal" @click="closeViewerModal">
-                                <i class="fa-solid fa-xmark"></i>
-                            </button>
+                            <template v-if="activeContext !== 'pending'">
+                                <span class="meta-sep viewer-desktop-sep">&bull;</span>
+                                <div class="viewer-date-stats-row">
+                                    <span class="card-date-inline viewer-sub-date-mobile">
+                                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                        {{ activeArticle.date }}
+                                    </span>
+                                    <div class="viewer-stats-inline">
+                                        <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ formatCount(activeArticle.views) }}</span>
+                                        <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ formatCount(activeArticle.likes) }}</span>
+                                        <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ formatCount(activeArticle.shares) }}</span>
+                                        <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ formatCount(activeArticle.favorites) }}</span>
+                                    </div>
+                                </div>
+                            </template>
+                            <div v-else class="viewer-date-stats-row viewer-date-only-mobile">
+                                <span class="card-date-inline viewer-sub-date-mobile">
+                                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                    {{ activeArticle.date }}
+                                </span>
+                            </div>
                         </div>
                     </div>
 
@@ -950,8 +972,8 @@ onUnmounted(() => {
                         <div v-else class="viewer-html-body" v-html="formatCleanArticleContent(activeArticle.content)"></div>
                     </div>
 
-                    <div class="modal-foot">
-                        <button type="button" class="btn-act" @click="closeViewerModal">Close</button>
+                    <div class="modal-foot viewer-modal-foot" :class="{ 'is-empty-mobile': activeContext !== 'pending' }">
+                        <button type="button" class="btn-act viewer-close-foot-btn" @click="closeViewerModal">Close</button>
                         <template v-if="activeContext === 'pending'">
                             <button type="button" class="btn-act" @click="openEditModal(activeArticle, 'pending')">
                                 <i class="fa-regular fa-pen-to-square"></i> Edit
@@ -973,7 +995,7 @@ onUnmounted(() => {
             </div>
 
             <!-- Standard Edit Modal -->
-            <div v-if="isEditOpen" class="modal-overlay active" @click.self="closeEditModal">
+            <div v-if="isEditOpen" class="modal-overlay edit-modal-overlay active" @click.self="closeEditModal">
                 <div class="modal-card-wide edit-modal-card">
                     <div class="modal-head">
                         <h2 class="edit-modal-title">
@@ -997,6 +1019,7 @@ onUnmounted(() => {
                                     class="edit-input edit-headline-input edit-autoresize"
                                     placeholder="Write headline..."
                                     @input="editForm.title = editForm.title.replace(/[\r\n]+/g, ' '); autoResizeEditField(editHeadlineRef, 46)"
+                                    @paste="(e) => handlePlainTextFieldPaste(e, editForm.title, (val) => { editForm.title = val; }, { singleLine: true, maxLength: 255, afterUpdate: () => autoResizeEditField(editHeadlineRef, 46) })"
                                 ></textarea>
                             </div>
 
@@ -1024,17 +1047,23 @@ onUnmounted(() => {
                                     class="edit-input edit-autoresize"
                                     placeholder="Brief summary..."
                                     @input="autoResizeEditField(editExcerptRef, 54)"
+                                    @paste="(e) => handlePlainTextFieldPaste(e, editForm.excerpt, (val) => { editForm.excerpt = val; }, { singleLine: false, maxLength: 255, afterUpdate: () => autoResizeEditField(editExcerptRef, 54) })"
                                 ></textarea>
                             </div>
 
                             <div class="edit-field">
-                                <label>Cover Image (Optional)</label>
+                                <label>Cover Image (Optional &bull; Max file size: 5MB)</label>
                                 <div class="edit-cover-box">
-                                    <input ref="editCoverInputRef" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;" @change="onEditCoverChange">
+                                    <input ref="editCoverInputRef" type="file" accept="image/jpeg,image/png,image/webp" style="display: none;" @change="onEditCoverChange">
                                     <img v-if="editForm.coverPreview" :src="editForm.coverPreview" alt="Cover preview" class="edit-cover-thumb">
                                     <div class="edit-cover-actions">
                                         <button type="button" class="btn-act" @click="editCoverInputRef?.click()">
-                                            <i class="fa-regular fa-image"></i> {{ editForm.coverPreview ? 'Replace Photo' : 'Upload Cover Photo' }}
+                                            <i class="fa-regular fa-image"></i>
+                                            <template v-if="editForm.coverPreview">
+                                                <span class="hidden md:inline">Replace Photo</span>
+                                                <span class="md:hidden">Replace</span>
+                                            </template>
+                                            <span v-else>Upload Cover Photo</span>
                                         </button>
                                         <button v-if="editForm.coverPreview" type="button" class="btn-act danger" @click="clearEditCover">
                                             Remove Photo
@@ -1063,15 +1092,15 @@ onUnmounted(() => {
                         </div>
                     </div>
 
-                    <div class="modal-foot">
-                        <button type="button" class="btn-act" @click="closeEditModal">Cancel</button>
-                        <button type="button" class="btn-act" :disabled="isSavingEdit" @click="saveEditModal({ publishAfterSave: false })">
+                    <div class="modal-foot edit-modal-foot" :class="{ 'is-single-action': editContext !== 'pending' }">
+                        <button type="button" class="btn-act edit-cancel-btn" @click="closeEditModal">Cancel</button>
+                        <button type="button" class="btn-act edit-save-btn" :disabled="isSavingEdit" @click="saveEditModal({ publishAfterSave: false })">
                             {{ isSavingEdit ? 'Saving...' : 'Save Changes' }}
                         </button>
                         <button
                             v-if="editContext === 'pending'"
                             type="button"
-                            class="btn-act primary"
+                            class="btn-act primary edit-approve-btn"
                             :disabled="isSavingEdit"
                             @click="saveEditModal({ publishAfterSave: true })"
                         >
@@ -1889,12 +1918,13 @@ onUnmounted(() => {
 
 .ranked-meta-row {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
     margin-top: 6px;
     font-size: 0.74rem;
+    min-width: 0;
+    width: 100%;
 }
 
 .ranked-author-maroon {
@@ -1903,6 +1933,7 @@ onUnmounted(() => {
     gap: 5px;
     color: #5c0a18;
     font-weight: 600;
+    max-width: 100%;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2009,13 +2040,9 @@ onUnmounted(() => {
     font-size: 0.86rem;
     line-height: 1.48;
     color: #1f2937;
-    margin: 0 0 4px 0;
+    margin: 0 0 6px 0;
+    overflow-wrap: break-word;
     word-break: break-word;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .causer-name-token {
@@ -2556,7 +2583,29 @@ onUnmounted(() => {
 }
 
 .modal-head.viewer-modal-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
     padding: 22px 24px 20px 28px;
+}
+
+.viewer-head-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    margin-bottom: 14px;
+}
+
+.viewer-head-top .viewer-top-badges {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.viewer-modal-head .viewer-headline {
+    width: 100%;
 }
 
 .viewer-head-actions {
@@ -2589,5 +2638,191 @@ onUnmounted(() => {
     position: static !important;
     top: auto !important;
     right: auto !important;
+}
+
+.pending-date-mobile {
+    display: none;
+}
+
+.viewer-sub-date-mobile {
+    display: none;
+}
+
+.viewer-date-stats-row,
+.viewer-stats-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.viewer-date-stats-row.viewer-date-only-mobile {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .pending-date-mobile {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-basis: 100%;
+        width: 100%;
+        font-size: 0.70rem;
+        color: #667085;
+        font-weight: 500;
+    }
+
+    .pending-meta-date-desktop {
+        display: none;
+    }
+
+    .modal-overlay.edit-modal-overlay,
+    .modal-overlay.viewer-modal-overlay {
+        padding: 0 !important;
+    }
+
+    .edit-modal-card,
+    .viewer-modal-card {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100dvh !important;
+        min-height: 100dvh !important;
+        max-height: 100dvh !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    .viewer-modal-card {
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .edit-modal-card .modal-head {
+        padding: 16px 52px 14px 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-card .modal-head.viewer-modal-head {
+        position: static !important;
+        padding: 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-card .viewer-top-date-desktop,
+    .viewer-modal-card .viewer-desktop-sep {
+        display: none !important;
+    }
+
+    .viewer-modal-card .viewer-byline-meta {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        width: 100%;
+    }
+
+    .viewer-modal-card .viewer-date-stats-row,
+    .viewer-modal-card .viewer-date-only-mobile {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+    .viewer-modal-card .viewer-sub-date-mobile {
+        display: inline-flex !important;
+        font-size: 0.75rem;
+    }
+
+    .viewer-modal-card .viewer-stats-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        margin-left: auto;
+    }
+
+    .viewer-modal-card .viewer-headline {
+        font-size: 1.2rem;
+    }
+
+    .edit-modal-card .modal-scroll-body {
+        flex: 1;
+        padding: 16px;
+    }
+
+    .viewer-modal-card .modal-scroll-body {
+        flex: 1 0 auto !important;
+        overflow: visible !important;
+        padding: 16px;
+    }
+
+    .edit-modal-card .edit-composer-shell {
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        background: transparent !important;
+    }
+
+    .edit-modal-card .edit-category-dropdown-wrap {
+        max-width: 100%;
+    }
+
+    .edit-modal-card .edit-cover-box {
+        flex-wrap: nowrap;
+        padding: 10px 12px;
+        gap: 12px;
+    }
+
+    .edit-modal-card .edit-cover-thumb {
+        width: 76px;
+        height: 58px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-foot.is-empty-mobile {
+        display: none !important;
+    }
+
+    .viewer-modal-foot {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        padding: 12px 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-foot .viewer-close-foot-btn {
+        display: none !important;
+    }
+
+    .edit-modal-foot {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        padding: 12px 16px;
+        flex-shrink: 0;
+    }
+
+    .edit-modal-foot.is-single-action {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .edit-modal-foot .edit-cancel-btn {
+        display: none !important;
+    }
+
+    .edit-modal-foot .btn-act,
+    .viewer-modal-foot .btn-act {
+        width: 100%;
+        min-height: 42px;
+        justify-content: center;
+        padding: 10px 6px;
+        font-size: 0.78rem;
+        white-space: nowrap;
+    }
 }
 </style>

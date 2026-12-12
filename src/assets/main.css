@@ -867,11 +867,28 @@ a.sidebar-footer-link:hover:not(.logout-btn) i {
 .feedback-page-title,
 .feedback-title-wrap h1,
 .accounts-page-title,
+.transparency-page-title,
 .profile-title-wrap h1,
 .profile-title-wrap .page-title,
 .writer-greeting {
     font-family: var(--font-heading, 'Merriweather', Georgia, serif) !important;
     letter-spacing: 0em !important;
+}
+
+@media (max-width: 768px) {
+    .page-title,
+    .activity-page-title,
+    .cover-page-title,
+    .feedback-page-title,
+    .feedback-title-wrap h1,
+    .accounts-page-title,
+    .transparency-page-title,
+    .profile-title-wrap h1,
+    .profile-title-wrap .page-title,
+    .writer-greeting {
+        font-size: 1.45rem !important;
+        line-height: 1.25 !important;
+    }
 }
 
 .panel-title,

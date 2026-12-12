@@ -256,8 +256,32 @@ onMounted(() => {
                                     <span class="article-card-date">
                                         <i class="fa-regular fa-calendar"></i> {{ art.date }}
                                     </span>
-                                    <template v-if="resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived'">
-                                        <span class="meta-dot">&bull;</span>
+                                </div>
+                                <div class="article-card-status-top">
+                                    <span class="status-badge" :class="getBadgeClass(art)">{{ resolveDisplayStatus(art) }}</span>
+                                </div>
+                            </div>
+
+                            <div class="article-card-body">
+                                <div
+                                    class="article-card-thumb"
+                                    :class="{ 'is-blank': !art.image || brokenImages[art.id] }"
+                                >
+                                    <img
+                                        v-if="art.image && !brokenImages[art.id]"
+                                        :src="optimizeCloudinaryUrl(art.image, { width: 320 })"
+                                        :alt="art.coverTitle || art.title"
+                                        loading="lazy"
+                                        decoding="async"
+                                        @error="markImageBroken(art.id)"
+                                    >
+                                </div>
+                                <div class="article-card-body-content">
+                                    <h3 class="article-card-title">{{ art.title }}</h3>
+                                    <div
+                                        v-if="resolveDisplayStatus(art) === 'Published' || resolveDisplayStatus(art) === 'Archived'"
+                                        class="article-card-stats-row"
+                                    >
                                         <span class="article-card-date" title="Views">
                                             <i class="fa-regular fa-eye"></i> {{ formatNumber(art.views) }}
                                         </span>
@@ -270,26 +294,7 @@ onMounted(() => {
                                         <span class="article-card-date" title="Favorites">
                                             <i class="fa-regular fa-bookmark"></i> {{ formatNumber(art.favorites || 0) }}
                                         </span>
-                                    </template>
-                                </div>
-                                <div class="article-card-status-top">
-                                    <span class="status-badge" :class="getBadgeClass(art)">{{ resolveDisplayStatus(art) }}</span>
-                                </div>
-                            </div>
-
-                            <div class="article-card-body">
-                                <div v-if="art.image && !brokenImages[art.id]" class="article-card-thumb">
-                                    <img
-                                        :src="optimizeCloudinaryUrl(art.image, { width: 320 })"
-                                        :alt="art.coverTitle || art.title"
-                                        loading="lazy"
-                                        decoding="async"
-                                        @error="markImageBroken(art.id)"
-                                    >
-                                </div>
-                                <div class="article-card-body-content">
-                                    <h3 class="article-card-title">{{ art.title }}</h3>
-                                    <p v-if="art.excerpt" class="article-card-excerpt">{{ art.excerpt }}</p>
+                                    </div>
                                 </div>
 
                                 <div v-if="art.canEdit" class="article-card-actions">
@@ -332,8 +337,12 @@ onMounted(() => {
                                 @click="openArticleViewer(topArt)"
                             >
                                 <span class="rank-number" :class="{ 'top-rank': index === 0 }">{{ index + 1 }}.</span>
-                                <div v-if="topArt.image && !brokenImages[topArt.id]" class="ranked-thumb">
+                                <div
+                                    class="ranked-thumb"
+                                    :class="{ 'is-blank': !topArt.image || brokenImages[topArt.id] }"
+                                >
                                     <img
+                                        v-if="topArt.image && !brokenImages[topArt.id]"
                                         :src="optimizeCloudinaryUrl(topArt.image, { width: 200 })"
                                         :alt="topArt.coverTitle || topArt.title"
                                         loading="lazy"
@@ -398,6 +407,10 @@ onMounted(() => {
 <style scoped>
 .staffer-dashboard-container {
     gap: 24px !important;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }
 
 .dash-error-banner {
@@ -603,6 +616,8 @@ onMounted(() => {
     flex-direction: column;
     gap: 12px;
     margin-bottom: 40px;
+    min-width: 0;
+    width: 100%;
 }
 
 .writer-article-card {
@@ -614,6 +629,9 @@ onMounted(() => {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
     cursor: pointer;
     transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
@@ -667,6 +685,11 @@ onMounted(() => {
     border: 1px solid #eaecf0;
 }
 
+.article-card-thumb.is-blank {
+    background: transparent;
+    border-color: transparent;
+}
+
 .article-card-thumb img {
     width: 100%;
     height: 100%;
@@ -682,6 +705,11 @@ onMounted(() => {
     flex-shrink: 0;
     background: #f8f5f6;
     border: 1px solid #eaecf0;
+}
+
+.ranked-thumb.is-blank {
+    background: transparent;
+    border-color: transparent;
 }
 
 .ranked-thumb img {
@@ -762,11 +790,12 @@ onMounted(() => {
     color: var(--sidebar-maroon, #5c0a18);
 }
 
-.article-card-excerpt {
-    margin: 4px 0 0 0;
-    font-size: 0.84rem;
-    color: #667085;
-    line-height: 1.45;
+.article-card-stats-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 6px;
 }
 
 .btn-box-edit {
@@ -873,18 +902,25 @@ onMounted(() => {
     align-items: start;
     margin-top: 8px;
     margin-bottom: 40px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
 }
 
 .writer-recent-column {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .writer-top-performing-column {
     display: flex;
     flex-direction: column;
     gap: 16px;
+    min-width: 0;
+    max-width: 100%;
 }
 
 .writer-top-performing-column .card-panel {
@@ -893,13 +929,17 @@ onMounted(() => {
     border-radius: 12px;
     padding: 22px 24px;
     box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .writer-top-performing-column .panel-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 10px 12px;
     margin-bottom: 18px;
     padding-bottom: 14px;
     border-bottom: 1px solid var(--border-light, #eaecf0);
@@ -1065,7 +1105,7 @@ onMounted(() => {
 
 @media (max-width: 1080px) {
     .writer-dashboard-content-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
@@ -1103,6 +1143,31 @@ onMounted(() => {
     border-radius: 10px;
 }
 
+@media (max-width: 768px) {
+    .article-card-header {
+        align-items: flex-start;
+    }
+
+    .article-card-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+
+    .article-card-meta .meta-dot {
+        display: none;
+    }
+
+    .article-card-meta .article-card-date {
+        font-size: 0.72rem;
+    }
+
+    .article-card-thumb.is-blank,
+    .ranked-thumb.is-blank {
+        display: none !important;
+    }
+}
+
 @media (max-width: 640px) {
     .staffer-dashboard-container {
         gap: 18px !important;
@@ -1118,12 +1183,13 @@ onMounted(() => {
     }
 
     .writer-analytics-grid {
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
     }
 
     .writer-stat-card {
-        padding: 14px 16px;
+        min-width: 0;
+        padding: 14px;
         border-radius: 10px;
     }
 
@@ -1140,24 +1206,40 @@ onMounted(() => {
         padding: 14px 16px;
     }
 
+    .writer-top-performing-column .card-panel {
+        padding: 16px;
+    }
+
     .article-card-body {
-        flex-direction: column !important;
-        align-items: stretch !important;
-        gap: 10px !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        align-items: flex-start !important;
+        gap: 12px !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+
+    .article-card-thumb {
+        width: 80px !important;
+        height: 80px !important;
+        flex-shrink: 0 !important;
     }
 
     .article-card-body-content {
-        width: 100% !important;
+        flex: 1 1 0 !important;
+        width: auto !important;
         min-width: 0 !important;
     }
 
     .article-card-title {
         width: 100% !important;
+        max-width: 100% !important;
         overflow-wrap: break-word !important;
-        word-break: normal !important;
+        word-break: break-word !important;
     }
 
     .article-card-actions {
+        flex-basis: 100% !important;
         width: 100% !important;
         justify-content: flex-end !important;
         flex-wrap: wrap !important;
@@ -1166,7 +1248,12 @@ onMounted(() => {
 
 @media (max-width: 380px) {
     .writer-analytics-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .writer-stat-card {
+        padding: 12px;
     }
 }
 </style>

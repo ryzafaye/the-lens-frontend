@@ -130,9 +130,10 @@ function onAvatarFileChange(e) {
         return;
     }
 
-    // Validate avatar max file size (3072 KB = 3MB)
-    if (file.size > 3072 * 1024) {
-        avatarError.value = 'Avatar image must not exceed 3MB.';
+    // Validate avatar max file size (5MB)
+    if (file.size > 5 * 1024 * 1024) {
+        avatarError.value = 'File size exceeds the 5MB limit.';
+        showToast('File size exceeds the 5MB limit.', 'error');
         e.target.value = '';
         return;
     }
@@ -565,7 +566,7 @@ onMounted(async () => {
                                             aria-label="Upload profile picture"
                                         >
                                     </div>
-                                    <p class="avatar-hint-text">Supported formats: JPG, PNG, or WEBP (Max 3MB).</p>
+                                    <p class="avatar-hint-text">Supported formats: JPG, PNG, or WEBP &bull; Max file size: 5MB.</p>
                                     <p v-if="avatarError" class="settings-field-error" role="alert">
                                         <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
                                         <span>{{ avatarError }}</span>

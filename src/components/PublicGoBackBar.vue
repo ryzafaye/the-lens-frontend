@@ -61,8 +61,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <!-- Far-left Go back slot at top of page (reserves space when scrolled) -->
-    <div class="w-full px-4 sm:px-6 pt-2.5 pb-0">
+    <!-- Far-left Go back slot at top of page (desktop/tablet only; hidden on mobile) -->
+    <div class="hidden md:block w-full px-4 sm:px-6 pt-2.5 pb-0">
         <div class="h-8 flex items-center">
             <router-link
                 v-if="!isSticky"
@@ -76,10 +76,10 @@ onUnmounted(() => {
         </div>
     </div>
 
-    <!-- Pinned far-left Go back when scrolling -->
+    <!-- Pinned far-left Go back when scrolling (desktop/tablet only; hidden on mobile) -->
     <div
         v-if="isSticky"
-        class="fixed left-4 sm:left-6 z-[1150]"
+        class="hidden md:block fixed left-4 sm:left-6 z-[1150]"
         :style="{ top: `${stickyTopPx}px` }"
     >
         <router-link

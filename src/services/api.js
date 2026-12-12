@@ -106,7 +106,6 @@ export function clearApiCache(prefix = '') {
     }
 }
 
-export const invalidateCache = clearApiCache;
 
 /**
  * Initializes CSRF token via /api/ping only when necessary.
@@ -197,6 +196,22 @@ apiClient.interceptors.response.use(
         const method = (originalRequest?.method || 'get').toUpperCase();
         const status = error.response?.status;
         const reqUrl = originalRequest?.url || '';
+
+        if (status === 413 && error.response) {
+            const baseData = (error.response.data && typeof error.response.data === 'object') ? error.response.data : {};
+            error.response.data = {
+                ...baseData,
+                message: 'File size exceeds the 5MB limit.',
+            };
+        } else if (status === 422 && error.response?.data && typeof error.response.data === 'object') {
+            const errs = error.response.data.errors;
+            if (errs && typeof errs === 'object') {
+                const firstMsg = Object.values(errs).flat().find((m) => typeof m === 'string' && m.trim());
+                if (firstMsg && (!error.response.data.message || error.response.data.message === 'The given data was invalid.')) {
+                    error.response.data.message = firstMsg;
+                }
+            }
+        }
 
         if (
             status === 401 &&
@@ -310,18 +325,6 @@ export async function updateProfileInfo(formData) {
     const isFormData = formData instanceof FormData;
     const headers = isFormData ? { 'Content-Type': 'multipart/form-data' } : {};
     const response = await apiClient.post('/api/profile/update-info', formData, { headers });
-    return response.data;
-}
-
-export async function uploadProfileAvatar(imageFile) {
-    clearApiCache();
-    const formData = imageFile instanceof FormData ? imageFile : new FormData();
-    if (!(imageFile instanceof FormData)) {
-        formData.append('image', imageFile);
-    }
-    const response = await apiClient.post('/api/profile/avatar', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-    });
     return response.data;
 }
 
@@ -636,12 +639,6 @@ export async function returnOfficerSubmissionToDraft(id, remarks = '') {
         throw err;
     }
     const response = await apiClient.post(`/api/officer/staffer-submissions/${id}/draft`, { remarks: trimmedRemarks });
-    clearApiCache('officer_');
-    return response.data;
-}
-
-export async function deleteOfficerStafferSubmission(id) {
-    const response = await apiClient.delete(`/api/officer/staffer-submissions/${id}`);
     clearApiCache('officer_');
     return response.data;
 }

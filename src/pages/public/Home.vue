@@ -202,10 +202,10 @@ onMounted(() => {
                     </aside>
                 </section>
 
-                <!-- More stories -->
+                <!-- More Articles -->
                 <section v-if="moreStories && moreStories.length > 0" class="mt-14" id="more-stories">
                     <div class="section-heading">
-                        <h2>More stories</h2>
+                        <h2>More Articles</h2>
                         <router-link to="/category/latest" class="text-wine text-sm font-bold">Explore latest →</router-link>
                     </div>
                     <div id="more-articles" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

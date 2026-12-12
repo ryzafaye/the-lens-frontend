@@ -16,7 +16,8 @@ import {
     destroyOfficerArticle,
 } from '../../services/api.js';
 import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml, formatReadingTime } from '../../utils/articleContent.js';
-import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor } from '../../utils/richEditor.js';
+import { formatPublicCategory } from '../../utils/categoryFormat.js';
+import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../../utils/richEditor.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
 
 const route = useRoute();
@@ -27,6 +28,49 @@ const searchQuery = ref('');
 const selectedCategory = ref('All');
 const sortBy = ref('newest');
 const openMenuId = ref(null);
+const brokenImages = ref({});
+
+function markImageBroken(id) {
+    if (!id) return;
+    brokenImages.value = { ...brokenImages.value, [id]: true };
+}
+const isMobileFilterOpen = ref(false);
+const mobileFilterShellRef = ref(null);
+
+const hasActiveMobileFilters = computed(() =>
+    selectedCategory.value !== 'All' || sortBy.value !== 'newest'
+);
+
+function toggleMobileFilter() {
+    isMobileFilterOpen.value = !isMobileFilterOpen.value;
+}
+
+function closeMobileFilter() {
+    isMobileFilterOpen.value = false;
+}
+
+function resetMobileFilters() {
+    selectedCategory.value = 'All';
+    sortBy.value = 'newest';
+}
+
+function handleDocumentClick(e) {
+    closeMoreMenu();
+    if (
+        isMobileFilterOpen.value &&
+        mobileFilterShellRef.value &&
+        e.target?.isConnected !== false &&
+        !mobileFilterShellRef.value.contains(e.target)
+    ) {
+        closeMobileFilter();
+    }
+}
+
+function handleDocumentKeydown(e) {
+    if (e.key === 'Escape' && isMobileFilterOpen.value) {
+        closeMobileFilter();
+    }
+}
 
 function toggleMoreMenu(id) {
     openMenuId.value = openMenuId.value === id ? null : id;
@@ -65,6 +109,18 @@ const categoriesList = ['All', 'News', 'Feature', 'Opinion', 'Science & Technolo
 const editCategoryOptions = computed(() =>
     categoriesList.filter((c) => c !== 'All').map((c) => ({ value: c, label: c }))
 );
+const mobileCategoryFilterOptions = computed(() =>
+    categoriesList.map((cat) => ({
+        value: cat,
+        label: cat === 'All' ? 'All Categories' : formatPublicCategory(cat),
+    }))
+);
+const mobileSortFilterOptions = [
+    { value: 'newest', label: 'Newest' },
+    { value: 'oldest', label: 'Oldest' },
+    { value: 'popular', label: 'Most Viewed' },
+    { value: 'az', label: 'Title A-Z' },
+];
 
 const tabCounts = computed(() => ({
     published: articles.value.filter(a => a.tab === 'published').length,
@@ -245,7 +301,8 @@ function onEditCoverChange(e) {
     const file = e.target?.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-        showToast('Cover photo must not exceed 5MB.', 'error');
+        showToast('File size exceeds the 5MB limit.', 'error');
+        if (e.target) e.target.value = '';
         return;
     }
     editForm.value.coverFile = file;
@@ -369,13 +426,15 @@ async function toggleFeature(article) {
 onMounted(() => {
     loadArticles(true);
     if (typeof document !== 'undefined') {
-        document.addEventListener('click', closeMoreMenu);
+        document.addEventListener('click', handleDocumentClick);
+        document.addEventListener('keydown', handleDocumentKeydown);
     }
 });
 
 onUnmounted(() => {
     if (typeof document !== 'undefined') {
-        document.removeEventListener('click', closeMoreMenu);
+        document.removeEventListener('click', handleDocumentClick);
+        document.removeEventListener('keydown', handleDocumentKeydown);
     }
 });
 </script>
@@ -387,9 +446,9 @@ onUnmounted(() => {
                 <div class="page-title-section">
                     <div class="manage-header-row">
                         <h1 class="page-title">Manage Articles</h1>
-                        <router-link to="/officer/write" class="btn-write-cta">
-                            <i class="fa-solid fa-plus"></i>
-                            <span>Write / Publish</span>
+                        <router-link to="/officer/write" class="btn-write-cta" title="Write / Publish" aria-label="Write / Publish Article">
+                            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                            <span class="btn-write-cta-label">Write / Publish</span>
                         </router-link>
                     </div>
                 </div>
@@ -409,14 +468,82 @@ onUnmounted(() => {
 
             <!-- Controls Bar -->
             <div class="manage-controls-bar">
-                <div class="manage-search-box">
-                    <i class="fa-solid fa-magnifying-glass"></i>
-                    <input v-model="searchQuery" type="text" placeholder="Search by headline, author, or keyword...">
+                <div ref="mobileFilterShellRef" class="manage-search-box" :class="{ 'filter-open': isMobileFilterOpen }">
+                    <i class="fa-solid fa-magnifying-glass search-icon-lead" aria-hidden="true"></i>
+                    <input v-model="searchQuery" type="text" placeholder="Search by headline, author, or keyword..." aria-label="Search articles">
+
+                    <!-- Mobile Sort & Filter Button (inside search bar, icon-only) -->
+                    <button
+                        type="button"
+                        class="mobile-sort-filter-btn"
+                        :class="{ 'has-active-filters': hasActiveMobileFilters }"
+                        :aria-expanded="isMobileFilterOpen"
+                        aria-controls="manage-mobile-filter-dropdown"
+                        aria-label="Sort and filter articles"
+                        title="Sort &amp; Filter"
+                        @click.stop="toggleMobileFilter"
+                    >
+                        <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                        <span v-if="hasActiveMobileFilters" class="mobile-filter-active-dot" aria-hidden="true"></span>
+                        <i class="fa-solid fa-chevron-down mobile-filter-chevron" :class="{ open: isMobileFilterOpen }" aria-hidden="true"></i>
+                    </button>
+
+                    <!-- Mobile Sort & Filter Dropdown Panel -->
+                    <div
+                        v-if="isMobileFilterOpen"
+                        id="manage-mobile-filter-dropdown"
+                        class="mobile-filter-dropdown"
+                        @click.stop
+                    >
+                        <div class="mobile-filter-head">
+                            <span>Sort &amp; Filter</span>
+                            <button type="button" class="mobile-filter-close" aria-label="Close filters" @click="closeMobileFilter">
+                                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="mobile-filter-fields">
+                            <div class="mobile-filter-field">
+                                <label>Category</label>
+                                <LensDropdown
+                                    v-model="selectedCategory"
+                                    :options="mobileCategoryFilterOptions"
+                                    placeholder="All Categories"
+                                    :searchable="false"
+                                    aria-label="Filter by category"
+                                />
+                            </div>
+                            <div class="mobile-filter-field">
+                                <label>Sort by</label>
+                                <LensDropdown
+                                    v-model="sortBy"
+                                    :options="mobileSortFilterOptions"
+                                    placeholder="Newest"
+                                    :searchable="false"
+                                    aria-label="Sort articles"
+                                />
+                            </div>
+                        </div>
+                        <div class="mobile-filter-foot">
+                            <button
+                                type="button"
+                                class="mobile-filter-reset"
+                                :disabled="!hasActiveMobileFilters"
+                                @click="resetMobileFilters"
+                            >
+                                Reset
+                            </button>
+                            <button type="button" class="mobile-filter-done" @click="closeMobileFilter">
+                                Done
+                            </button>
+                        </div>
+                    </div>
                 </div>
-                <select v-model="selectedCategory" class="manage-select">
+
+                <!-- Desktop Category & Sort Selects -->
+                <select v-model="selectedCategory" class="manage-select desktop-manage-select" aria-label="Filter by category">
                     <option v-for="cat in categoriesList" :key="cat" :value="cat">{{ cat === 'All' ? 'All Categories' : cat }}</option>
                 </select>
-                <select v-model="sortBy" class="manage-select">
+                <select v-model="sortBy" class="manage-select desktop-manage-select" aria-label="Sort articles">
                     <option value="newest">Newest</option>
                     <option value="oldest">Oldest</option>
                     <option value="popular">Most Viewed</option>
@@ -435,7 +562,15 @@ onUnmounted(() => {
             </div>
 
             <div v-else class="manage-articles-list">
-                <article v-for="art in filteredArticles" :key="art.id" class="manage-article-card" :class="{ 'has-top-tools': art.tab === 'published' }">
+                <article
+                    v-for="art in filteredArticles"
+                    :key="art.id"
+                    class="manage-article-card"
+                    :class="{
+                        'has-top-tools': art.tab === 'published',
+                        'no-cover': !art.image || brokenImages[art.id],
+                    }"
+                >
                     <!-- Upper-Right Top Headline Star Toggle (Published only) -->
                     <button
                         v-if="art.tab === 'published'"
@@ -449,43 +584,56 @@ onUnmounted(() => {
                         <i :class="art.isFeatured ? 'fa-solid fa-star' : 'fa-regular fa-star'"></i>
                     </button>
 
-                    <div class="card-thumb" v-if="art.image" @click="openViewer(art)">
-                        <img :src="art.image" :alt="art.title" loading="lazy" decoding="async">
+                    <div class="card-thumb" :class="{ 'is-blank': !art.image || brokenImages[art.id] }" @click="openViewer(art)">
+                        <img
+                            v-if="art.image && !brokenImages[art.id]"
+                            :src="art.image"
+                            :alt="art.title"
+                            loading="lazy"
+                            decoding="async"
+                            @error="markImageBroken(art.id)"
+                        >
+                        <span class="status-badge card-thumb-status-mobile" :class="`state-${art.tab}`">{{ art.status }}</span>
                     </div>
 
                     <div class="card-info" @click="openViewer(art)">
                         <div class="card-top-badges">
-                            <span class="cat-badge">{{ art.category }}</span>
-                            <span class="status-badge" :class="`state-${art.tab}`">{{ art.status }}</span>
+                            <span class="cat-badge">
+                                <span class="cat-label-desktop">{{ art.category }}</span>
+                                <span class="cat-label-mobile">{{ formatPublicCategory(art.category, 'General') }}</span>
+                            </span>
+                            <span class="status-badge card-status-desktop" :class="`state-${art.tab}`">{{ art.status }}</span>
                             <span class="card-date-inline">
                                 <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                 {{ art.date }}
                             </span>
                         </div>
-                        <h3 class="card-headline">{{ art.title }}</h3>
+                        <h3 class="card-headline" :title="art.title">{{ art.title }}</h3>
                         <p class="card-excerpt" v-if="art.excerpt">{{ art.excerpt }}</p>
                         <div class="card-meta-line">
-                            <span class="card-author-maroon">
+                            <span class="card-author-maroon" :title="`By ${art.author}`">
                                 <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                <span>By {{ art.author }}</span>
+                                <span class="card-author-text">By {{ art.author }}</span>
                             </span>
                             <span class="meta-sep">&bull;</span>
-                            <span class="card-stat-pill" title="Views">
-                                <i class="fa-regular fa-eye" aria-hidden="true"></i>
-                                <span>{{ art.views ?? 0 }}</span>
-                            </span>
-                            <span class="card-stat-pill" title="Likes">
-                                <i class="fa-regular fa-heart" aria-hidden="true"></i>
-                                <span>{{ art.likes ?? 0 }}</span>
-                            </span>
-                            <span class="card-stat-pill" title="Shares">
-                                <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
-                                <span>{{ art.shares ?? 0 }}</span>
-                            </span>
-                            <span class="card-stat-pill" title="Favorites">
-                                <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
-                                <span>{{ art.favorites ?? 0 }}</span>
-                            </span>
+                            <div class="card-stats-group">
+                                <span class="card-stat-pill" title="Views">
+                                    <i class="fa-regular fa-eye" aria-hidden="true"></i>
+                                    <span>{{ art.views ?? 0 }}</span>
+                                </span>
+                                <span class="card-stat-pill" title="Likes">
+                                    <i class="fa-regular fa-heart" aria-hidden="true"></i>
+                                    <span>{{ art.likes ?? 0 }}</span>
+                                </span>
+                                <span class="card-stat-pill" title="Shares">
+                                    <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
+                                    <span>{{ art.shares ?? 0 }}</span>
+                                </span>
+                                <span class="card-stat-pill" title="Favorites">
+                                    <i class="fa-regular fa-bookmark" aria-hidden="true"></i>
+                                    <span>{{ art.favorites ?? 0 }}</span>
+                                </span>
+                            </div>
                         </div>
                     </div>
 
@@ -576,39 +724,55 @@ onUnmounted(() => {
             </div>
 
             <!-- Viewer Modal -->
-            <div v-if="isViewerOpen && activeArticle" class="modal-overlay active" @click.self="closeViewer">
+            <div v-if="isViewerOpen && activeArticle" class="modal-overlay viewer-modal-overlay active" @click.self="closeViewer">
                 <div class="modal-card-wide viewer-modal-card">
                     <div class="modal-head viewer-modal-head">
-                        <div class="viewer-head-copy">
+                        <div class="viewer-head-top">
                             <div class="card-top-badges viewer-top-badges">
                                 <span class="cat-badge">{{ activeArticle.category }}</span>
                                 <span class="status-badge" :class="`state-${activeArticle.tab}`">{{ activeArticle.status }}</span>
-                                <span class="card-date-inline">
+                                <span class="card-date-inline viewer-top-date-desktop">
                                     <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                     {{ activeArticle.date }}
                                 </span>
                             </div>
-                            <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
-                            <div class="card-meta-line" style="margin-top: 12px;">
-                                <span class="card-author-maroon">
-                                    <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
-                                    <span>By {{ activeArticle.author }}</span>
+                            <div class="viewer-head-actions">
+                                <span class="viewer-read-time-pill" title="Estimated reading time">
+                                    <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                    <span>{{ formatReadingTime(activeArticle.content || activeArticle.excerpt) }}</span>
                                 </span>
-                                <span class="meta-sep">&bull;</span>
-                                <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ activeArticle.views ?? 0 }}</span>
-                                <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ activeArticle.likes ?? 0 }}</span>
-                                <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ activeArticle.shares ?? 0 }}</span>
-                                <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ activeArticle.favorites ?? 0 }}</span>
+                                <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="closeViewer">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
                             </div>
                         </div>
-                        <div class="viewer-head-actions">
-                            <span class="viewer-read-time-pill" title="Estimated reading time">
-                                <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                                <span>{{ formatReadingTime(activeArticle.content || activeArticle.excerpt) }}</span>
+                        <h2 class="viewer-headline">{{ activeArticle.title }}</h2>
+                        <div class="card-meta-line viewer-byline-meta" style="margin-top: 12px;">
+                            <span class="card-author-maroon">
+                                <i class="fa-solid fa-pen-nib" aria-hidden="true"></i>
+                                <span>By {{ activeArticle.author }}</span>
                             </span>
-                            <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="closeViewer">
-                                <i class="fa-solid fa-xmark"></i>
-                            </button>
+                            <template v-if="activeArticle.tab === 'published'">
+                                <span class="meta-sep viewer-desktop-sep">&bull;</span>
+                                <div class="viewer-date-stats-row">
+                                    <span class="card-date-inline viewer-sub-date-mobile">
+                                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                        {{ activeArticle.date }}
+                                    </span>
+                                    <div class="viewer-stats-inline">
+                                        <span class="card-stat-pill" title="Views"><i class="fa-regular fa-eye"></i> {{ activeArticle.views ?? 0 }}</span>
+                                        <span class="card-stat-pill" title="Likes"><i class="fa-regular fa-heart"></i> {{ activeArticle.likes ?? 0 }}</span>
+                                        <span class="card-stat-pill" title="Shares"><i class="fa-solid fa-share-nodes"></i> {{ activeArticle.shares ?? 0 }}</span>
+                                        <span class="card-stat-pill" title="Favorites"><i class="fa-regular fa-bookmark"></i> {{ activeArticle.favorites ?? 0 }}</span>
+                                    </div>
+                                </div>
+                            </template>
+                            <div v-else class="viewer-date-stats-row viewer-date-only-mobile">
+                                <span class="card-date-inline viewer-sub-date-mobile">
+                                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                    {{ activeArticle.date }}
+                                </span>
+                            </div>
                         </div>
                     </div>
                     <div class="modal-scroll-body viewer-scroll-body">
@@ -616,8 +780,8 @@ onUnmounted(() => {
                         <img v-if="activeArticle.image" :src="activeArticle.image" :alt="activeArticle.title" class="viewer-cover-img">
                         <div class="viewer-html-body" v-html="formatCleanArticleContent(activeArticle.content)"></div>
                     </div>
-                    <div class="modal-foot">
-                        <button type="button" class="btn-act" @click="closeViewer">Close</button>
+                    <div class="modal-foot viewer-modal-foot">
+                        <button type="button" class="btn-act viewer-close-foot-btn" @click="closeViewer">Close</button>
                         <button type="button" class="btn-act primary" @click="openEditModal(activeArticle)">
                             <i class="fa-regular fa-pen-to-square"></i> Edit Article
                         </button>
@@ -626,7 +790,7 @@ onUnmounted(() => {
             </div>
 
             <!-- Edit Modal -->
-            <div v-if="isEditOpen" class="modal-overlay active" @click.self="requestCloseEditModal">
+            <div v-if="isEditOpen" class="modal-overlay edit-modal-overlay active" @click.self="requestCloseEditModal">
                 <div class="modal-card-wide edit-modal-card">
                     <div class="modal-head edit-modal-head">
                         <h2 class="edit-modal-title">Edit Article</h2>
@@ -648,6 +812,7 @@ onUnmounted(() => {
                                     class="edit-input edit-headline-input edit-autoresize"
                                     placeholder="Write your headline here..."
                                     @input="editForm.title = editForm.title.replace(/[\r\n]+/g, ' '); autoResizeEditField(editHeadlineRef, 46)"
+                                    @paste="(e) => handlePlainTextFieldPaste(e, editForm.title, (val) => { editForm.title = val; }, { singleLine: true, maxLength: 255, afterUpdate: () => autoResizeEditField(editHeadlineRef, 46) })"
                                 ></textarea>
                             </div>
 
@@ -677,19 +842,24 @@ onUnmounted(() => {
                                     class="edit-input edit-autoresize"
                                     placeholder="Write a brief excerpt or teaser..."
                                     @input="autoResizeEditField(editExcerptRef, 54)"
+                                    @paste="(e) => handlePlainTextFieldPaste(e, editForm.excerpt, (val) => { editForm.excerpt = val; }, { singleLine: false, maxLength: 255, afterUpdate: () => autoResizeEditField(editExcerptRef, 54) })"
                                 ></textarea>
                             </div>
 
                             <!-- Cover Photo -->
                             <div class="edit-field">
-                                <label>Cover Photo (Optional)</label>
+                                <label>Cover Photo (Optional &bull; Max file size: 5MB)</label>
                                 <div class="edit-cover-box">
                                     <img v-if="editForm.coverPreview" :src="editForm.coverPreview" alt="Cover preview" class="edit-cover-thumb">
                                     <div class="edit-cover-actions">
-                                        <input ref="editCoverInputRef" type="file" accept="image/jpeg,image/png,image/webp,image/gif" style="display: none;" @change="onEditCoverChange">
+                                        <input ref="editCoverInputRef" type="file" accept="image/jpeg,image/png,image/webp" style="display: none;" @change="onEditCoverChange">
                                         <button type="button" class="btn-act" @click="editCoverInputRef?.click()">
                                             <i class="fa-regular fa-image"></i>
-                                            {{ editForm.coverPreview ? 'Replace Cover' : 'Upload Cover' }}
+                                            <template v-if="editForm.coverPreview">
+                                                <span class="hidden md:inline">Replace Cover</span>
+                                                <span class="md:hidden">Replace</span>
+                                            </template>
+                                            <span v-else>Upload Cover</span>
                                         </button>
                                         <button v-if="editForm.coverPreview" type="button" class="btn-act danger" @click="clearEditCover">
                                             <i class="fa-regular fa-trash-can"></i>
@@ -719,8 +889,8 @@ onUnmounted(() => {
                             </div>
                         </div>
                     </div>
-                    <div class="modal-foot">
-                        <button type="button" class="btn-act" @click="requestCloseEditModal">Cancel</button>
+                    <div class="modal-foot edit-modal-foot">
+                        <button type="button" class="btn-act edit-cancel-btn" @click="requestCloseEditModal">Cancel</button>
                         <button type="button" class="btn-act primary" :disabled="isSavingEdit" @click="saveEdit">
                             <i class="fa-regular fa-floppy-disk"></i>
                             {{ isSavingEdit ? 'Saving…' : 'Save Changes' }}
@@ -748,14 +918,201 @@ onUnmounted(() => {
 .tab-count { background: #f2f4f7; color: #344054; border-radius: 9999px; padding: 2px 8px; font-size: 0.72rem; font-weight: 700; }
 .manage-tab-btn.active .tab-count { background: #f8eef2; color: #5c0a18; }
 .manage-controls-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
-.manage-search-box { flex: 1; min-width: 240px; display: flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid #d0d5dd; border-radius: 10px; padding: 0 14px; color: #667085; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
-.manage-search-box:focus-within { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
-.manage-search-box input { width: 100%; border: none; outline: none; padding: 10px 0; font-size: 0.88rem; color: #101828; background: transparent; }
+.manage-search-box { position: relative; flex: 1; min-width: 240px; display: flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid #d0d5dd; border-radius: 10px; padding: 0 14px; color: #667085; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.manage-search-box:focus-within,
+.manage-search-box.filter-open { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
+.manage-search-box input { flex: 1; min-width: 0; width: 100%; border: none; outline: none; padding: 10px 0; font-size: 0.88rem; color: #101828; background: transparent; }
+.search-icon-lead { flex-shrink: 0; }
+.mobile-sort-filter-btn { display: none; }
+.mobile-filter-dropdown { display: none; }
 .manage-select { background: #fff; border: 1.5px solid #d0d5dd; border-radius: 10px; padding: 9px 14px; font-size: 0.86rem; font-weight: 600; color: #344054; outline: none; cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .manage-select:focus { border-color: #5c0a18; box-shadow: 0 0 0 3px rgba(92, 10, 24, 0.12); }
 @media (max-width: 768px) {
-    .manage-search-box { flex: 1 1 100%; min-width: 0; }
-    .manage-select { flex: 1 1 0; min-width: 0; width: auto; padding: 9px 10px; font-size: 0.84rem; }
+    .manage-header-row {
+        flex-wrap: nowrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .manage-header-row .page-title {
+        min-width: 0;
+    }
+
+    .btn-write-cta {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        border-radius: 9px;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .btn-write-cta-label {
+        display: none;
+    }
+
+    .desktop-manage-select {
+        display: none;
+    }
+
+    .manage-search-box {
+        flex: 1 1 100%;
+        min-width: 0;
+        padding: 0 4px 0 12px;
+        gap: 8px;
+    }
+
+    .manage-search-box input {
+        font-size: 0.84rem;
+        padding: 10px 0;
+    }
+
+    .mobile-sort-filter-btn {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 6px;
+        margin: 5px 0;
+        padding: 5px 9px;
+        border: 0;
+        border-left: 1px solid #e5dce0;
+        border-radius: 0 8px 8px 0;
+        background: transparent;
+        color: #571525;
+        font-size: 0.74rem;
+        font-weight: 700;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .mobile-sort-filter-btn:hover,
+    .mobile-sort-filter-btn:focus-visible {
+        color: #4a091b;
+        background: #fbf6f8;
+        outline: none;
+    }
+
+    .mobile-filter-active-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 999px;
+        background: #700f2b;
+        flex-shrink: 0;
+    }
+
+    .mobile-filter-chevron {
+        font-size: 0.62rem;
+        transition: transform 0.16s ease;
+    }
+
+    .mobile-filter-chevron.open {
+        transform: rotate(180deg);
+    }
+
+    .mobile-filter-dropdown {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 0;
+        right: 0;
+        z-index: 60;
+        padding: 14px;
+        background: #ffffff;
+        border: 1px solid #e5d9de;
+        border-radius: 12px;
+        box-shadow: 0 14px 32px rgba(35, 7, 18, 0.16);
+    }
+
+    .mobile-filter-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #eee6e9;
+        color: #571525;
+        font-size: 0.84rem;
+        font-weight: 800;
+    }
+
+    .mobile-filter-close {
+        width: 28px;
+        height: 28px;
+        border: 0;
+        border-radius: 50%;
+        background: #f8f3f5;
+        color: #57434b;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+
+    .mobile-filter-fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .mobile-filter-field {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        min-width: 0;
+    }
+
+    .mobile-filter-field label {
+        color: #59464e;
+        font-size: 0.66rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+
+    .mobile-panel-select {
+        width: 100%;
+        min-width: 0;
+        padding: 8px 10px;
+        font-size: 0.82rem;
+        border-radius: 8px;
+    }
+
+    .mobile-filter-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-top: 10px;
+        border-top: 1px solid #eee6e9;
+    }
+
+    .mobile-filter-reset {
+        border: 0;
+        background: transparent;
+        color: #5f4e55;
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 4px 2px;
+    }
+
+    .mobile-filter-reset:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    .mobile-filter-done {
+        border: 1px solid #571525;
+        background: #571525;
+        color: #ffffff;
+        border-radius: 8px;
+        padding: 7px 14px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
 }
 .manage-empty-box { min-height: 540px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fff; border: 1px solid #eaecf0; border-radius: 14px; padding: 64px 24px; text-align: center; color: #667085; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04); box-sizing: border-box; }
 .manage-empty-box i { font-size: 2.2rem; color: #98a2b3; margin-bottom: 10px; display: block; }
@@ -771,11 +1128,14 @@ onUnmounted(() => {
 .btn-star-top:hover { border-color: #5c0a18; color: #5c0a18; background: #fdf2f4; }
 .btn-star-top.featured { border-color: #5c0a18; background: #5c0a18; color: #ffffff; box-shadow: 0 2px 8px rgba(92, 10, 24, 0.25); }
 .btn-star-top.featured:hover { background: #780c1a; border-color: #780c1a; }
-.card-thumb { width: 120px; height: 86px; border-radius: 8px; overflow: hidden; flex-shrink: 0; cursor: pointer; border: 1px solid #eaecf0; background: #f2f4f7; }
+.card-thumb { position: relative; width: 112px; height: 112px; border-radius: 8px; overflow: hidden; flex-shrink: 0; cursor: pointer; border: 1px solid #eaecf0; background: #f2f4f7; }
+.card-thumb-status-mobile { display: none; }
+.card-thumb.is-blank { background: transparent; border-color: transparent; }
 .card-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card-info { flex: 1; min-width: 240px; cursor: pointer; }
 .card-top-badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .cat-badge { font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #5c0a18; background: #fdf2f2; border: 1px solid #fde8e8; padding: 2px 7px; border-radius: 4px; line-height: 1.2; }
+.cat-label-mobile { display: none; }
 .status-badge { font-size: 0.70rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 7px; border-radius: 4px; line-height: 1.2; }
 .status-badge.state-published { background: #ecfdf3; color: #027a48; border: 1px solid #abefc6; }
 .status-badge.state-unpublished { background: #fffaeb; color: #b54708; border: 1px solid #fedf89; }
@@ -786,6 +1146,7 @@ onUnmounted(() => {
 .card-excerpt { font-size: 0.86rem; color: #475467; line-height: 1.58; margin: 0 0 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card-meta-line { font-size: 0.78rem; color: #667085; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .card-author-maroon { display: inline-flex; align-items: center; gap: 6px; color: #5c0a18; font-weight: 700; }
+.card-stats-group { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .meta-sep { color: #98a2b3; }
 .card-stat-pill { display: inline-flex; align-items: center; gap: 5px; color: #475467; font-weight: 600; font-size: 0.78rem; }
 .card-stat-pill i { color: #667085; font-size: 0.78rem; }
@@ -816,7 +1177,10 @@ onUnmounted(() => {
 .modal-card-wide { position: relative; background: #fff; border: 1px solid #5c0a18; border-radius: 14px; width: 96%; max-width: 1040px; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22); }
 .edit-modal-card { width: 96vw !important; max-width: 1400px !important; min-height: 82vh; max-height: 94vh; }
 .modal-head { position: relative; padding: 24px 62px 20px 28px; border-bottom: 1px solid #eaecf0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; background: #fff; }
-.modal-head.viewer-modal-head { padding: 22px 24px 20px 28px; }
+.modal-head.viewer-modal-head { flex-direction: column; align-items: stretch; gap: 0; padding: 22px 24px 20px 28px; }
+.viewer-head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; width: 100%; margin-bottom: 14px; }
+.viewer-head-top .viewer-top-badges { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
+.viewer-modal-head .viewer-headline { width: 100%; }
 .viewer-head-actions { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .viewer-read-time-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; font-weight: 600; color: #475467; background: #f9fafb; border: 1px solid #eaecf0; padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
 .viewer-read-time-pill i { color: #5c0a18; font-size: 0.74rem; }
@@ -915,4 +1279,285 @@ onUnmounted(() => {
 .edit-rich-body :deep(:is(h1, h2, h3, h4) *),
 .viewer-html-body :deep(:is(h1, h2, h3, h4)),
 .viewer-html-body :deep(:is(h1, h2, h3, h4) *) { font-family: 'Merriweather', Georgia, serif !important; color: #101828 !important; }
+
+.viewer-sub-date-mobile { display: none; }
+.viewer-date-stats-row { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.viewer-date-stats-row.viewer-date-only-mobile { display: none; }
+.viewer-stats-inline { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+@media (max-width: 768px) {
+    .manage-article-card {
+        padding: 14px;
+        gap: 12px;
+        align-items: flex-start;
+    }
+
+    .manage-article-card.has-top-tools {
+        padding-top: 14px;
+        padding-right: 14px;
+    }
+
+    .manage-article-card.has-top-tools .card-top-badges {
+        padding-right: 40px;
+    }
+
+    .manage-article-card .card-thumb {
+        width: 128px;
+        height: 128px;
+    }
+
+    .manage-article-card .card-thumb.is-blank,
+    .manage-article-card.no-cover .card-thumb {
+        display: none !important;
+    }
+
+    .manage-article-card .card-thumb-status-mobile {
+        display: inline-flex;
+        align-items: center;
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        z-index: 2;
+        font-size: 0.62rem;
+        padding: 2px 6px;
+        border-radius: 5px;
+        box-shadow: 0 2px 6px rgba(16, 24, 40, 0.18);
+    }
+
+    .manage-article-card .card-status-desktop {
+        display: none;
+    }
+
+    .manage-article-card.no-cover .card-status-desktop {
+        display: inline-flex;
+    }
+
+    .manage-article-card .card-info {
+        min-width: 0;
+        flex: 1 1 0;
+        display: flex;
+        flex-direction: column;
+        min-height: 128px;
+    }
+
+    .manage-article-card.no-cover .card-info {
+        min-height: 0;
+    }
+
+    .manage-article-card .cat-label-desktop {
+        display: none;
+    }
+
+    .manage-article-card .cat-label-mobile {
+        display: inline;
+    }
+
+    .manage-article-card .card-top-badges {
+        gap: 4px 7px;
+        margin-bottom: 6px;
+    }
+
+    .manage-article-card .card-top-badges .card-date-inline {
+        flex-basis: 100%;
+        width: 100%;
+        order: 10;
+        font-size: 0.72rem;
+    }
+
+    .manage-article-card .card-headline {
+        font-size: 0.94rem !important;
+        line-height: 1.32 !important;
+        margin: 0 0 6px;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .manage-article-card .card-excerpt {
+        display: none;
+    }
+
+    .manage-article-card .card-meta-line {
+        margin-top: auto;
+        padding-top: 4px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 5px;
+        font-size: 0.74rem;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .manage-article-card .card-meta-line .meta-sep {
+        display: none;
+    }
+
+    .manage-article-card .card-author-maroon {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    .manage-article-card .card-author-maroon i {
+        flex-shrink: 0;
+    }
+
+    .manage-article-card .card-author-text {
+        display: -webkit-box;
+        -webkit-line-clamp: 1;
+        line-clamp: 1;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+    }
+
+    .manage-article-card .card-stats-group {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        width: 100%;
+    }
+
+    .card-actions {
+        flex-basis: 100%;
+        justify-content: flex-end;
+        padding-top: 10px;
+        border-top: 1px solid #f2f4f7;
+    }
+
+    .modal-overlay.viewer-modal-overlay,
+    .modal-overlay.edit-modal-overlay {
+        padding: 0 !important;
+    }
+
+    .viewer-modal-card,
+    .edit-modal-card {
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100dvh !important;
+        min-height: 100dvh !important;
+        max-height: 100dvh !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+    }
+
+    .viewer-modal-card {
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .edit-modal-card .modal-head {
+        padding: 16px 52px 14px 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-card .modal-head.viewer-modal-head {
+        position: static !important;
+        padding: 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-card .viewer-top-date-desktop,
+    .viewer-modal-card .viewer-desktop-sep {
+        display: none !important;
+    }
+
+    .viewer-modal-card .viewer-byline-meta {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        width: 100%;
+    }
+
+    .viewer-modal-card .viewer-date-stats-row,
+    .viewer-modal-card .viewer-date-only-mobile {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+    .viewer-modal-card .viewer-sub-date-mobile {
+        display: inline-flex !important;
+        font-size: 0.75rem;
+    }
+
+    .viewer-modal-card .viewer-stats-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        margin-left: auto;
+    }
+
+    .viewer-modal-card .viewer-headline {
+        font-size: 1.2rem;
+    }
+
+    .viewer-modal-card .modal-scroll-body {
+        flex: 1 0 auto !important;
+        overflow: visible !important;
+        padding: 16px;
+    }
+
+    .edit-modal-card .modal-scroll-body {
+        flex: 1;
+        padding: 16px;
+    }
+
+    .edit-modal-card .edit-composer-shell {
+        border: none !important;
+        border-radius: 0 !important;
+        padding: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    .edit-modal-card .edit-category-dropdown-wrap {
+        max-width: 100%;
+    }
+
+    .edit-modal-card .edit-cover-box {
+        flex-wrap: nowrap;
+        padding: 10px 12px;
+        gap: 12px;
+    }
+
+    .edit-modal-card .edit-cover-thumb {
+        width: 76px;
+        height: 58px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-foot,
+    .edit-modal-foot {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        padding: 12px 16px;
+        flex-shrink: 0;
+    }
+
+    .viewer-modal-foot .viewer-close-foot-btn,
+    .edit-modal-foot .edit-cancel-btn {
+        display: none !important;
+    }
+
+    .viewer-modal-foot .btn-act,
+    .edit-modal-foot .btn-act {
+        width: 100%;
+        min-height: 42px;
+        justify-content: center;
+    }
+}
 </style>

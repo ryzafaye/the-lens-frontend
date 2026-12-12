@@ -30,6 +30,11 @@ const initials = computed(() => {
     return (first + last).toUpperCase();
 });
 
+const authorFirstName = computed(() => {
+    const parts = (authorName.value || '').trim().split(/\s+/).filter(Boolean);
+    return parts[0] || authorName.value || 'this contributor';
+});
+
 const filteredArticles = computed(() => {
     if (activeFilter.value === 'all') {
         return articles.value;
@@ -146,7 +151,7 @@ onMounted(() => {
                         <div class="author-byline-header">
                             <div class="byline-header-titles">
                                 <h2 id="byline-heading" class="byline-main-title">
-                                    Published articles and campus reporting filed by {{ authorName }}.
+                                    Published articles and campus reporting filed by {{ authorFirstName }}.
                                 </h2>
                             </div>
 
@@ -218,10 +223,6 @@ onMounted(() => {
                                             <span :title="Number(article.shares || 0) === 1 ? '1 share' : `${Number(article.shares || 0).toLocaleString()} shares`"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> {{ Number(article.shares || 0).toLocaleString() }}</span>
                                             <span :title="Number(article.favorites || 0) === 1 ? '1 favorite' : `${Number(article.favorites || 0).toLocaleString()} favorites`"><i class="fa-regular fa-bookmark" aria-hidden="true"></i> {{ Number(article.favorites || 0).toLocaleString() }}</span>
                                         </div>
-                                        <router-link :to="'/article/' + (article.slug || article.id)" class="read-story-link" :aria-label="'Read full article ' + article.title">
-                                            <span>Read Dispatch</span>
-                                            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-                                        </router-link>
                                     </div>
                                 </div>
                             </article>

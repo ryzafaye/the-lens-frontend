@@ -262,10 +262,10 @@ onMounted(() => {
                         </div>
                     </section>
 
-                    <!-- Remaining Articles (or all on Page 2+): 3 Per Line with Picture on Left (same as Home Category Sections) -->
+                    <!-- Remaining Articles (or all on Page 2+): 3 Per Line on Desktop, Rectangle Cards (Pic on Left) on Mobile -->
                     <section
                         v-if="(currentPage === 1 ? articles.slice(3) : articles).length > 0"
-                        class="category-grid"
+                        class="category-grid category-page-grid"
                         :class="currentPage === 1 ? 'mt-6' : ''"
                     >
                         <article
