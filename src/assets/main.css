@@ -1439,6 +1439,38 @@ a.sidebar-footer-link:hover:not(.logout-btn) i {
     box-shadow: 0 0 0 2px rgba(92, 10, 24, 0.12);
 }
 
+/* ==========================================================================
+   UNIVERSAL DROPDOWN & FILTER POPOVER STACKING CONTEXT FIX
+   Prevents open LensDropdown menus and MobileFilterPopovers inside animated
+   toolbars/headers from rendering behind sibling empty-state boxes or cards.
+   ========================================================================== */
+.manage-toolbar,
+.accounts-toolbar,
+.transparency-toolbar,
+.activity-controls-bar,
+.archives-controls,
+.reports-controls,
+.filter-bar {
+    position: relative;
+    z-index: 30;
+}
+
+.animate-fade-in:has(.lens-dropdown-root.is-open),
+.animate-fade-in:has(.mfilter-popover),
+.manage-toolbar:has(.lens-dropdown-root.is-open),
+.accounts-toolbar:has(.lens-dropdown-root.is-open),
+.transparency-toolbar:has(.lens-dropdown-root.is-open),
+.activity-controls-bar:has(.lens-dropdown-root.is-open),
+.archives-controls:has(.lens-dropdown-root.is-open),
+.reports-controls:has(.lens-dropdown-root.is-open),
+.filter-bar:has(.lens-dropdown-root.is-open),
+.transparency-panel-header:has(.lens-dropdown-root.is-open) {
+    position: relative;
+    z-index: 90 !important;
+    overflow: visible !important;
+}
+
+
 
 
 

@@ -539,16 +539,25 @@ onUnmounted(() => {
                     </div>
                 </div>
 
-                <!-- Desktop Category & Sort Selects -->
-                <select v-model="selectedCategory" class="manage-select desktop-manage-select" aria-label="Filter by category">
-                    <option v-for="cat in categoriesList" :key="cat" :value="cat">{{ cat === 'All' ? 'All Categories' : cat }}</option>
-                </select>
-                <select v-model="sortBy" class="manage-select desktop-manage-select" aria-label="Sort articles">
-                    <option value="newest">Newest</option>
-                    <option value="oldest">Oldest</option>
-                    <option value="popular">Most Viewed</option>
-                    <option value="az">Title A-Z</option>
-                </select>
+                <!-- Desktop Category & Sort Dropdowns -->
+                <div class="desktop-manage-select min-w-[165px]">
+                    <LensDropdown
+                        v-model="selectedCategory"
+                        :options="mobileCategoryFilterOptions"
+                        placeholder="All Categories"
+                        :searchable="false"
+                        aria-label="Filter by category"
+                    />
+                </div>
+                <div class="desktop-manage-select min-w-[145px]">
+                    <LensDropdown
+                        v-model="sortBy"
+                        :options="mobileSortFilterOptions"
+                        placeholder="Newest"
+                        :searchable="false"
+                        aria-label="Sort articles"
+                    />
+                </div>
             </div>
 
             <div v-if="isLoading" style="padding: 60px 0; text-align: center;">
@@ -802,7 +811,7 @@ onUnmounted(() => {
                         <div class="edit-composer-shell">
                             <!-- Headline (Auto-resizing textarea) -->
                             <div class="edit-field">
-                                <label for="edit-article-headline">Headline</label>
+                                <label for="edit-article-headline">Headline <span class="text-rose-600" aria-hidden="true">*</span></label>
                                 <textarea
                                     id="edit-article-headline"
                                     ref="editHeadlineRef"
@@ -818,7 +827,7 @@ onUnmounted(() => {
 
                             <!-- Section Category Dropdown -->
                             <div class="edit-field">
-                                <label>Section Category</label>
+                                <label>Section Category <span class="text-rose-600" aria-hidden="true">*</span></label>
                                 <div class="edit-category-dropdown-wrap">
                                     <LensDropdown
                                         v-model="editForm.category"
@@ -832,7 +841,7 @@ onUnmounted(() => {
 
                             <!-- Excerpt (Directly under Category, auto-resizing) -->
                             <div class="edit-field">
-                                <label for="edit-article-excerpt">Excerpt</label>
+                                <label for="edit-article-excerpt">Excerpt <span class="text-rose-600" aria-hidden="true">*</span></label>
                                 <textarea
                                     id="edit-article-excerpt"
                                     ref="editExcerptRef"
@@ -871,7 +880,7 @@ onUnmounted(() => {
 
                             <!-- Rich Body Editor (Matches Write / Publish Article) -->
                             <div class="edit-field">
-                                <label>Article Body</label>
+                                <label>Article Body <span class="text-rose-600" aria-hidden="true">*</span></label>
                                 <div class="edit-editor-box">
                                     <ArticleRichToolbar :target="editBodyRef" sticky-top="0px" @change="syncEditBody" />
                                     <div

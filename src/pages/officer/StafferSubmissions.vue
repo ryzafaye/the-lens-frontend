@@ -39,8 +39,8 @@ const mobileCategoryFilterOptions = computed(() => [
     ...categories.value.map((c) => ({ value: c.id, label: formatCategoryBadge(c.name) })),
 ]);
 const mobileSortFilterOptions = [
-    { value: 'newest', label: 'Newest First' },
-    { value: 'oldest', label: 'Oldest First' },
+    { value: 'newest', label: 'Newest' },
+    { value: 'oldest', label: 'Oldest' },
 ];
 
 function toggleMobileFilter() {
@@ -453,7 +453,7 @@ onUnmounted(() => {
                                     <LensDropdown
                                         v-model="sortBy"
                                         :options="mobileSortFilterOptions"
-                                        placeholder="Newest First"
+                                        placeholder="Newest"
                                         :searchable="false"
                                         aria-label="Sort submissions"
                                         @change="loadSubmissions(true)"
@@ -476,15 +476,27 @@ onUnmounted(() => {
                         </div>
                     </div>
 
-                    <!-- Desktop Category & Sort Selects -->
-                    <select v-model="categoryFilter" class="manage-select desktop-manage-select" aria-label="Filter by category" @change="loadSubmissions(true)">
-                        <option value="all">All Categories</option>
-                        <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
-                    </select>
-                    <select v-model="sortBy" class="manage-select desktop-manage-select" aria-label="Sort submissions" @change="loadSubmissions(true)">
-                        <option value="newest">Newest First</option>
-                        <option value="oldest">Oldest First</option>
-                    </select>
+                    <!-- Desktop Category & Sort Dropdowns -->
+                    <div class="desktop-manage-select min-w-[165px]">
+                        <LensDropdown
+                            v-model="categoryFilter"
+                            :options="mobileCategoryFilterOptions"
+                            placeholder="All Categories"
+                            :searchable="false"
+                            aria-label="Filter by category"
+                            @change="loadSubmissions(true)"
+                        />
+                    </div>
+                    <div class="desktop-manage-select min-w-[140px]">
+                        <LensDropdown
+                            v-model="sortBy"
+                            :options="mobileSortFilterOptions"
+                            placeholder="Newest"
+                            :searchable="false"
+                            aria-label="Sort submissions"
+                            @change="loadSubmissions(true)"
+                        />
+                    </div>
                 </div>
 
                 <div v-if="isLoading" style="padding: 60px 0; text-align: center;">
@@ -648,7 +660,7 @@ onUnmounted(() => {
                         <div class="modal-scroll-body">
                             <div class="edit-composer-shell">
                                 <div class="edit-field">
-                                    <label for="sub-edit-headline">Headline</label>
+                                    <label for="sub-edit-headline">Headline <span class="text-rose-600" aria-hidden="true">*</span></label>
                                     <textarea
                                         id="sub-edit-headline"
                                         ref="editHeadlineRef"
@@ -663,7 +675,7 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="edit-field">
-                                    <label>Section Category</label>
+                                    <label>Section Category <span class="text-rose-600" aria-hidden="true">*</span></label>
                                     <div class="edit-category-dropdown-wrap">
                                         <LensDropdown
                                             v-model="editCategoryId"
@@ -676,7 +688,7 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="edit-field">
-                                    <label for="sub-edit-excerpt">Excerpt</label>
+                                    <label for="sub-edit-excerpt">Excerpt <span class="text-rose-600" aria-hidden="true">*</span></label>
                                     <textarea
                                         id="sub-edit-excerpt"
                                         ref="editExcerptRef"
@@ -710,7 +722,7 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="edit-field">
-                                    <label>Manuscript Body</label>
+                                    <label>Manuscript Body <span class="text-rose-600" aria-hidden="true">*</span></label>
                                     <div class="edit-editor-box">
                                         <ArticleRichToolbar :target="editBodyRef" sticky-top="0px" @change="syncBody" />
                                         <div

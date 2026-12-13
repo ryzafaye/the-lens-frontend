@@ -1,11 +1,19 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { currentUser, setAuthUser, clearAuthUser, useAuthStore } from '../stores/auth.js';
-import { dismissPasswordChangePrompt } from '../services/api.js';
+import { dismissPasswordChangePrompt, updatePassword } from '../services/api.js';
 import { getRolePermissions } from '../utils/permissions.js';
 import { useSidebarPendingCounts } from '../composables/useSidebarPendingCounts.js';
 import { resolveUserAvatar } from '../utils/image.js';
+import {
+    validateStrongPassword,
+    checkPasswordRules,
+    validatePersonalEmail,
+    normalizeEmail,
+    extractApiErrorMessage,
+} from '../utils/validation.js';
+import { showToast } from '../utils/modal.js';
 import LogoutModal from '../components/LogoutModal.vue';
 import '../assets/css/executive-dashboard.css';
 import '../assets/css/executive-modals.css';
@@ -143,6 +151,55 @@ const isLoggingOut = ref(false);
 const passwordPromptDismissedThisSession = ref(false);
 const isDismissingPasswordPrompt = ref(false);
 
+// First-login onboarding modal state
+const onboardingCurrentPassword = ref('thelenspupBN0');
+const onboardingNewPassword = ref('');
+const onboardingConfirmPassword = ref('');
+const showOnboardingCurrentPw = ref(false);
+const showOnboardingNewPw = ref(false);
+const showOnboardingConfirmPw = ref(false);
+const onboardingPersonalEmail = ref('');
+const onboardingNotifPref = ref('pup_webmail');
+const onboardingErrors = ref({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+    personalEmail: '',
+    general: '',
+});
+const isSavingOnboarding = ref(false);
+
+const onboardingPwRules = computed(() => checkPasswordRules(onboardingNewPassword.value));
+const onboardingHasValidPersonalEmail = computed(() => {
+    const trimmed = normalizeEmail(onboardingPersonalEmail.value);
+    if (!trimmed) return false;
+    return !validatePersonalEmail(trimmed, authStore.user?.email || currentUser.email || '');
+});
+
+watch(onboardingHasValidPersonalEmail, (isValid) => {
+    if (!isValid && onboardingNotifPref.value === 'personal_email') {
+        onboardingNotifPref.value = 'pup_webmail';
+    }
+});
+
+function hydrateOnboardingFields() {
+    const u = authStore.user || currentUser;
+    onboardingCurrentPassword.value = 'thelenspupBN0';
+    onboardingNewPassword.value = '';
+    onboardingConfirmPassword.value = '';
+    onboardingPersonalEmail.value = u?.personal_email || '';
+    onboardingNotifPref.value = (u?.notification_email_preference === 'personal_email' && u?.personal_email)
+        ? 'personal_email'
+        : 'pup_webmail';
+    onboardingErrors.value = {
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: '',
+        personalEmail: '',
+        general: '',
+    };
+}
+
 function getSessionPromptKey() {
     const uid = authStore.user?.id || currentUser.id || 'anon';
     return `lens_pw_prompt_deferred_${uid}`;
@@ -173,8 +230,18 @@ const showFirstLoginPasswordPrompt = computed(() => {
     return Boolean(authStore.user?.recommend_password_change || currentUser.recommend_password_change);
 });
 
+watch(
+    showFirstLoginPasswordPrompt,
+    (isOpen) => {
+        if (isOpen) {
+            hydrateOnboardingFields();
+        }
+    },
+    { immediate: true }
+);
+
 async function handleSkipPasswordPrompt() {
-    if (isDismissingPasswordPrompt.value) return;
+    if (isDismissingPasswordPrompt.value || isSavingOnboarding.value) return;
     isDismissingPasswordPrompt.value = true;
     try {
         const res = await dismissPasswordChangePrompt();
@@ -191,10 +258,94 @@ async function handleSkipPasswordPrompt() {
     }
 }
 
-function handleGoToChangePassword() {
-    markSessionPromptDeferred();
-    closeMobileNav();
-    router.push({ path: profilePath.value, query: { focus: 'password' } });
+async function handleSubmitOnboarding() {
+    if (isSavingOnboarding.value) return;
+
+    onboardingErrors.value = {
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: '',
+        personalEmail: '',
+        general: '',
+    };
+
+    let hasError = false;
+    if (!onboardingCurrentPassword.value) {
+        onboardingErrors.value.currentPassword = 'Current password is required.';
+        hasError = true;
+    }
+
+    const pwErr = validateStrongPassword(onboardingNewPassword.value);
+    if (pwErr) {
+        onboardingErrors.value.newPassword = pwErr;
+        hasError = true;
+    } else if (onboardingNewPassword.value === onboardingCurrentPassword.value) {
+        onboardingErrors.value.newPassword = 'New password must be different from your current password.';
+        hasError = true;
+    }
+
+    if (!onboardingConfirmPassword.value) {
+        onboardingErrors.value.confirmPassword = 'Please confirm your new password.';
+        hasError = true;
+    } else if (onboardingNewPassword.value !== onboardingConfirmPassword.value) {
+        onboardingErrors.value.confirmPassword = 'New and confirm passwords do not match.';
+        hasError = true;
+    }
+
+    const cleanedPersonalEmail = normalizeEmail(onboardingPersonalEmail.value);
+    if (cleanedPersonalEmail) {
+        const peErr = validatePersonalEmail(cleanedPersonalEmail, authStore.user?.email || currentUser.email || '');
+        if (peErr) {
+            onboardingErrors.value.personalEmail = peErr;
+            hasError = true;
+        }
+    }
+
+    if (hasError) return;
+
+    isSavingOnboarding.value = true;
+    try {
+        const effectivePref = (cleanedPersonalEmail && onboardingNotifPref.value === 'personal_email')
+            ? 'personal_email'
+            : 'pup_webmail';
+
+        const res = await updatePassword({
+            current_password: onboardingCurrentPassword.value,
+            new_password: onboardingNewPassword.value,
+            new_password_confirmation: onboardingConfirmPassword.value,
+            personal_email: cleanedPersonalEmail || null,
+            notification_email_preference: effectivePref,
+        });
+
+        if (res?.user) {
+            authStore.setUser(res.user);
+        } else {
+            authStore.setUser({
+                recommend_password_change: false,
+                personal_email: cleanedPersonalEmail || '',
+                notification_email_preference: effectivePref,
+            });
+        }
+
+        markSessionPromptDeferred();
+        showToast(res?.message || 'Password and notification preferences saved.', 'success');
+    } catch (err) {
+        const apiErrors = err.response?.data?.errors || {};
+        if (apiErrors.current_password) {
+            onboardingErrors.value.currentPassword = Array.isArray(apiErrors.current_password) ? apiErrors.current_password[0] : apiErrors.current_password;
+        }
+        if (apiErrors.new_password) {
+            onboardingErrors.value.newPassword = Array.isArray(apiErrors.new_password) ? apiErrors.new_password[0] : apiErrors.new_password;
+        }
+        if (apiErrors.personal_email) {
+            onboardingErrors.value.personalEmail = Array.isArray(apiErrors.personal_email) ? apiErrors.personal_email[0] : apiErrors.personal_email;
+        }
+        if (!onboardingErrors.value.currentPassword && !onboardingErrors.value.newPassword && !onboardingErrors.value.personalEmail) {
+            onboardingErrors.value.general = extractApiErrorMessage(err, 'Failed to update password. Please try again.');
+        }
+    } finally {
+        isSavingOnboarding.value = false;
+    }
 }
 
 function promptLogout() {
@@ -460,78 +611,472 @@ onUnmounted(() => {
             @cancel="showLogoutModal = false"
         />
 
-        <!-- First-Login Optional Password Change Recommendation Modal -->
+        <!-- First-Login Password Change & Optional Notification Email Setup Modal -->
         <div
             v-if="showFirstLoginPasswordPrompt"
-            class="global-modal-overlay"
+            class="pw-onboarding-overlay p-4 sm:p-6"
             role="dialog"
             aria-modal="true"
             aria-labelledby="first-login-pw-title"
         >
-            <div class="global-modal-card pw-recommend-card">
+            <div class="pw-onboarding-modal w-full max-w-2xl rounded-2xl p-6 sm:p-8 overflow-x-hidden">
                 <button
                     type="button"
                     class="logout-modal-close-btn pw-recommend-close"
                     aria-label="Close reminder"
-                    :disabled="isDismissingPasswordPrompt"
+                    :disabled="isDismissingPasswordPrompt || isSavingOnboarding"
                     @click="handleSkipPasswordPrompt"
                 >
                     <i class="fa-solid fa-xmark"></i>
                 </button>
-                <div class="global-modal-icon-badge" style="background: #fdf2f4; color: #5c0a18; border: 1px solid #f4c7d0;">
-                    <i class="fa-solid fa-shield-halved"></i>
+
+                <div class="pw-onboarding-header">
+                    <div class="pw-onboarding-icon">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </div>
+                    <span class="pw-recommend-pill">First-Login Setup</span>
+                    <h3 id="first-login-pw-title" class="pw-onboarding-title">Update Your Default Password</h3>
+                    <p class="pw-onboarding-subtitle">
+                        Change your initial password and optionally link a personal email for routine notifications.
+                    </p>
                 </div>
-                <span class="pw-recommend-pill">Optional</span>
-                <h3 id="first-login-pw-title" class="global-modal-title">Change Default Password?</h3>
-                <p class="global-modal-message">
-                    You're still using the default password. We recommend updating it for security.
-                </p>
-                <div class="global-modal-actions" style="justify-content: center; gap: 10px; flex-wrap: wrap;">
-                    <button
-                        type="button"
-                        class="btn-modal-cancel"
-                        :disabled="isDismissingPasswordPrompt"
-                        @click="handleSkipPasswordPrompt"
-                    >
-                        {{ isDismissingPasswordPrompt ? 'Saving...' : 'Keep for Now' }}
-                    </button>
-                    <button
-                        type="button"
-                        class="btn-modal-confirm maroon"
-                        :disabled="isDismissingPasswordPrompt"
-                        @click="handleGoToChangePassword"
-                    >
-                        <i class="fa-solid fa-key" style="margin-right: 6px;"></i>
-                        <span>Change Password</span>
-                    </button>
-                </div>
+
+                <form class="pw-onboarding-form w-full" @submit.prevent="handleSubmitOnboarding" novalidate>
+                    <div v-if="onboardingErrors.general" class="pw-onboarding-alert" role="alert">
+                        <i class="fa-solid fa-circle-exclamation"></i>
+                        <span>{{ onboardingErrors.general }}</span>
+                    </div>
+
+                    <div class="pw-onboarding-field">
+                        <label for="onboarding-current-pw">Current Password <span class="pw-req">*</span></label>
+                        <div class="pw-input-wrap w-full">
+                            <input
+                                :type="showOnboardingCurrentPw ? 'text' : 'password'"
+                                id="onboarding-current-pw"
+                                class="w-full"
+                                v-model="onboardingCurrentPassword"
+                                autocomplete="current-password"
+                                placeholder="Enter current password"
+                                :class="{ 'is-invalid': !!onboardingErrors.currentPassword }"
+                            >
+                            <button
+                                type="button"
+                                class="pw-eye-btn"
+                                @click="showOnboardingCurrentPw = !showOnboardingCurrentPw"
+                                :aria-label="showOnboardingCurrentPw ? 'Hide current password' : 'Show current password'"
+                            >
+                                <i :class="showOnboardingCurrentPw ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye'"></i>
+                            </button>
+                        </div>
+                        <p v-if="onboardingErrors.currentPassword" class="pw-field-err">{{ onboardingErrors.currentPassword }}</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="pw-onboarding-field min-w-0">
+                            <label for="onboarding-new-pw">New Password <span class="pw-req">*</span></label>
+                            <div class="pw-input-wrap w-full">
+                                <input
+                                    :type="showOnboardingNewPw ? 'text' : 'password'"
+                                    id="onboarding-new-pw"
+                                    class="w-full"
+                                    v-model="onboardingNewPassword"
+                                    autocomplete="new-password"
+                                    placeholder="Create strong password"
+                                    :class="{ 'is-invalid': !!onboardingErrors.newPassword }"
+                                >
+                                <button
+                                    type="button"
+                                    class="pw-eye-btn"
+                                    @click="showOnboardingNewPw = !showOnboardingNewPw"
+                                    :aria-label="showOnboardingNewPw ? 'Hide new password' : 'Show new password'"
+                                >
+                                    <i :class="showOnboardingNewPw ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye'"></i>
+                                </button>
+                            </div>
+                            <p v-if="onboardingErrors.newPassword" class="pw-field-err">{{ onboardingErrors.newPassword }}</p>
+                        </div>
+
+                        <div class="pw-onboarding-field min-w-0">
+                            <label for="onboarding-confirm-pw">Confirm Password <span class="pw-req">*</span></label>
+                            <div class="pw-input-wrap w-full">
+                                <input
+                                    :type="showOnboardingConfirmPw ? 'text' : 'password'"
+                                    id="onboarding-confirm-pw"
+                                    class="w-full"
+                                    v-model="onboardingConfirmPassword"
+                                    autocomplete="new-password"
+                                    placeholder="Confirm new password"
+                                    :class="{ 'is-invalid': !!onboardingErrors.confirmPassword }"
+                                >
+                                <button
+                                    type="button"
+                                    class="pw-eye-btn"
+                                    @click="showOnboardingConfirmPw = !showOnboardingConfirmPw"
+                                    :aria-label="showOnboardingConfirmPw ? 'Hide confirm password' : 'Show confirm password'"
+                                >
+                                    <i :class="showOnboardingConfirmPw ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye'"></i>
+                                </button>
+                            </div>
+                            <p v-if="onboardingErrors.confirmPassword" class="pw-field-err">{{ onboardingErrors.confirmPassword }}</p>
+                        </div>
+                    </div>
+
+                    <div class="pw-rules-inline" aria-live="polite">
+                        <span :class="{ ok: onboardingPwRules.hasLength }"><i class="fa-solid fa-check"></i> 8+ chars</span>
+                        <span :class="{ ok: onboardingPwRules.hasUpper }"><i class="fa-solid fa-check"></i> Uppercase</span>
+                        <span :class="{ ok: onboardingPwRules.hasLower }"><i class="fa-solid fa-check"></i> Lowercase</span>
+                        <span :class="{ ok: onboardingPwRules.hasNumber }"><i class="fa-solid fa-check"></i> Number</span>
+                        <span :class="{ ok: onboardingPwRules.hasSymbol }"><i class="fa-solid fa-check"></i> Symbol</span>
+                    </div>
+
+                    <!-- Optional Notification Email Setup -->
+                    <div class="pw-notif-box w-full">
+                        <div class="pw-notif-header">
+                            <i class="fa-regular fa-envelope"></i>
+                            <span>Notification Email Setup</span>
+                            <span class="pw-optional-tag">Optional</span>
+                        </div>
+
+                        <div class="pw-onboarding-field" style="margin-bottom: 12px;">
+                            <label for="onboarding-personal-email">Personal Email</label>
+                            <input
+                                type="email"
+                                id="onboarding-personal-email"
+                                class="w-full"
+                                v-model="onboardingPersonalEmail"
+                                placeholder="e.g. officer@gmail.com"
+                                autocomplete="email"
+                                :class="{ 'is-invalid': !!onboardingErrors.personalEmail }"
+                            >
+                            <p v-if="onboardingErrors.personalEmail" class="pw-field-err">{{ onboardingErrors.personalEmail }}</p>
+                        </div>
+
+                        <div class="pw-onboarding-field" style="margin-bottom: 0;">
+                            <label>Preferred Notification Email</label>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <label class="pw-pref-card min-w-0 h-full" :class="{ active: onboardingNotifPref === 'pup_webmail' }">
+                                    <input
+                                        type="radio"
+                                        name="onboarding_notif_pref"
+                                        value="pup_webmail"
+                                        v-model="onboardingNotifPref"
+                                    >
+                                    <div class="min-w-0 flex-1">
+                                        <span class="pw-pref-title">PUP Webmail</span>
+                                        <span class="pw-pref-sub text-xs break-all">{{ authStore.user?.email || currentUser.email || 'Official PUP email' }}</span>
+                                    </div>
+                                </label>
+
+                                <label
+                                    class="pw-pref-card min-w-0 h-full"
+                                    :class="{
+                                        active: onboardingNotifPref === 'personal_email',
+                                        disabled: !onboardingHasValidPersonalEmail,
+                                    }"
+                                >
+                                    <input
+                                        type="radio"
+                                        name="onboarding_notif_pref"
+                                        value="personal_email"
+                                        v-model="onboardingNotifPref"
+                                        :disabled="!onboardingHasValidPersonalEmail"
+                                    >
+                                    <div class="min-w-0 flex-1">
+                                        <span class="pw-pref-title">Personal Email</span>
+                                        <span
+                                            class="pw-pref-sub text-xs"
+                                            :class="onboardingHasValidPersonalEmail ? 'break-all' : 'break-words'"
+                                        >
+                                            {{ onboardingHasValidPersonalEmail ? onboardingPersonalEmail.trim() : 'Enter a valid personal email first' }}
+                                        </span>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pw-onboarding-actions">
+                        <button
+                            type="button"
+                            class="btn-modal-cancel"
+                            :disabled="isDismissingPasswordPrompt || isSavingOnboarding"
+                            @click="handleSkipPasswordPrompt"
+                        >
+                            {{ isDismissingPasswordPrompt ? 'Saving...' : 'Keep for Now' }}
+                        </button>
+                        <button
+                            type="submit"
+                            class="btn-modal-confirm maroon"
+                            :disabled="isDismissingPasswordPrompt || isSavingOnboarding"
+                        >
+                            <i class="fa-solid fa-key" style="margin-right: 6px;"></i>
+                            <span>{{ isSavingOnboarding ? 'Saving...' : 'Save & Continue' }}</span>
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
 </template>
 
 <style scoped>
-.pw-recommend-card {
+.pw-onboarding-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000000;
+    background: rgba(16, 24, 40, 0.6);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow-y: auto;
+    box-sizing: border-box;
+}
+.pw-onboarding-modal {
     position: relative;
-    max-width: 440px;
+    margin: auto;
+    background: #ffffff;
+    box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.3), 0 0 1px 1px rgba(0, 0, 0, 0.05);
+    box-sizing: border-box;
+    text-align: left;
+}
+.pw-onboarding-header {
+    text-align: center;
+    margin-bottom: 18px;
+}
+.pw-onboarding-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    margin: 0 auto 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    background: #fdf2f4;
+    color: #5c0a18;
+    border: 1px solid #f4c7d0;
+}
+.pw-onboarding-title {
+    font-family: var(--font-heading, 'Merriweather', Georgia, serif);
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #101828;
+    margin: 0 0 4px;
+    line-height: 1.3;
+}
+.pw-onboarding-subtitle {
+    font-family: var(--font-sans, -apple-system, sans-serif);
+    font-size: 0.85rem;
+    color: #475467;
+    margin: 0;
+    line-height: 1.45;
+}
+.pw-onboarding-form {
+    width: 100%;
+    min-width: 0;
+    text-align: left;
 }
 .pw-recommend-close {
     position: absolute;
-    top: 14px;
-    right: 14px;
+    top: 16px;
+    right: 16px;
 }
 .pw-recommend-pill {
     display: inline-flex;
     align-items: center;
     padding: 3px 10px;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
     border-radius: 9999px;
-    font-size: 0.72rem;
+    font-size: 0.68rem;
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: #5c0a18;
     background: #fdf2f4;
     border: 1px solid #f4c7d0;
+}
+.pw-onboarding-alert {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    margin-bottom: 14px;
+    border-radius: 10px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 0.82rem;
+    font-weight: 500;
+    text-align: left;
+}
+.pw-onboarding-field {
+    margin-bottom: 12px;
+    text-align: left;
+}
+.pw-onboarding-field > label {
+    display: block;
+    text-align: left;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #374151;
+    margin-bottom: 5px;
+}
+.pw-req {
+    color: #dc2626;
+}
+.pw-input-wrap {
+    position: relative;
+    width: 100%;
+}
+.pw-onboarding-field input[type="password"],
+.pw-onboarding-field input[type="text"],
+.pw-onboarding-field input[type="email"] {
+    width: 100%;
+    padding: 9px 13px;
+    border: 1px solid #d1d5db;
+    border-radius: 10px;
+    font-size: 0.88rem;
+    color: #111827;
+    background: #ffffff;
+    box-sizing: border-box;
+    text-align: left;
+}
+.pw-input-wrap input[type="password"],
+.pw-input-wrap input[type="text"] {
+    padding-right: 42px;
+}
+.pw-onboarding-field input:focus {
+    outline: none;
+    border-color: #6b0f1a;
+    box-shadow: 0 0 0 3px rgba(107, 15, 26, 0.12);
+}
+.pw-onboarding-field input.is-invalid {
+    border-color: #dc2626;
+}
+.pw-eye-btn {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: none;
+    background: transparent;
+    color: #6b7280;
+    cursor: pointer;
+    padding: 4px 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.pw-eye-btn:hover {
+    color: #6b0f1a;
+}
+.pw-field-err {
+    margin: 5px 0 0;
+    font-size: 0.76rem;
+    color: #dc2626;
+    font-weight: 500;
+    text-align: left;
+}
+.pw-rules-inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 0.75rem;
+    color: #9ca3af;
+    margin: -2px 0 14px;
+    text-align: left;
+}
+.pw-rules-inline span.ok {
+    color: #15803d;
+    font-weight: 600;
+}
+.pw-notif-box {
+    background: #faf8f8;
+    border: 1px solid #eadfe1;
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-sizing: border-box;
+    text-align: left;
+}
+.pw-notif-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #5c0a18;
+    margin-bottom: 10px;
+}
+.pw-optional-tag {
+    margin-left: auto;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 2px 9px;
+    border-radius: 9999px;
+    background: #ffffff;
+    border: 1px solid #e5d4d7;
+    color: #6b7280;
+}
+.pw-pref-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 13px;
+    border-radius: 10px;
+    border: 1px solid #d1d5db;
+    background: #ffffff;
+    cursor: pointer;
+    box-sizing: border-box;
+    text-align: left;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+.pw-pref-card.active {
+    border-color: #6b0f1a;
+    background: #fdf2f4;
+}
+.pw-pref-card.disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+.pw-pref-card input[type="radio"] {
+    margin-top: 3px;
+    flex-shrink: 0;
+    accent-color: #6b0f1a;
+}
+.pw-pref-title {
+    display: block;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #1f2937;
+    margin-bottom: 2px;
+}
+.pw-pref-sub {
+    display: block;
+    line-height: 1.35;
+    color: #6b7280;
+}
+.pw-onboarding-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 10px;
+    margin-top: 18px;
+}
+@media (max-width: 639px) {
+    .pw-onboarding-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+    }
+    .pw-onboarding-actions button {
+        width: 100%;
+        justify-content: center;
+    }
 }
 </style>

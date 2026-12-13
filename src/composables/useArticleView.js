@@ -1,34 +1,10 @@
-import { onBeforeUnmount } from 'vue';
-import { recordArticleView } from '../services/api.js';
+import { nextTick, onBeforeUnmount } from 'vue';
+import { getOrCreateDeviceId, recordArticleView } from '../services/api.js';
 
-const VISITOR_ID_KEY = 'lens_visitor_id';
 const VIEWED_ARTICLES_KEY = 'lens_viewed_articles';
-const VIEW_COOLDOWN_MS = 30 * 60 * 1000;
-const DWELL_DELAY_MS = 4000;
-
-function generateUuid() {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-        return crypto.randomUUID();
-    }
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-        const r = (Math.random() * 16) | 0;
-        const v = c === 'x' ? r : (r & 0x3) | 0x8;
-        return v.toString(16);
-    });
-}
-
-export function getOrCreateVisitorId() {
-    try {
-        let visitorId = localStorage.getItem(VISITOR_ID_KEY);
-        if (!visitorId) {
-            visitorId = generateUuid();
-            localStorage.setItem(VISITOR_ID_KEY, visitorId);
-        }
-        return visitorId;
-    } catch {
-        return generateUuid();
-    }
-}
+const VIEW_COOLDOWN_MS = 60 * 60 * 1000; // 60 minutes per article per device
+const NON_SCROLLABLE_DELAY_MS = 2000; // 2-second delay for short/non-scrollable articles
+const SCROLL_THRESHOLD_RATIO = 0.12; // 12% scroll depth (within 10%–15% target)
 
 function readViewedMap() {
     try {
@@ -67,19 +43,40 @@ function markArticleViewed(articleKey, now = Date.now()) {
 }
 
 /**
- * Tracks a public article view after a 4-second dwell time with a 30-minute local cooldown.
+ * Tracks a public article view with conditional scroll detection:
+ * - If the page/reader container is scrollable: waits until scrolled >= 12% (10%-15%).
+ * - If not scrollable (short posts, photojournalism, editorial cartoons): fires after 2 seconds.
+ * Enforces a 60-minute per-article per-device cooldown using the persistent `lens_device_id` UUID.
  */
 export function useArticleView() {
     let dwellTimer = null;
+    let frameId = null;
+    let activeScrollTarget = null;
+    let activeScrollHandler = null;
+    let hasTriggered = false;
+
+    function detachScrollListener() {
+        if (activeScrollTarget && activeScrollHandler) {
+            activeScrollTarget.removeEventListener('scroll', activeScrollHandler);
+        }
+        activeScrollTarget = null;
+        activeScrollHandler = null;
+    }
 
     function cancelPendingView() {
+        if (frameId !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(frameId);
+            frameId = null;
+        }
         if (dwellTimer !== null) {
             clearTimeout(dwellTimer);
             dwellTimer = null;
         }
+        detachScrollListener();
+        hasTriggered = false;
     }
 
-    function scheduleArticleView(article, onViewUpdated) {
+    function scheduleArticleView(article, onViewUpdated, scrollContainerId = 'article-reader-container') {
         cancelPendingView();
 
         if (!article) return;
@@ -91,12 +88,18 @@ export function useArticleView() {
             return;
         }
 
-        const visitorId = getOrCreateVisitorId();
+        const deviceId = getOrCreateDeviceId();
 
-        dwellTimer = setTimeout(async () => {
-            dwellTimer = null;
+        const triggerView = async () => {
+            if (hasTriggered) return;
+            hasTriggered = true;
+            detachScrollListener();
+            if (dwellTimer !== null) {
+                clearTimeout(dwellTimer);
+                dwellTimer = null;
+            }
             try {
-                const res = await recordArticleView(slug, visitorId);
+                const res = await recordArticleView(slug, deviceId);
                 markArticleViewed(articleKey);
                 if (typeof onViewUpdated === 'function' && res && typeof res.views === 'number') {
                     onViewUpdated(res.views, Boolean(res.counted));
@@ -104,7 +107,59 @@ export function useArticleView() {
             } catch {
                 // Non-critical telemetry failure should never disrupt reading
             }
-        }, DWELL_DELAY_MS);
+        };
+
+        const evaluateScrollability = () => {
+            if (hasTriggered || typeof window === 'undefined' || typeof document === 'undefined') return;
+
+            const container = scrollContainerId ? document.getElementById(scrollContainerId) : null;
+            const containerScrollable = Boolean(container && container.scrollHeight > container.clientHeight + 2);
+            const documentScrollable = document.documentElement.scrollHeight > window.innerHeight + 2;
+
+            if (containerScrollable || documentScrollable) {
+                const target = containerScrollable ? container : window;
+
+                const checkScrollDepth = () => {
+                    if (hasTriggered) return;
+                    const maxScroll = containerScrollable
+                        ? container.scrollHeight - container.clientHeight
+                        : document.documentElement.scrollHeight - window.innerHeight;
+                    if (maxScroll <= 0) {
+                        triggerView();
+                        return;
+                    }
+                    const currentScroll = containerScrollable
+                        ? container.scrollTop
+                        : (window.scrollY || document.documentElement.scrollTop || 0);
+                    if (currentScroll / maxScroll >= SCROLL_THRESHOLD_RATIO) {
+                        triggerView();
+                    }
+                };
+
+                activeScrollTarget = target;
+                activeScrollHandler = checkScrollDepth;
+                target.addEventListener('scroll', checkScrollDepth, { passive: true });
+                checkScrollDepth();
+            } else {
+                // Non-scrollable content (short post, photojournalism, editorial cartoon): 2s delay
+                dwellTimer = setTimeout(() => {
+                    dwellTimer = null;
+                    triggerView();
+                }, NON_SCROLLABLE_DELAY_MS);
+            }
+        };
+
+        // Measure after Vue flushes the rendered article DOM
+        nextTick(() => {
+            if (typeof requestAnimationFrame === 'function') {
+                frameId = requestAnimationFrame(() => {
+                    frameId = null;
+                    evaluateScrollability();
+                });
+            } else {
+                evaluateScrollability();
+            }
+        });
     }
 
     onBeforeUnmount(() => {

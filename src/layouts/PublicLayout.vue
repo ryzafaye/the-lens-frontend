@@ -4,7 +4,31 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore, currentUser } from '../stores/auth.js';
 import { useSavedArticles } from '../composables/useSavedArticles.js';
 import { resolveHomeRouteForRole } from '../utils/permissions.js';
+import LensDropdown from '../components/LensDropdown.vue';
 const logoImg = '/images/logo.jpg';
+
+const searchSortOptions = [
+    { value: 'newest', label: 'Newest' },
+    { value: 'oldest', label: 'Oldest' },
+    { value: 'popular', label: 'Most Viewed' },
+    { value: 'az', label: 'A-Z' },
+];
+
+const searchCategoryOptions = [
+    { value: 'All', label: 'All categories' },
+    { value: 'News', label: 'News' },
+    { value: 'Feature', label: 'Feature' },
+    { value: 'Opinion', label: 'Opinion' },
+    { value: 'Science & Technology', label: 'Sci-Tech' },
+    { value: 'Literature', label: 'Literature' },
+];
+
+const searchDateOptions = [
+    { value: 'any', label: 'Any date' },
+    { value: 'today', label: 'Today' },
+    { value: 'this_week', label: 'This week' },
+    { value: 'choose', label: 'Choose date' },
+];
 
 const route = useRoute();
 const router = useRouter();
@@ -269,34 +293,35 @@ watch(() => route?.path, () => {
                             </div>
                             <div class="filter-grid">
                                 <div class="filter-field">
-                                    <label for="sort-select">Sort by</label>
-                                    <select id="sort-select" v-model="sortBy" class="archive-select">
-                                        <option value="newest">Newest</option>
-                                        <option value="oldest">Oldest</option>
-                                        <option value="popular">Most Viewed</option>
-                                        <option value="az">A-Z</option>
-                                    </select>
+                                    <label>Sort by</label>
+                                    <LensDropdown
+                                        v-model="sortBy"
+                                        :options="searchSortOptions"
+                                        placeholder="Newest"
+                                        :searchable="false"
+                                        aria-label="Sort search results"
+                                    />
                                 </div>
                                 <div class="filter-field">
-                                    <label for="category-select">Category</label>
-                                    <select id="category-select" v-model="categoryFilter" class="archive-select">
-                                        <option value="All">All categories</option>
-                                        <option value="News">News</option>
-                                        <option value="Feature">Feature</option>
-                                        <option value="Opinion">Opinion</option>
-                                        <option value="Science & Technology">Sci-Tech</option>
-                                        <option value="Literature">Literature</option>
-                                    </select>
+                                    <label>Category</label>
+                                    <LensDropdown
+                                        v-model="categoryFilter"
+                                        :options="searchCategoryOptions"
+                                        placeholder="All categories"
+                                        :searchable="false"
+                                        aria-label="Filter search by category"
+                                    />
                                 </div>
                                 <div class="filter-field filter-date-field">
-                                    <label for="date-filter-type">Published date</label>
+                                    <label>Published date</label>
                                     <div class="published-date-controls" :class="{ 'is-choose-mode': dateType === 'choose' }">
-                                        <select id="date-filter-type" v-model="dateType" class="archive-select">
-                                            <option value="any">Any date</option>
-                                            <option value="today">Today</option>
-                                            <option value="this_week">This week</option>
-                                            <option value="choose">Choose date</option>
-                                        </select>
+                                        <LensDropdown
+                                            v-model="dateType"
+                                            :options="searchDateOptions"
+                                            placeholder="Any date"
+                                            :searchable="false"
+                                            aria-label="Filter by published date"
+                                        />
                                         <input
                                             v-show="dateType === 'choose'"
                                             type="date"
@@ -323,7 +348,6 @@ watch(() => route?.path, () => {
                     <router-link to="/saved" class="header-utility-link" :class="{ 'is-active': route?.path === '/saved' || route?.path === '/favorites' }" data-header-action="saved">
                         <i :class="totalSavedCount > 0 ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark'" aria-hidden="true"></i>
                         <span>Saved</span>
-                        <span v-if="totalSavedCount > 0" class="utility-count-badge">{{ totalSavedCount }}</span>
                     </router-link>
                     <router-link to="/about" class="header-utility-link" :class="{ 'is-active': route?.path === '/about' }" data-header-action="about-us">
                         <i class="fa-regular fa-circle-question" aria-hidden="true"></i>

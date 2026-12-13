@@ -10,6 +10,7 @@ const router = useRouter();
 
 const STUDENT_NUMBER_REGEX = /^\d{4}-\d{5}-BN-0$/;
 
+const recoveryMode = ref('student_number'); // 'student_number' | 'email'
 const studentNumber = ref('');
 const studentNumberError = ref('');
 const email = ref('');
@@ -76,7 +77,7 @@ function validateStudentNumberField() {
         return false;
     }
     if (!STUDENT_NUMBER_REGEX.test(val)) {
-        studentNumberError.value = 'Format must be YEAR-5DIGIT-BN-0 (e.g. 2024-00010-BN-0).';
+        studentNumberError.value = 'Format must be YEAR-00000-BN-0 (e.g. 2024-00010-BN-0).';
         return false;
     }
     studentNumberError.value = '';
@@ -93,6 +94,17 @@ function onEmailInput() {
     if (emailError.value) {
         validateEmailField();
     }
+}
+
+function switchRecoveryMode(mode) {
+    if (recoveryMode.value === mode) return;
+    recoveryMode.value = mode;
+    needsEmail.value = false;
+    accountHolderName.value = '';
+    errorMessage.value = '';
+    successMessage.value = '';
+    studentNumberError.value = '';
+    emailError.value = '';
 }
 
 function resetToStudentStep() {
@@ -117,23 +129,27 @@ async function handleSubmit() {
     errorMessage.value = '';
     successMessage.value = '';
 
-    if (!validateStudentNumberField()) {
-        return;
-    }
-
-    if (needsEmail.value && !validateEmailField()) {
-        return;
+    if (recoveryMode.value === 'email') {
+        if (!validateEmailField()) {
+            return;
+        }
+    } else {
+        if (!validateStudentNumberField()) {
+            return;
+        }
+        if (needsEmail.value && !validateEmailField()) {
+            return;
+        }
     }
 
     isLoading.value = true;
     try {
-        const trimmedSn = studentNumber.value.trim().toUpperCase();
-        const payload = {
-            student_number: trimmedSn,
-        };
-        if (needsEmail.value) {
-            payload.email = normalizeEmail(email.value);
-        }
+        const payload = recoveryMode.value === 'email'
+            ? { email: normalizeEmail(email.value) }
+            : {
+                student_number: studentNumber.value.trim().toUpperCase(),
+                ...(needsEmail.value ? { email: normalizeEmail(email.value) } : {}),
+            };
 
         const res = await requestPasswordReset(payload);
 
@@ -309,7 +325,7 @@ async function handleSubmit() {
                                     @click="startOver"
                                     class="auth-secondary-link"
                                 >
-                                    Use another student number
+                                    Try another email or student number
                                 </button>
                             </div>
                         </div>
@@ -335,71 +351,28 @@ async function handleSubmit() {
                             </div>
 
                             <form id="forgot-password-form" @submit.prevent="handleSubmit" class="space-y-4" novalidate>
-                                <!-- Student Number Field -->
-                                <div class="space-y-1.5">
-                                    <div class="flex items-center justify-between">
-                                        <label for="forgot-student-number" class="block text-xs font-semibold uppercase tracking-wider text-stone-800">
-                                            Student Number
-                                        </label>
-                                        <button
-                                            v-if="needsEmail"
-                                            type="button"
-                                            @click="resetToStudentStep"
-                                            class="text-xs font-medium text-wine hover:underline cursor-pointer"
-                                        >
-                                            Change
-                                        </button>
-                                    </div>
-                                    <div class="relative group">
-                                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400 group-focus-within:text-rose-900 transition-colors">
-                                            <i class="fa-regular fa-id-card text-base" aria-hidden="true"></i>
-                                        </div>
-                                        <input
-                                            type="text"
-                                            id="forgot-student-number"
-                                            name="student_number"
-                                            :value="studentNumber"
-                                            @input="onStudentNumberInput"
-                                            @blur="validateStudentNumberField"
-                                            :readonly="needsEmail"
-                                            required
-                                            autocomplete="username"
-                                            placeholder="0000-00000-BN-0"
-                                            maxlength="15"
-                                            :class="{ 'auth-input-invalid': !!studentNumberError }"
-                                        >
-                                    </div>
-                                    <p v-if="studentNumberError" class="text-xs text-rose-600 font-medium flex items-center gap-1.5">
-                                        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-                                        <span>{{ studentNumberError }}</span>
-                                    </p>
-                                </div>
-
-                                <!-- Missing Email Prompt Step -->
-                                <template v-if="needsEmail">
-                                    <div class="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs leading-relaxed flex items-start gap-2.5">
-                                        <i class="fa-solid fa-envelope-circle-check text-wine mt-0.5 text-sm" aria-hidden="true"></i>
-                                        <div>
-                                            <p class="font-semibold text-stone-900 mb-0.5">
-                                                No email address found{{ accountHolderName ? ` for ${accountHolderName}` : '' }}.
-                                            </p>
-                                            <p class="text-stone-700">
-                                                Please enter your email address below. We will also save this email in the system as your official account email.
-                                            </p>
-                                        </div>
-                                    </div>
-
+                                <!-- Direct Email Mode (PUP Webmail or Personal Email) -->
+                                <template v-if="recoveryMode === 'email'">
                                     <div class="space-y-1.5">
-                                        <label for="forgot-email" class="block text-xs font-semibold uppercase tracking-wider text-stone-800">
-                                            Email Address *
-                                        </label>
+                                        <div class="flex items-center justify-between gap-2">
+                                            <label for="forgot-direct-email" class="block text-xs font-semibold uppercase tracking-wider text-stone-800">
+                                                Email <span class="text-rose-600" aria-hidden="true">*</span>
+                                            </label>
+                                            <button
+                                                type="button"
+                                                @click="switchRecoveryMode('student_number')"
+                                                class="auth-inline-link shrink-0"
+                                            >
+                                                Use Student Number
+                                            </button>
+                                        </div>
                                         <div class="relative group">
                                             <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400 group-focus-within:text-rose-900 transition-colors">
                                                 <i class="fa-regular fa-envelope text-sm" aria-hidden="true"></i>
                                             </div>
                                             <input
                                                 type="email"
-                                                id="forgot-email"
+                                                id="forgot-direct-email"
                                                 name="email"
                                                 v-model="email"
                                                 @input="onEmailInput"
@@ -407,7 +380,7 @@ async function handleSubmit() {
                                                 required
                                                 maxlength="255"
                                                 autocomplete="email"
-                                                placeholder="you@example.com"
+                                                placeholder="PUP Webmail or Personal Email"
                                                 :class="{ 'auth-input-invalid': !!emailError }"
                                             >
                                         </div>
@@ -416,6 +389,99 @@ async function handleSubmit() {
                                             <span>{{ emailError }}</span>
                                         </p>
                                     </div>
+                                </template>
+
+                                <!-- Student Number Mode -->
+                                <template v-else>
+                                    <div class="space-y-1.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <label for="forgot-student-number" class="block text-xs font-semibold uppercase tracking-wider text-stone-800">
+                                                Student Number <span class="text-rose-600" aria-hidden="true">*</span>
+                                            </label>
+                                            <button
+                                                v-if="needsEmail"
+                                                type="button"
+                                                @click="resetToStudentStep"
+                                                class="auth-inline-link shrink-0"
+                                            >
+                                                Change
+                                            </button>
+                                            <button
+                                                v-else
+                                                type="button"
+                                                @click="switchRecoveryMode('email')"
+                                                class="auth-inline-link shrink-0"
+                                            >
+                                                Use Email Instead
+                                            </button>
+                                        </div>
+                                        <div class="relative group">
+                                            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400 group-focus-within:text-rose-900 transition-colors">
+                                                <i class="fa-regular fa-id-card text-base" aria-hidden="true"></i>
+                                            </div>
+                                            <input
+                                                type="text"
+                                                id="forgot-student-number"
+                                                name="student_number"
+                                                :value="studentNumber"
+                                                @input="onStudentNumberInput"
+                                                @blur="validateStudentNumberField"
+                                                :readonly="needsEmail"
+                                                required
+                                                autocomplete="username"
+                                                placeholder="0000-00000-BN-0"
+                                                maxlength="15"
+                                                :class="{ 'auth-input-invalid': !!studentNumberError }"
+                                            >
+                                        </div>
+                                        <p v-if="studentNumberError" class="text-xs text-rose-600 font-medium flex items-center gap-1.5">
+                                            <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                            <span>{{ studentNumberError }}</span>
+                                        </p>
+                                    </div>
+
+                                    <!-- Missing Email Prompt Step -->
+                                    <template v-if="needsEmail">
+                                        <div class="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs leading-relaxed flex items-start gap-2.5">
+                                            <i class="fa-solid fa-envelope-circle-check text-wine mt-0.5 text-sm" aria-hidden="true"></i>
+                                            <div>
+                                                <p class="font-semibold text-stone-900 mb-0.5">
+                                                    No email address found{{ accountHolderName ? ` for ${accountHolderName}` : '' }}.
+                                                </p>
+                                                <p class="text-stone-700">
+                                                    Please enter your PUP Webmail below. We will also save it in the system as your official account email.
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div class="space-y-1.5">
+                                            <label for="forgot-email" class="block text-xs font-semibold uppercase tracking-wider text-stone-800">
+                                                PUP Webmail or Personal Email <span class="text-rose-600" aria-hidden="true">*</span>
+                                            </label>
+                                            <div class="relative group">
+                                                <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400 group-focus-within:text-rose-900 transition-colors">
+                                                    <i class="fa-regular fa-envelope text-sm" aria-hidden="true"></i>
+                                                </div>
+                                                <input
+                                                    type="email"
+                                                    id="forgot-email"
+                                                    name="email"
+                                                    v-model="email"
+                                                    @input="onEmailInput"
+                                                    @blur="validateEmailField"
+                                                    required
+                                                    maxlength="255"
+                                                    autocomplete="email"
+                                                    placeholder="PUP Webmail or Personal Email"
+                                                    :class="{ 'auth-input-invalid': !!emailError }"
+                                                >
+                                            </div>
+                                            <p v-if="emailError" class="text-xs text-rose-600 font-medium flex items-center gap-1.5">
+                                                <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                                <span>{{ emailError }}</span>
+                                            </p>
+                                        </div>
+                                    </template>
                                 </template>
 
                                 <div class="pt-2">

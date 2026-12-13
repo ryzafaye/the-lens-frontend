@@ -263,9 +263,9 @@ onUnmounted(() => {
     background-color: #ffffff !important;
     border: 1.5px solid #d0d5dd !important;
     border-radius: 8px !important;
-    font-family: var(--font-sans, 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif) !important;
+    font-family: 'DM Sans', var(--font-sans, -apple-system, BlinkMacSystemFont, sans-serif) !important;
     font-size: 0.85rem !important;
-    font-weight: 600 !important;
+    font-weight: 400 !important;
     color: #101828 !important;
     cursor: pointer !important;
     text-align: left !important;
@@ -275,7 +275,7 @@ onUnmounted(() => {
 
 .lens-dropdown-trigger.is-placeholder {
     color: #667085 !important;
-    font-weight: 500 !important;
+    font-weight: 400 !important;
 }
 
 .lens-dropdown-trigger:hover:not(:disabled) {
@@ -324,9 +324,10 @@ onUnmounted(() => {
     position: absolute;
     top: calc(100% + 6px);
     left: 0;
+    right: 0;
+    width: 100%;
     min-width: 100%;
-    width: max(100%, 260px);
-    max-width: min(360px, 90vw);
+    max-width: 100%;
     background-color: #ffffff;
     border: 1px solid #d0d5dd;
     border-radius: 10px;
@@ -406,9 +407,9 @@ onUnmounted(() => {
     border: none !important;
     border-radius: 7px !important;
     background: transparent !important;
-    font-family: var(--font-sans, 'DM Sans', sans-serif) !important;
+    font-family: 'DM Sans', var(--font-sans, sans-serif) !important;
     font-size: 0.84rem !important;
-    font-weight: 500 !important;
+    font-weight: 400 !important;
     color: #344054 !important;
     cursor: pointer !important;
     text-align: left !important;
@@ -423,7 +424,7 @@ onUnmounted(() => {
 .lens-dropdown-option.is-selected {
     background-color: #fdf2f4 !important;
     color: #5c0a18 !important;
-    font-weight: 600 !important;
+    font-weight: 500 !important;
 }
 
 .lens-dropdown-option-label {

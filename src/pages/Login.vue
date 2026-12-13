@@ -285,7 +285,7 @@ async function handleLogin() {
                             <!-- Student Number Field -->
                             <div class="space-y-1.5">
                                 <label for="student-number" class="block text-xs font-semibold uppercase tracking-wider text-stone-800">
-                                    Student Number
+                                    Student Number <span class="text-rose-600" aria-hidden="true">*</span>
                                 </label>
                                 <div class="relative group">
                                     <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400 group-focus-within:text-rose-900 transition-colors">
@@ -309,7 +309,7 @@ async function handleLogin() {
                             <div class="space-y-1.5">
                                 <div class="flex items-center justify-between">
                                     <label for="password" class="block text-xs font-semibold uppercase tracking-wider text-stone-800">
-                                        Password
+                                        Password <span class="text-rose-600" aria-hidden="true">*</span>
                                     </label>
                                     <router-link
                                         to="/forgot-password"

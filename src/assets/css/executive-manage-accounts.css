@@ -401,6 +401,8 @@
 .btn-account-edit-role {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
+    width: 114px;
     gap: 6px;
     background-color: var(--sidebar-maroon, #5c0a18) !important;
     border: 1px solid var(--sidebar-maroon, #5c0a18) !important;
@@ -443,18 +445,27 @@
 .btn-account-deactivate {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: flex-start;
+    width: 114px;
+    gap: 7px;
     background-color: transparent;
     border: 1px solid #fecdca;
     color: #d92d20;
     font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, sans-serif);
     font-size: 0.78rem;
     font-weight: 600;
-    padding: 7px 13px;
+    padding: 7px 12px 7px 14px;
     border-radius: 7px;
     cursor: pointer;
     transition: all 0.15s ease;
     white-space: nowrap;
+}
+
+.btn-account-deactivate i,
+.btn-account-activate i {
+    width: 15px;
+    text-align: center;
+    flex-shrink: 0;
 }
 
 .btn-account-deactivate:hover {
@@ -473,14 +484,16 @@
 .btn-account-activate {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: flex-start;
+    width: 114px;
+    gap: 7px;
     background-color: #ecfdf3;
     border: 1px solid #a6f4c5;
     color: #027a48;
     font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, sans-serif);
     font-size: 0.78rem;
     font-weight: 600;
-    padding: 7px 13px;
+    padding: 7px 12px 7px 14px;
     border-radius: 7px;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -751,7 +764,8 @@
     }
 
     .account-actions-stack button {
-        flex: 1;
+        width: auto;
+        flex: 1 1 0;
         justify-content: center;
         padding: 8px 12px;
     }

@@ -78,6 +78,7 @@ function resolveDisplayStatus(art) {
     if (art?.isForRevision || s.includes('revision') || (s === 'draft' && hasRemarks)) {
         return 'For Revision';
     }
+    if (s.includes('unpublish')) return 'Unpublished';
     if (s.includes('publish') || s.includes('approve')) return 'Published';
     if (s.includes('pending')) return 'Pending Review';
     if (s === 'archived') return 'Archived';
@@ -86,6 +87,7 @@ function resolveDisplayStatus(art) {
 
 function getStatusClass(art) {
     const label = resolveDisplayStatus(art).toLowerCase();
+    if (label.includes('unpublish')) return 'state-archived';
     if (label.includes('publish')) return 'state-published';
     if (label.includes('pending')) return 'state-pending';
     if (label.includes('revision')) return 'state-revision';
@@ -473,7 +475,7 @@ onUnmounted(() => {
                 <div class="edit-composer-shell">
                     <!-- Headline -->
                     <div class="edit-field">
-                        <label for="staffer-edit-headline">Headline</label>
+                        <label for="staffer-edit-headline">Headline <span class="text-rose-600" aria-hidden="true">*</span></label>
                         <textarea
                             id="staffer-edit-headline"
                             ref="editHeadlineRef"
@@ -489,7 +491,7 @@ onUnmounted(() => {
 
                     <!-- Section Category -->
                     <div class="edit-field">
-                        <label>Section Category</label>
+                        <label>Section Category <span class="text-rose-600" aria-hidden="true">*</span></label>
                         <div class="edit-category-dropdown-wrap">
                             <LensDropdown
                                 v-model="editForm.category_id"
@@ -503,7 +505,7 @@ onUnmounted(() => {
 
                     <!-- Excerpt -->
                     <div class="edit-field">
-                        <label for="staffer-edit-excerpt">Excerpt</label>
+                        <label for="staffer-edit-excerpt">Excerpt <span class="text-rose-600" aria-hidden="true">*</span></label>
                         <textarea
                             id="staffer-edit-excerpt"
                             ref="editExcerptRef"
@@ -548,7 +550,7 @@ onUnmounted(() => {
 
                     <!-- Rich Body Editor -->
                     <div class="edit-field">
-                        <label>Article Body</label>
+                        <label>Article Body <span class="text-rose-600" aria-hidden="true">*</span></label>
                         <div class="edit-editor-box">
                             <ArticleRichToolbar :target="editBodyRef" sticky-top="0px" @change="syncEditBody" />
                             <div

@@ -40,7 +40,7 @@ const activeSummaryParts = computed(() => {
         else if (route.query.dateType === 'choose' && route.query.dateValue) parts.push(`Date: ${route.query.dateValue}`);
     }
     if (route.query.sort && route.query.sort !== 'newest') {
-        const sortNames = { oldest: 'Oldest first', popular: 'Most Viewed', az: 'Title A-Z' };
+        const sortNames = { oldest: 'Oldest', popular: 'Most Viewed', az: 'Title A-Z' };
         parts.push(sortNames[route.query.sort] || route.query.sort);
     }
     return parts;

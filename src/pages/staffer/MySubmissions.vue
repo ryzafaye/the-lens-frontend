@@ -76,6 +76,7 @@ function resolveDisplayStatus(art) {
     if (art?.isForRevision || s.includes('revision') || (s === 'draft' && hasRemarks)) {
         return 'For Revision';
     }
+    if (s.includes('unpublish')) return 'Unpublished';
     if (s.includes('publish') || s.includes('approve')) return 'Published';
     if (s.includes('pending')) return 'Pending Review';
     if (s === 'archived') return 'Archived';
@@ -84,6 +85,7 @@ function resolveDisplayStatus(art) {
 
 function getBadgeClass(art) {
     const s = resolveDisplayStatus(art).toLowerCase();
+    if (s.includes('unpublish')) return 'status-unpublished';
     if (s.includes('publish')) return 'status-published';
     if (s.includes('pending')) return 'status-pending';
     if (s.includes('revision')) return 'status-revision';
@@ -92,27 +94,30 @@ function getBadgeClass(art) {
 
 const tabEmptyInfo = computed(() => {
     switch (activeTab.value) {
-        case 'published':
-            return { icon: 'fa-solid fa-circle-check', title: 'No published articles yet' };
+        case 'drafts':
+            return { icon: 'fa-regular fa-folder-open', title: 'No drafts yet' };
         case 'pending':
             return { icon: 'fa-regular fa-clock', title: 'No pending articles' };
         case 'revision':
             return { icon: 'fa-solid fa-rotate-left', title: 'No articles for revision' };
-        case 'drafts':
-            return { icon: 'fa-regular fa-folder-open', title: 'No drafts yet' };
+        case 'published':
+            return { icon: 'fa-solid fa-circle-check', title: 'No published articles yet' };
+        case 'unpublished':
+            return { icon: 'fa-regular fa-eye-slash', title: 'No unpublished articles' };
         default:
             return { icon: 'fa-regular fa-newspaper', title: 'No articles yet' };
     }
 });
 
 const tabCounts = computed(() => {
-    const counts = { all: articles.value.length, published: 0, pending: 0, revision: 0, drafts: 0 };
+    const counts = { all: articles.value.length, drafts: 0, pending: 0, revision: 0, published: 0, unpublished: 0 };
     articles.value.forEach((art) => {
         const displayStatus = resolveDisplayStatus(art);
-        if (displayStatus === 'Published') counts.published++;
+        if (displayStatus === 'Draft') counts.drafts++;
         else if (displayStatus === 'Pending Review') counts.pending++;
         else if (displayStatus === 'For Revision') counts.revision++;
-        else if (displayStatus === 'Draft') counts.drafts++;
+        else if (displayStatus === 'Published') counts.published++;
+        else if (displayStatus === 'Unpublished') counts.unpublished++;
     });
     return counts;
 });
@@ -123,10 +128,11 @@ const filteredArticles = computed(() => {
     if (activeTab.value !== 'all') {
         list = list.filter((art) => {
             const displayStatus = resolveDisplayStatus(art);
-            if (activeTab.value === 'published') return displayStatus === 'Published';
+            if (activeTab.value === 'drafts') return displayStatus === 'Draft';
             if (activeTab.value === 'pending') return displayStatus === 'Pending Review';
             if (activeTab.value === 'revision') return displayStatus === 'For Revision';
-            if (activeTab.value === 'drafts') return displayStatus === 'Draft';
+            if (activeTab.value === 'published') return displayStatus === 'Published';
+            if (activeTab.value === 'unpublished') return displayStatus === 'Unpublished';
             return true;
         });
     }
@@ -237,7 +243,8 @@ function syncFiltersFromRoute() {
     if (route.query.tab) {
         const tabLower = String(route.query.tab).toLowerCase();
         if (tabLower === 'draft') activeTab.value = 'drafts';
-        else if (['all', 'published', 'pending', 'revision', 'drafts'].includes(tabLower)) {
+        else if (tabLower === 'unpublish') activeTab.value = 'unpublished';
+        else if (['all', 'drafts', 'pending', 'revision', 'published', 'unpublished'].includes(tabLower)) {
             activeTab.value = tabLower;
         }
     }
@@ -313,7 +320,7 @@ onUnmounted(() => {
                 </div>
             </div>
 
-            <!-- Tabs Navigation (References 1 & 2) -->
+            <!-- Tabs Navigation (Process Order: All → Drafts → Pending Review → For Revision → Published → Unpublished) -->
             <div class="manage-tabs-container animate-fade-in delay-2" role="tablist" aria-label="Filter my articles">
                 <button
                     type="button"
@@ -324,20 +331,20 @@ onUnmounted(() => {
                     :aria-selected="activeTab === 'all'"
                 >
                     <i class="fa-solid fa-layer-group"></i>
-                    <span>All Articles</span>
+                    <span>All</span>
                     <span id="badge-count-all" class="tab-count-badge">{{ tabCounts.all }}</span>
                 </button>
                 <button
                     type="button"
                     class="manage-tab-btn"
-                    :class="{ active: activeTab === 'published' }"
-                    @click="activeTab = 'published'"
+                    :class="{ active: activeTab === 'drafts' }"
+                    @click="activeTab = 'drafts'"
                     role="tab"
-                    :aria-selected="activeTab === 'published'"
+                    :aria-selected="activeTab === 'drafts'"
                 >
-                    <i class="fa-solid fa-circle-check"></i>
-                    <span>Published</span>
-                    <span id="badge-count-published" class="tab-count-badge">{{ tabCounts.published }}</span>
+                    <i class="fa-regular fa-folder-open"></i>
+                    <span>Drafts</span>
+                    <span id="badge-count-drafts" class="tab-count-badge">{{ tabCounts.drafts }}</span>
                 </button>
                 <button
                     type="button"
@@ -366,14 +373,26 @@ onUnmounted(() => {
                 <button
                     type="button"
                     class="manage-tab-btn"
-                    :class="{ active: activeTab === 'drafts' }"
-                    @click="activeTab = 'drafts'"
+                    :class="{ active: activeTab === 'published' }"
+                    @click="activeTab = 'published'"
                     role="tab"
-                    :aria-selected="activeTab === 'drafts'"
+                    :aria-selected="activeTab === 'published'"
                 >
-                    <i class="fa-regular fa-folder-open"></i>
-                    <span>Drafts</span>
-                    <span id="badge-count-drafts" class="tab-count-badge">{{ tabCounts.drafts }}</span>
+                    <i class="fa-solid fa-circle-check"></i>
+                    <span>Published</span>
+                    <span id="badge-count-published" class="tab-count-badge">{{ tabCounts.published }}</span>
+                </button>
+                <button
+                    type="button"
+                    class="manage-tab-btn"
+                    :class="{ active: activeTab === 'unpublished' }"
+                    @click="activeTab = 'unpublished'"
+                    role="tab"
+                    :aria-selected="activeTab === 'unpublished'"
+                >
+                    <i class="fa-regular fa-eye-slash"></i>
+                    <span>Unpublished</span>
+                    <span id="badge-count-unpublished" class="tab-count-badge">{{ tabCounts.unpublished }}</span>
                 </button>
             </div>
 
@@ -421,23 +440,18 @@ onUnmounted(() => {
                 </div>
 
                 <div class="review-sort-container">
-                    <label for="writer-sort-select" class="review-sort-label">
+                    <span class="review-sort-label">
                         <i class="fa-solid fa-arrow-down-short-wide"></i>
                         <span>Sort:</span>
-                    </label>
-                    <div class="sort-select-wrapper">
-                        <select
-                            id="writer-sort-select"
+                    </span>
+                    <div class="min-w-[145px]">
+                        <LensDropdown
                             v-model="currentSort"
-                            class="review-sort-select"
+                            :options="sortOptions"
+                            placeholder="Newest"
+                            :searchable="false"
                             aria-label="Sort articles"
-                        >
-                            <option value="newest">Newest</option>
-                            <option value="oldest">Oldest</option>
-                            <option value="popular">Most Viewed</option>
-                            <option value="az">A–Z</option>
-                        </select>
-                        <i class="fa-solid fa-chevron-down sort-chevron" aria-hidden="true"></i>
+                        />
                     </div>
                 </div>
             </div>
@@ -1142,6 +1156,12 @@ onUnmounted(() => {
     background-color: #f2f4f7;
     color: #475467;
     border: 1px solid #d0d5dd;
+}
+
+.status-badge.status-unpublished {
+    background-color: #f8f5f6;
+    color: #5c4b51;
+    border: 1px solid #dfd3d7;
 }
 
 /* Empty States */

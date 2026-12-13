@@ -10,7 +10,7 @@ import {
     toggleOfficerAccountStatus,
 } from '../../services/api.js';
 import { optimizeCloudinaryUrl } from '../../utils/image.js';
-import { validateEmail, normalizeEmail, extractApiErrorMessage } from '../../utils/validation.js';
+import { validatePupWebmail, validatePersonalEmail, normalizeEmail, extractApiErrorMessage } from '../../utils/validation.js';
 import { currentUser } from '../../stores/auth.js';
 import { getRolePermissions } from '../../utils/permissions.js';
 import { confirmAction, showToast as globalShowToast } from '../../utils/modal.js';
@@ -42,8 +42,25 @@ const newStudentNumber = ref('');
 const studentNumberError = ref('');
 const newEmail = ref('');
 const emailError = ref('');
+const newPersonalEmail = ref('');
+
+// Duplicate officer position confirmation modal state
+const isDuplicateRoleModalOpen = ref(false);
+const existingRoleHolders = ref([]);
+const duplicateRoleName = ref('');
+const pendingAddPayload = ref(null);
+
+const existingHolderSummary = computed(() => {
+    const list = existingRoleHolders.value;
+    if (list.length === 0) return '';
+    if (list.length === 1) return list[0].name;
+    return `${list[0].name} and ${list.length - 1} other${list.length - 1 === 1 ? '' : 's'}`;
+});
+const personalEmailError = ref('');
 const newFullName = ref('');
+const fullNameError = ref('');
 const newRoleId = ref('');
+const showDefaultPassword = ref(false);
 
 const isEditRoleModalOpen = ref(false);
 const officerToEdit = ref(null);
@@ -180,6 +197,7 @@ async function loadData() {
                     name: o.name || o.full_name || 'Officer',
                     studentNumber: o.student_number || o.studentNumber || '—',
                     email: o.email || '',
+                    personalEmail: o.personalEmail || o.personal_email || '',
                     role: o.role_name || o.role?.name || o.role || 'Officer',
                     role_id: o.role_id || o.role?.id || null,
                     status: (o.status || 'active').toLowerCase(),
@@ -200,7 +218,7 @@ async function loadData() {
 
 // Add Officer Modal
 function validateEmailField() {
-    const err = validateEmail(newEmail.value, { required: true, maxLength: 255 });
+    const err = validatePupWebmail(newEmail.value, { required: true, maxLength: 255 });
     emailError.value = err;
     return !err;
 }
@@ -209,6 +227,43 @@ function onEmailInput() {
     if (emailError.value) {
         validateEmailField();
     }
+    if (personalEmailError.value) {
+        validatePersonalEmailField();
+    }
+}
+
+function validatePersonalEmailField() {
+    const err = validatePersonalEmail(newPersonalEmail.value, newEmail.value);
+    personalEmailError.value = err;
+    return !err;
+}
+
+function onPersonalEmailInput() {
+    if (personalEmailError.value) {
+        validatePersonalEmailField();
+    }
+}
+
+function validateFullNameField() {
+    const trimmed = newFullName.value.trim();
+    if (!trimmed) {
+        fullNameError.value = 'Full name is required.';
+        return false;
+    }
+    const lower = trimmed.toLowerCase();
+    const isDupName = officers.value.some(o => (o.name || '').trim().toLowerCase() === lower);
+    if (isDupName) {
+        fullNameError.value = 'This full name is already registered to another account.';
+        return false;
+    }
+    fullNameError.value = '';
+    return true;
+}
+
+function onFullNameInput() {
+    if (fullNameError.value) {
+        validateFullNameField();
+    }
 }
 
 function openAddModal() {
@@ -216,8 +271,12 @@ function openAddModal() {
     studentNumberError.value = '';
     newEmail.value = '';
     emailError.value = '';
+    newPersonalEmail.value = '';
+    personalEmailError.value = '';
     newFullName.value = '';
+    fullNameError.value = '';
     newRoleId.value = '';
+    showDefaultPassword.value = false;
     isAddModalOpen.value = true;
 }
 
@@ -227,59 +286,52 @@ function closeAddModal() {
     studentNumberError.value = '';
     newEmail.value = '';
     emailError.value = '';
+    newPersonalEmail.value = '';
+    personalEmailError.value = '';
     newFullName.value = '';
+    fullNameError.value = '';
     newRoleId.value = '';
+    showDefaultPassword.value = false;
 }
 
-async function handleAddOfficer() {
-    const trimmedSn = newStudentNumber.value.trim().toUpperCase();
-    const cleanedEmail = normalizeEmail(newEmail.value);
-    newStudentNumber.value = trimmedSn;
-    newEmail.value = cleanedEmail;
-
-    const isStudentNumberValid = validateStudentNumber(trimmedSn);
-    const isEmailValid = validateEmailField();
-
-    if (!isStudentNumberValid) {
-        showToast(studentNumberError.value || 'Student number format must be YEAR-5DIGIT-BN-0 (e.g. 2024-00010-BN-0).', 'danger');
-        return;
-    }
-    if (!isEmailValid) {
-        showToast(emailError.value || 'Email address is required.', 'danger');
-        return;
-    }
-    if (!newFullName.value.trim()) {
-        showToast('Full name is required.', 'danger');
-        return;
-    }
-    if (!newRoleId.value) {
-        showToast('Please select a role.', 'danger');
-        return;
+function findActiveRoleHolders(roleId) {
+    const matchedRole = displayRoles.value.find(r => String(r.id) === String(roleId));
+    const roleName = (matchedRole?.role_name || '').trim();
+    if (!roleName || roleName.toLowerCase() === 'staffer') {
+        return { roleName, holders: [] };
     }
 
-    const confirmed = await confirmAction({
-        title: 'Create Officer Account',
-        message: `Are you sure you want to create an account for ${newFullName.value.trim()}?`,
-        confirmText: 'Create Account',
-        cancelText: 'Cancel',
-        type: 'maroon',
+    const holders = officers.value.filter(o => {
+        if ((o.status || 'active').toLowerCase() === 'deactivated') return false;
+        if (user?.id && String(o.id) === String(user.id)) return false;
+        return String(o.role_id) === String(matchedRole.id) || (o.role || '').toLowerCase() === roleName.toLowerCase();
     });
-    if (!confirmed) return;
 
+    return { roleName, holders };
+}
+
+function closeDuplicateRoleModal() {
+    if (isSubmitting.value) return;
+    isDuplicateRoleModalOpen.value = false;
+    existingRoleHolders.value = [];
+    duplicateRoleName.value = '';
+    pendingAddPayload.value = null;
+}
+
+async function submitCreateOfficerAccount(payload) {
     isSubmitting.value = true;
     try {
-        const payload = {
-            student_number: trimmedSn,
-            email: cleanedEmail,
-            full_name: newFullName.value.trim(),
-            role_id: newRoleId.value,
-        };
         const res = await createOfficerAccount(payload);
+        isDuplicateRoleModalOpen.value = false;
+        existingRoleHolders.value = [];
+        duplicateRoleName.value = '';
+        pendingAddPayload.value = null;
         closeAddModal();
-        showToast(res?.message || 'Officer account created successfully!', 'success');
+        showToast(res?.message || 'Account created successfully! Welcome email sent to PUP Webmail.', 'success');
         await loadData();
     } catch (err) {
         console.error('Failed to add officer:', err);
+        isDuplicateRoleModalOpen.value = false;
         const msg = extractApiErrorMessage(err, 'Failed to create officer account.');
         showToast(msg, 'danger');
         if (err.response?.data?.errors?.student_number) {
@@ -292,17 +344,113 @@ async function handleAddOfficer() {
                 ? err.response.data.errors.email[0]
                 : err.response.data.errors.email;
         }
+        if (err.response?.data?.errors?.personal_email) {
+            personalEmailError.value = Array.isArray(err.response.data.errors.personal_email)
+                ? err.response.data.errors.personal_email[0]
+                : err.response.data.errors.personal_email;
+        }
+        if (err.response?.data?.errors?.full_name) {
+            fullNameError.value = Array.isArray(err.response.data.errors.full_name)
+                ? err.response.data.errors.full_name[0]
+                : err.response.data.errors.full_name;
+        }
     } finally {
         isSubmitting.value = false;
     }
+}
+
+async function handleConfirmDuplicateRole(deactivateOld) {
+    if (!pendingAddPayload.value || isSubmitting.value) return;
+    await submitCreateOfficerAccount({
+        ...pendingAddPayload.value,
+        deactivate_existing_role_holders: Boolean(deactivateOld),
+    });
+}
+
+async function handleAddOfficer() {
+    const trimmedSn = newStudentNumber.value.trim().toUpperCase();
+    const cleanedEmail = normalizeEmail(newEmail.value);
+    const cleanedPersonalEmail = normalizeEmail(newPersonalEmail.value);
+    newStudentNumber.value = trimmedSn;
+    newEmail.value = cleanedEmail;
+    newPersonalEmail.value = cleanedPersonalEmail;
+
+    const isStudentNumberValid = validateStudentNumber(trimmedSn);
+    const isEmailValid = validateEmailField();
+    const isPersonalEmailValid = validatePersonalEmailField();
+    const isFullNameValid = validateFullNameField();
+
+    if (!isStudentNumberValid) {
+        showToast(studentNumberError.value || 'Student number format must be YEAR-00000-BN-0 (e.g. 2024-00010-BN-0).', 'danger');
+        return;
+    }
+    if (officers.value.some(o => (o.studentNumber || '').trim().toUpperCase() === trimmedSn)) {
+        studentNumberError.value = 'This student number is already registered to another account.';
+        showToast(studentNumberError.value, 'danger');
+        return;
+    }
+    if (!isEmailValid) {
+        showToast(emailError.value || 'Valid PUP Webmail is required.', 'danger');
+        return;
+    }
+    if (officers.value.some(o => (o.email || '').trim().toLowerCase() === cleanedEmail)) {
+        emailError.value = 'This PUP Webmail is already registered to another account.';
+        showToast(emailError.value, 'danger');
+        return;
+    }
+    if (!isPersonalEmailValid) {
+        showToast(personalEmailError.value || 'Please enter a valid personal email.', 'danger');
+        return;
+    }
+    if (cleanedPersonalEmail && officers.value.some(o => (o.personalEmail || '').trim().toLowerCase() === cleanedPersonalEmail)) {
+        personalEmailError.value = 'This personal email is already registered to another account.';
+        showToast(personalEmailError.value, 'danger');
+        return;
+    }
+    if (!isFullNameValid) {
+        showToast(fullNameError.value || 'Full name is required.', 'danger');
+        return;
+    }
+    if (!newRoleId.value) {
+        showToast('Please select a role.', 'danger');
+        return;
+    }
+
+    const payload = {
+        student_number: trimmedSn,
+        email: cleanedEmail,
+        personal_email: cleanedPersonalEmail || null,
+        full_name: newFullName.value.trim(),
+        role_id: newRoleId.value,
+    };
+
+    const { roleName, holders } = findActiveRoleHolders(newRoleId.value);
+    if (holders.length > 0) {
+        pendingAddPayload.value = payload;
+        existingRoleHolders.value = holders;
+        duplicateRoleName.value = roleName;
+        isDuplicateRoleModalOpen.value = true;
+        return;
+    }
+
+    const confirmed = await confirmAction({
+        title: 'Create Officer Account',
+        message: `Are you sure you want to create an account for ${newFullName.value.trim()}?`,
+        confirmText: 'Create Account',
+        cancelText: 'Cancel',
+        type: 'maroon',
+    });
+    if (!confirmed) return;
+
+    await submitCreateOfficerAccount(payload);
 }
 
 // Edit Role Modal
 function openEditRoleModal(officer) {
     officerToEdit.value = officer;
     // Pre-select matching role id if available
-    const matchedRole = displayRoles.value.find(r => 
-        String(r.id) === String(officer.role_id) || 
+    const matchedRole = displayRoles.value.find(r =>
+        String(r.id) === String(officer.role_id) ||
         r.role_name?.toLowerCase() === (officer.role || '').toLowerCase()
     );
     editRoleId.value = matchedRole ? matchedRole.id : '';
@@ -498,17 +646,14 @@ onMounted(() => {
                         </div>
 
                         <!-- Status Filter Dropdown -->
-                        <div class="status-filter-wrapper">
-                            <select
+                        <div class="status-filter-wrapper min-w-[175px]">
+                            <LensDropdown
                                 v-model="statusFilter"
-                                class="status-filter-select"
+                                :options="statusFilterOptions"
+                                placeholder="All Accounts"
+                                :searchable="false"
                                 aria-label="Filter by account status"
-                            >
-                                <option value="all">All Accounts</option>
-                                <option value="active">Active Only</option>
-                                <option value="deactivated">Deactivated Only</option>
-                            </select>
-                            <i class="fa-solid fa-chevron-down status-filter-chevron" aria-hidden="true"></i>
+                            />
                         </div>
                     </div>
 
@@ -650,7 +795,7 @@ onMounted(() => {
                 <form id="add-officer-form" class="edit-modal-form" @submit.prevent="handleAddOfficer" novalidate>
                     <div class="form-row-2">
                         <div class="form-field">
-                            <label for="officer-input-student-id">Student Number *</label>
+                            <label for="officer-input-student-id">Student Number <span style="color:#dc2626" aria-hidden="true">*</span></label>
                             <input
                                 id="officer-input-student-id"
                                 :value="newStudentNumber"
@@ -669,12 +814,12 @@ onMounted(() => {
                                 <span>{{ studentNumberError }}</span>
                             </p>
                             <p v-else class="field-hint-text">
-                                Format: YEAR-5DIGIT-BN-0
+                                Format: YEAR-00000-BN-0
                             </p>
                         </div>
 
                         <div class="form-field">
-                            <label for="officer-input-email">Email Address <span style="color:#dc2626">*</span></label>
+                            <label for="officer-input-email">PUP Webmail <span style="color:#dc2626" aria-hidden="true">*</span></label>
                             <input
                                 id="officer-input-email"
                                 v-model="newEmail"
@@ -684,7 +829,7 @@ onMounted(() => {
                                 name="email"
                                 class="form-input"
                                 :class="{ 'is-invalid': !!emailError }"
-                                placeholder="e.g. officer@pup.edu.ph"
+                                placeholder="e.g. officer@iskolarngbayan.pup.edu.ph"
                                 maxlength="255"
                                 autocomplete="email"
                                 required
@@ -695,26 +840,54 @@ onMounted(() => {
                                 <span>{{ emailError }}</span>
                             </p>
                             <p v-else class="field-hint-text">
-                                Must be a valid unique email address
+                                Must end in @iskolarngbayan.pup.edu.ph
                             </p>
                         </div>
                     </div>
 
                     <div class="form-field">
-                        <label for="officer-input-name">Full Name *</label>
+                        <label for="officer-input-personal-email">Personal Email <span style="font-weight:400; color:#667085;">(Optional)</span></label>
                         <input
-                            id="officer-input-name"
-                            v-model="newFullName"
-                            type="text"
-                            name="full_name"
+                            id="officer-input-personal-email"
+                            v-model="newPersonalEmail"
+                            @input="onPersonalEmailInput"
+                            @blur="validatePersonalEmailField"
+                            type="email"
+                            name="personal_email"
                             class="form-input"
-                            placeholder="e.g. Maria Clara Santos"
-                            required
+                            :class="{ 'is-invalid': !!personalEmailError }"
+                            placeholder="e.g. officer@gmail.com"
+                            maxlength="255"
+                            autocomplete="off"
                         >
+                        <p v-if="personalEmailError" class="field-error-text">
+                            <i class="fa-solid fa-circle-exclamation"></i>
+                            <span>{{ personalEmailError }}</span>
+                        </p>
                     </div>
 
                     <div class="form-field">
-                        <label for="officer-input-role">Role *</label>
+                        <label for="officer-input-name">Full Name <span style="color:#dc2626" aria-hidden="true">*</span></label>
+                        <input
+                            id="officer-input-name"
+                            v-model="newFullName"
+                            @input="onFullNameInput"
+                            @blur="validateFullNameField"
+                            type="text"
+                            name="full_name"
+                            class="form-input"
+                            :class="{ 'is-invalid': !!fullNameError }"
+                            placeholder="e.g. Maria Clara Santos"
+                            required
+                        >
+                        <p v-if="fullNameError" class="field-error-text">
+                            <i class="fa-solid fa-circle-exclamation"></i>
+                            <span>{{ fullNameError }}</span>
+                        </p>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="officer-input-role">Role <span style="color:#dc2626" aria-hidden="true">*</span></label>
                         <div id="officer-input-role" class="role-dropdown-wrap">
                             <LensDropdown
                                 v-model="newRoleId"
@@ -728,10 +901,25 @@ onMounted(() => {
                     </div>
 
                     <div class="form-field">
-                        <label>Default Password</label>
-                        <div class="default-password-box" style="display: flex; align-items: center; justify-content: space-between; background-color: #fafbfc; border: 1px solid #eaecf0; border-radius: 8px; padding: 9px 12px; font-size: 0.84rem;">
-                            <span style="font-family: monospace; font-weight: 700; color: #5c0a18; letter-spacing: 0.03em;">thelenspupBN0</span>
-                            <span style="font-size: 0.72rem; color: #667085;">Initial password (changeable later)</span>
+                        <label for="officer-default-password">Default Password</label>
+                        <div class="default-password-box" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; background-color: #fafbfc; border: 1px solid #eaecf0; border-radius: 8px; padding: 7px 12px; font-size: 0.84rem;">
+                            <input
+                                id="officer-default-password"
+                                :type="showDefaultPassword ? 'text' : 'password'"
+                                value="thelenspupBN0"
+                                readonly
+                                aria-label="Default password"
+                                style="flex: 1; min-width: 0; border: none; background: transparent; font-family: monospace; font-weight: 700; color: #5c0a18; letter-spacing: 0.06em; outline: none; font-size: 0.86rem;"
+                            >
+                            <button
+                                type="button"
+                                @click="showDefaultPassword = !showDefaultPassword"
+                                :aria-label="showDefaultPassword ? 'Hide default password' : 'Show default password'"
+                                :title="showDefaultPassword ? 'Hide default password' : 'Show default password'"
+                                style="display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: none; border-radius: 6px; background: transparent; color: #667085; cursor: pointer;"
+                            >
+                                <i :class="showDefaultPassword ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye'" aria-hidden="true"></i>
+                            </button>
                         </div>
                     </div>
 
@@ -787,7 +975,7 @@ onMounted(() => {
                     </div>
 
                     <div class="form-field">
-                        <label for="edit-role-select">Select New Role *</label>
+                        <label for="edit-role-select">Select New Role <span style="color:#dc2626" aria-hidden="true">*</span></label>
                         <div id="edit-role-select" class="role-dropdown-wrap">
                             <LensDropdown
                                 v-model="editRoleId"
@@ -810,5 +998,78 @@ onMounted(() => {
                 </form>
             </div>
         </div>
+        <!-- ====================================================================== -->
+        <!-- MODAL 4: EXISTING POSITION HOLDER CONFIRMATION MODAL                  -->
+        <!-- ====================================================================== -->
+        <div
+            v-if="isDuplicateRoleModalOpen"
+            id="duplicate-role-modal"
+            class="modal-overlay"
+            style="z-index: 10020;"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="duplicate-role-modal-title"
+            @click.self="closeDuplicateRoleModal"
+        >
+            <div class="modal-card" style="max-width: 460px; padding: 24px 26px; text-align: left;">
+                <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span style="width: 38px; height: 38px; border-radius: 10px; background: #fffbeb; color: #b45309; border: 1px solid #fde68a; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                            <i class="fa-solid fa-user-check" aria-hidden="true"></i>
+                        </span>
+                        <h3 id="duplicate-role-modal-title" style="margin: 0; font-size: 1.05rem; font-weight: 700; color: #101828;">
+                            Position Already Occupied
+                        </h3>
+                    </div>
+                    <button
+                        type="button"
+                        class="viewer-close-btn"
+                        :disabled="isSubmitting"
+                        @click="closeDuplicateRoleModal"
+                        aria-label="Cancel"
+                    >
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <p style="margin: 0 0 20px; font-size: 0.9rem; line-height: 1.5; color: #475467;">
+                    <strong>{{ existingHolderSummary }}</strong> currently holds the <strong>{{ duplicateRoleName }}</strong> position. Deactivate the old account or add this officer anyway?
+                </p>
+
+                <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px;">
+                    <button
+                        type="button"
+                        class="btn-modal-cancel btn-add-anyway-maroon"
+                        :disabled="isSubmitting"
+                        @click="handleConfirmDuplicateRole(false)"
+                    >
+                        Add Anyway
+                    </button>
+                    <button
+                        type="button"
+                        class="btn-modal-confirm maroon"
+                        :disabled="isSubmitting"
+                        @click="handleConfirmDuplicateRole(true)"
+                    >
+                        <i v-if="isSubmitting" class="fa-solid fa-spinner fa-spin" style="margin-right: 6px;"></i>
+                        <span>{{ isSubmitting ? 'Saving...' : 'Deactivate Old & Add' }}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
     </PortalLayout>
 </template>
+
+<style scoped>
+.btn-add-anyway-maroon {
+    border: 1.5px solid #5c0a18 !important;
+    color: #5c0a18 !important;
+    background: #ffffff !important;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.btn-add-anyway-maroon:hover:not(:disabled) {
+    background: #fdf2f4 !important;
+    border-color: #4a0813 !important;
+    color: #4a0813 !important;
+}
+</style>

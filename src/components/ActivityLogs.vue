@@ -299,18 +299,15 @@ onMounted(() => {
                     </div>
 
                     <div class="activity-date-controls">
-                        <select
-                            id="date-filter-select"
-                            v-model="dateFilter"
-                            class="activity-date-select"
-                            aria-label="Filter by time range"
-                        >
-                            <option value="all">All Dates</option>
-                            <option value="today">Today</option>
-                            <option value="7days">Past 7 Days</option>
-                            <option value="30days">Past 30 Days</option>
-                            <option value="specific">Specific Date</option>
-                        </select>
+                        <div class="min-w-[160px]">
+                            <LensDropdown
+                                v-model="dateFilter"
+                                :options="dateFilterOptions"
+                                placeholder="All Dates"
+                                :searchable="false"
+                                aria-label="Filter by time range"
+                            />
+                        </div>
 
                         <div v-if="dateFilter === 'specific'" id="specific-date-wrapper" class="specific-date-wrapper">
                             <input

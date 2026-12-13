@@ -371,12 +371,15 @@ onMounted(() => {
                         </div>
 
                         <div class="transparency-filters-group">
-                            <select v-model="selectedYearFilter" class="transparency-sort-select" aria-label="Filter by School Year">
-                                <option value="all">All School Years</option>
-                                <option v-for="sy in distinctSchoolYears" :key="sy" :value="sy">
-                                    S.Y. {{ sy }}
-                                </option>
-                            </select>
+                            <div class="min-w-[175px]">
+                                <LensDropdown
+                                    v-model="selectedYearFilter"
+                                    :options="yearFilterDropdownOptions"
+                                    placeholder="All School Years"
+                                    :searchable="false"
+                                    aria-label="Filter by School Year"
+                                />
+                            </div>
 
                             <button type="button" class="btn-secondary-white transparency-refresh-btn" title="Refresh records" @click="loadRecords" :disabled="isLoading">
                                 <i class="fa-solid fa-rotate" :class="{ 'fa-spin': isLoading }"></i>

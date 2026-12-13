@@ -1009,7 +1009,7 @@ onUnmounted(() => {
                     <div class="modal-scroll-body">
                         <div class="edit-composer-shell">
                             <div class="edit-field">
-                                <label for="dash-edit-headline">Headline</label>
+                                <label for="dash-edit-headline">Headline <span class="text-rose-600" aria-hidden="true">*</span></label>
                                 <textarea
                                     id="dash-edit-headline"
                                     ref="editHeadlineRef"
@@ -1024,7 +1024,7 @@ onUnmounted(() => {
                             </div>
 
                             <div class="edit-field">
-                                <label>Section Category</label>
+                                <label>Section Category <span class="text-rose-600" aria-hidden="true">*</span></label>
                                 <div class="edit-category-dropdown-wrap">
                                     <LensDropdown
                                         v-model="editForm.category_id"
@@ -1037,7 +1037,7 @@ onUnmounted(() => {
                             </div>
 
                             <div class="edit-field">
-                                <label for="dash-edit-excerpt">Excerpt</label>
+                                <label for="dash-edit-excerpt">Excerpt <span class="text-rose-600" aria-hidden="true">*</span></label>
                                 <textarea
                                     id="dash-edit-excerpt"
                                     ref="editExcerptRef"
@@ -1073,7 +1073,7 @@ onUnmounted(() => {
                             </div>
 
                             <div class="edit-field">
-                                <label>Article Body</label>
+                                <label>Article Body <span class="text-rose-600" aria-hidden="true">*</span></label>
                                 <div class="edit-editor-box">
                                     <ArticleRichToolbar :target="editBodyRef" @change="syncEditBody" />
                                     <div

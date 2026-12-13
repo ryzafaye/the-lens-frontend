@@ -236,9 +236,10 @@ input::-ms-clear {
     display: none;
 }
 
-#forgot-password-link {
-    font-size: 13px !important;
-    line-height: 18px !important;
+#forgot-password-link,
+.auth-inline-link {
+    font-size: 12px !important;
+    line-height: 16px !important;
     font-weight: 600 !important;
     color: #700f2b !important;
     background: transparent !important;
@@ -250,7 +251,13 @@ input::-ms-clear {
     transition: color 0.15s ease !important;
 }
 
-#forgot-password-link:hover {
+#forgot-password-link {
+    font-size: 13px !important;
+    line-height: 18px !important;
+}
+
+#forgot-password-link:hover,
+.auth-inline-link:hover {
     color: #4a091b !important;
     text-decoration: underline !important;
 }

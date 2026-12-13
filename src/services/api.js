@@ -337,6 +337,12 @@ export async function updatePassword(currentPassword, newPassword, confirmPasswo
             new_password: currentPassword.new_password || currentPassword.password || currentPassword.newPassword,
             new_password_confirmation: currentPassword.new_password_confirmation || currentPassword.password_confirmation || currentPassword.confirmPassword,
         };
+        if (currentPassword.personal_email !== undefined) {
+            payload.personal_email = currentPassword.personal_email;
+        }
+        if (currentPassword.notification_email_preference !== undefined) {
+            payload.notification_email_preference = currentPassword.notification_email_preference;
+        }
     } else {
         payload = {
             current_password: currentPassword,
@@ -381,11 +387,38 @@ export async function getPublicArticle(slug, forceFresh = false) {
     );
 }
 
-export async function recordArticleView(slug, visitorId = '') {
-    const headers = visitorId ? { 'X-Visitor-Id': visitorId } : {};
+const DEVICE_ID_STORAGE_KEY = 'lens_device_id';
+
+function generateDeviceUuid() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        const v = c === 'x' ? r : (r & 0x3) | 0x8;
+        return v.toString(16);
+    });
+}
+
+export function getOrCreateDeviceId() {
+    try {
+        let deviceId = localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+        if (!deviceId) {
+            deviceId = localStorage.getItem('lens_visitor_id') || generateDeviceUuid();
+            localStorage.setItem(DEVICE_ID_STORAGE_KEY, deviceId);
+        }
+        return deviceId;
+    } catch {
+        return generateDeviceUuid();
+    }
+}
+
+export async function recordArticleView(slug, deviceId = '') {
+    const resolvedDeviceId = deviceId || getOrCreateDeviceId();
+    const headers = resolvedDeviceId ? { 'X-Device-Id': resolvedDeviceId } : {};
     const response = await apiClient.post(
         `/api/public/articles/${encodeURIComponent(slug)}/view`,
-        visitorId ? { visitor_id: visitorId } : {},
+        {},
         { headers }
     );
     if (response.data?.counted) {
@@ -395,24 +428,9 @@ export async function recordArticleView(slug, visitorId = '') {
     return response.data;
 }
 
-function getStoredVisitorId() {
-    try {
-        let visitorId = localStorage.getItem('lens_visitor_id');
-        if (!visitorId) {
-            visitorId = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
-                ? crypto.randomUUID()
-                : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-            localStorage.setItem('lens_visitor_id', visitorId);
-        }
-        return visitorId;
-    } catch {
-        return '';
-    }
-}
-
 export async function likeArticle(id, liked = true) {
-    const visitorId = getStoredVisitorId();
-    const headers = visitorId ? { 'X-Visitor-Id': visitorId } : {};
+    const deviceId = getOrCreateDeviceId();
+    const headers = deviceId ? { 'X-Device-Id': deviceId } : {};
     const response = await apiClient.post(`/api/public/article/${id}/like`, { liked }, { headers });
     clearApiCache('public_home');
     clearApiCache('public_article');
@@ -420,18 +438,20 @@ export async function likeArticle(id, liked = true) {
 }
 
 export async function shareArticle(id) {
-    const visitorId = getStoredVisitorId();
-    const headers = visitorId ? { 'X-Visitor-Id': visitorId } : {};
+    const deviceId = getOrCreateDeviceId();
+    const headers = deviceId ? { 'X-Device-Id': deviceId } : {};
     const response = await apiClient.post(`/api/public/article/${id}/share`, {}, { headers });
-    clearApiCache('public_home');
-    clearApiCache('public_article');
-    clearApiCache('officer_dashboard');
+    if (response.data?.counted) {
+        clearApiCache('public_home');
+        clearApiCache('public_article');
+        clearApiCache('officer_dashboard');
+    }
     return response.data;
 }
 
 export async function favoriteArticle(slug, action = 'add') {
-    const visitorId = getStoredVisitorId();
-    const headers = visitorId ? { 'X-Visitor-Id': visitorId } : {};
+    const deviceId = getOrCreateDeviceId();
+    const headers = deviceId ? { 'X-Device-Id': deviceId } : {};
     const response = await apiClient.post(`/api/public/articles/${encodeURIComponent(slug)}/favorite`, { action }, { headers });
     clearApiCache('public_home');
     clearApiCache(`public_article_${slug}`);

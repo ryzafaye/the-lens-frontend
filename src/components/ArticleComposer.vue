@@ -41,6 +41,7 @@ const activeTab = ref('write');
 // Loaded reference data
 const isLoading = ref(true);
 const isSubmitting = ref(false);
+const submittingAction = ref('');
 const categories = ref([]);
 const usersList = ref([]);
 const drafts = ref([]);
@@ -64,11 +65,13 @@ const selectedAuthorIds = ref([]);
 const coAuthorPick = ref('');
 
 // Cover photo studio state
+const OTHER_CREDIT_VALUE = '__other__';
 const coverFile = ref(null);
 const coverPreview = ref('');
 const coverTitle = ref('');
 const coverFileSize = ref('');
 const coverUploaderId = ref('');
+const coverCreditCustom = ref('');
 const isEditingCoverTitle = ref(false);
 const removeCover = ref(false);
 
@@ -83,12 +86,15 @@ const editorRef = ref(null);
 const toolbarRef = ref(null);
 const coverInputRef = ref(null);
 const coverTitleInputRef = ref(null);
+const coverCreditBoxRef = ref(null);
+const coverCreditCustomRef = ref(null);
 
 // Inline field validation messages + shake flags
 const fieldErrors = ref({
     title: '',
     category: '',
     excerpt: '',
+    photoCredit: '',
     body: '',
 });
 
@@ -96,14 +102,15 @@ const shakingFields = ref({
     title: false,
     category: false,
     excerpt: false,
+    photoCredit: false,
     body: false,
 });
 
 let shakeTimer = null;
 
 function clearFieldValidation() {
-    fieldErrors.value = { title: '', category: '', excerpt: '', body: '' };
-    shakingFields.value = { title: false, category: false, excerpt: false, body: false };
+    fieldErrors.value = { title: '', category: '', excerpt: '', photoCredit: '', body: '' };
+    shakingFields.value = { title: false, category: false, excerpt: false, photoCredit: false, body: false };
 }
 
 function triggerFieldShake(keys) {
@@ -148,6 +155,13 @@ const userNameOptions = computed(() =>
         label: u.name,
     }))
 );
+
+const photoCreditOptions = computed(() => [
+    ...userNameOptions.value,
+    { value: OTHER_CREDIT_VALUE, label: 'Others (External Source)' },
+]);
+
+const isOtherPhotoCredit = computed(() => coverUploaderId.value === OTHER_CREDIT_VALUE);
 
 const primaryAuthorId = computed({
     get() {
@@ -324,10 +338,7 @@ function processCoverFile(file) {
     coverFileSize.value = formatFileSize(file.size);
     isEditingCoverTitle.value = false;
     removeCover.value = false;
-
-    if (!coverUploaderId.value && defaultUserId.value) {
-        coverUploaderId.value = defaultUserId.value;
-    }
+    fieldErrors.value.photoCredit = '';
 
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -431,6 +442,7 @@ function captureComposerSnapshot() {
         authorIds: selectedAuthorIds.value.map((id) => Number(id)),
         coverTitle: coverTitle.value.trim(),
         coverUploaderId: String(coverUploaderId.value || ''),
+        coverCreditCustom: coverCreditCustom.value.trim(),
         removeCover: Boolean(removeCover.value),
         hasNewCoverFile: Boolean(coverFile.value),
     });
@@ -521,7 +533,13 @@ async function populateFromDraft(draft, { skipUnsavedCheck = false } = {}) {
 
     coverPreview.value = fullDraft.image || '';
     coverTitle.value = fullDraft.coverTitle || '';
-    coverUploaderId.value = fullDraft.coverUploaderId || defaultUserId.value || '';
+    if (fullDraft.coverCredit && String(fullDraft.coverCredit).trim()) {
+        coverUploaderId.value = OTHER_CREDIT_VALUE;
+        coverCreditCustom.value = String(fullDraft.coverCredit).trim();
+    } else {
+        coverUploaderId.value = fullDraft.coverUploaderId || '';
+        coverCreditCustom.value = '';
+    }
     coverFile.value = null;
     coverFileSize.value = '';
     isEditingCoverTitle.value = false;
@@ -549,7 +567,7 @@ function resetComposer() {
     editingDraftRemarks.value = '';
     draftSnapshot.value = null;
     title.value = '';
-    categoryId.value = categories.value[0]?.id || '';
+    categoryId.value = '';
     excerpt.value = '';
     bodyHtml.value = '';
     selectedAuthorIds.value = defaultUserId.value ? [defaultUserId.value] : [];
@@ -558,7 +576,8 @@ function resetComposer() {
     coverPreview.value = '';
     coverTitle.value = '';
     coverFileSize.value = '';
-    coverUploaderId.value = defaultUserId.value || '';
+    coverUploaderId.value = '';
+    coverCreditCustom.value = '';
     isEditingCoverTitle.value = false;
     removeCover.value = false;
     clearFieldValidation();
@@ -595,16 +614,10 @@ async function loadWorkspace(draftId = null) {
         if (selectedAuthorIds.value.length === 0 && defaultUserId.value) {
             selectedAuthorIds.value = [defaultUserId.value];
         }
-        if (!coverUploaderId.value && defaultUserId.value) {
-            coverUploaderId.value = defaultUserId.value;
-        }
 
         if (data?.editingDraft) {
             await populateFromDraft(data.editingDraft, { skipUnsavedCheck: true });
         } else {
-            if (!categoryId.value && categories.value.length > 0) {
-                categoryId.value = categories.value[0].id;
-            }
             if (route.query.tab === 'drafts') {
                 activeTab.value = 'drafts';
             }
@@ -623,9 +636,6 @@ async function loadWorkspace(draftId = null) {
                 categories.value = Array.isArray(fallbackData.categories) ? fallbackData.categories : [];
                 usersList.value = Array.isArray(fallbackData.users) ? fallbackData.users : [];
                 drafts.value = Array.isArray(fallbackData.drafts) ? fallbackData.drafts : [];
-                if (!categoryId.value && categories.value.length > 0) {
-                    categoryId.value = categories.value[0].id;
-                }
             }
         }
     } finally {
@@ -646,10 +656,21 @@ async function handleSubmit(actionType, { startNewAfter = false, leaveAfterSave 
     const cleanedBody = sanitizeRichArticleHtml(bodyHtml.value);
     const hasBodyWords = extractPlainText(cleanedBody).length > 0;
 
+    const hasCoverPhoto = Boolean((coverPreview.value || coverFile.value) && !removeCover.value);
+    let photoCreditError = '';
+    if (!isDraft && hasCoverPhoto) {
+        if (!coverUploaderId.value) {
+            photoCreditError = 'Please select a photo credit.';
+        } else if (isOtherPhotoCredit.value && !coverCreditCustom.value.trim()) {
+            photoCreditError = 'Please cite the external photo source.';
+        }
+    }
+
     fieldErrors.value = {
         title: !trimmedTitle ? 'Please enter an article headline.' : '',
         category: !categoryId.value ? 'Please select a section category.' : '',
         excerpt: !isDraft && !trimmedExcerpt ? 'Please enter a brief excerpt.' : '',
+        photoCredit: photoCreditError,
         body: !isDraft && !hasBodyWords ? 'Please write the article body before publishing.' : '',
     };
 
@@ -668,12 +689,15 @@ async function handleSubmit(actionType, { startNewAfter = false, leaveAfterSave 
                     ? categoryRowRef.value
                     : fieldErrors.value.excerpt
                         ? excerptBoxRef.value
-                        : bodyBoxRef.value;
+                        : fieldErrors.value.photoCredit
+                            ? coverCreditBoxRef.value
+                            : bodyBoxRef.value;
 
             firstInvalidEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
 
             if (fieldErrors.value.title) headlineInput.value?.focus?.();
             else if (fieldErrors.value.excerpt) excerptInput.value?.focus?.();
+            else if (fieldErrors.value.photoCredit && isOtherPhotoCredit.value) coverCreditCustomRef.value?.focus?.();
             else if (fieldErrors.value.body) editorRef.value?.focus?.();
         });
 
@@ -694,6 +718,7 @@ async function handleSubmit(actionType, { startNewAfter = false, leaveAfterSave 
     }
 
     isSubmitting.value = true;
+    submittingAction.value = isDraft ? 'draft' : 'primary';
     try {
         const formData = new FormData();
         formData.append('title', trimmedTitle);
@@ -714,8 +739,13 @@ async function handleSubmit(actionType, { startNewAfter = false, leaveAfterSave 
         });
 
         if (coverPreview.value || coverFile.value) {
-            if (coverUploaderId.value) {
-                formData.append('cover_uploader_id', String(coverUploaderId.value));
+            if (isOtherPhotoCredit.value) {
+                formData.append('cover_credit', coverCreditCustom.value.trim());
+            } else {
+                if (coverUploaderId.value) {
+                    formData.append('cover_uploader_id', String(coverUploaderId.value));
+                }
+                formData.append('cover_credit', '');
             }
             if (coverTitle.value.trim()) {
                 formData.append('cover_title', coverTitle.value.trim());
@@ -770,6 +800,7 @@ async function handleSubmit(actionType, { startNewAfter = false, leaveAfterSave 
         return false;
     } finally {
         isSubmitting.value = false;
+        submittingAction.value = '';
     }
 }
 
@@ -914,7 +945,12 @@ onUnmounted(() => {
                                     }"
                                     @click="headlineInput?.focus()"
                                 >
+                                    <label for="article-headline" class="excerpt-label">
+                                        <i class="fa-solid fa-heading"></i>
+                                        <span>Headline <span style="color:#dc2626" aria-hidden="true">*</span></span>
+                                    </label>
                                     <textarea
+                                        id="article-headline"
                                         ref="headlineInput"
                                         v-model="title"
                                         class="headline-input"
@@ -946,7 +982,7 @@ onUnmounted(() => {
                                     >
                                         <span class="category-label">
                                             <i class="fa-solid fa-layer-group"></i>
-                                            <span>Section</span>
+                                            <span>Section <span style="color:#dc2626" aria-hidden="true">*</span></span>
                                         </span>
                                         <div class="meta-left-group">
                                             <LensDropdown
@@ -1031,7 +1067,7 @@ onUnmounted(() => {
                                 >
                                     <label for="article-excerpt" class="excerpt-label">
                                         <i class="fa-solid fa-align-left"></i>
-                                        <span>Excerpt</span>
+                                        <span>Excerpt <span style="color:#dc2626" aria-hidden="true">*</span></span>
                                     </label>
                                     <textarea
                                         id="article-excerpt"
@@ -1151,20 +1187,45 @@ onUnmounted(() => {
                                         >
                                     </div>
 
-                                    <!-- Searchable Photo Credit Dropdown (Names Only, All Users) -->
-                                    <div class="cover-credit-row">
-                                        <label class="cover-credit-label">
-                                            <i class="fa-solid fa-user-check"></i>
-                                            <span>Photo Credit</span>
-                                        </label>
-                                        <LensDropdown
-                                            v-model="coverUploaderId"
-                                            :options="userNameOptions"
-                                            placeholder="Select photo credit"
-                                            :searchable="true"
-                                            search-placeholder="Search creator name..."
-                                            aria-label="Photo credit creator"
-                                        />
+                                    <!-- Searchable Photo Credit Dropdown (All Users + Others) -->
+                                    <div ref="coverCreditBoxRef" :class="{ 'is-shaking': shakingFields.photoCredit }">
+                                        <div class="cover-credit-row">
+                                            <label class="cover-credit-label">
+                                                <i class="fa-solid fa-user-check"></i>
+                                                <span>Photo Credit <span style="color:#dc2626" aria-hidden="true">*</span></span>
+                                            </label>
+                                            <LensDropdown
+                                                v-model="coverUploaderId"
+                                                :options="photoCreditOptions"
+                                                placeholder="Select credit"
+                                                :searchable="true"
+                                                search-placeholder="Search creator name or Others..."
+                                                :invalid="Boolean(fieldErrors.photoCredit && !isOtherPhotoCredit)"
+                                                aria-label="Photo credit creator"
+                                                @change="fieldErrors.photoCredit = ''"
+                                            />
+                                        </div>
+                                        <div v-if="isOtherPhotoCredit" class="cover-credit-row mt-2">
+                                            <label for="composer-cover-credit-other" class="cover-credit-label">
+                                                <i class="fa-solid fa-quote-left"></i>
+                                                <span>External Source <span style="color:#dc2626" aria-hidden="true">*</span></span>
+                                            </label>
+                                            <input
+                                                id="composer-cover-credit-other"
+                                                ref="coverCreditCustomRef"
+                                                v-model="coverCreditCustom"
+                                                type="text"
+                                                maxlength="255"
+                                                class="cover-title-input"
+                                                :class="{ 'input-invalid': Boolean(fieldErrors.photoCredit && isOtherPhotoCredit) }"
+                                                placeholder="Cite source (e.g., PUP Biñan Office of the Director, Facebook, Unsplash)..."
+                                                @input="coverCreditCustom.trim() && (fieldErrors.photoCredit = '')"
+                                            >
+                                        </div>
+                                        <p v-if="fieldErrors.photoCredit" class="field-error-msg mt-1.5" role="alert">
+                                            <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                            <span>{{ fieldErrors.photoCredit }}</span>
+                                        </p>
                                     </div>
                                 </template>
                             </div>
@@ -1181,6 +1242,10 @@ onUnmounted(() => {
                                         'is-shaking': shakingFields.body,
                                     }"
                                 >
+                                    <label class="excerpt-label px-4 pt-3.5 pb-1" @click="editorRef?.focus()">
+                                        <i class="fa-solid fa-file-lines"></i>
+                                        <span>Article Content <span style="color:#dc2626" aria-hidden="true">*</span></span>
+                                    </label>
                                     <div
                                         ref="editorRef"
                                         class="rich-editor-content"
@@ -1235,7 +1300,7 @@ onUnmounted(() => {
                                         @click="handleSubmit('draft')"
                                     >
                                         <i class="fa-regular fa-floppy-disk"></i>
-                                        <span>{{ isSubmitting ? 'Saving…' : 'Save Draft' }}</span>
+                                        <span>{{ isSubmitting && submittingAction === 'draft' ? 'Saving…' : 'Save Draft' }}</span>
                                     </button>
                                     <button
                                         type="button"
@@ -1244,7 +1309,7 @@ onUnmounted(() => {
                                         @click="handleSubmit('primary')"
                                     >
                                         <i :class="isOfficer ? 'fa-solid fa-paper-plane' : 'fa-solid fa-check'"></i>
-                                        <span>{{ isSubmitting ? 'Processing…' : primaryActionLabel }}</span>
+                                        <span>{{ isSubmitting && submittingAction === 'primary' ? 'Processing…' : primaryActionLabel }}</span>
                                     </button>
                                 </div>
                             </div>

@@ -44,6 +44,8 @@ export const currentUser = reactive({
     id: safeGetStorage('userId'),
     full_name: safeGetStorage('userName') || 'Member',
     email: safeGetStorage('userEmail') || '',
+    personal_email: safeGetStorage('userPersonalEmail') || '',
+    notification_email_preference: safeGetStorage('userNotifEmailPref') || 'pup_webmail',
     role: safeGetStorage('userRole') || 'Staffer',
     portal: safeGetStorage('userPortal') || 'staffer',
     permissions: safeGetJson('userPermissions') || getRolePermissions(safeGetStorage('userRole') || 'Staffer'),
@@ -105,6 +107,16 @@ export function setAuthUser(userData, { emitEvent = true } = {}) {
         safeSetStorage('userEmail', userData.email || '');
     }
 
+    if (userData.personal_email !== undefined) {
+        currentUser.personal_email = userData.personal_email || '';
+        safeSetStorage('userPersonalEmail', userData.personal_email || '');
+    }
+
+    if (userData.notification_email_preference !== undefined) {
+        currentUser.notification_email_preference = userData.notification_email_preference || 'pup_webmail';
+        safeSetStorage('userNotifEmailPref', currentUser.notification_email_preference);
+    }
+
     if (userData.id) {
         currentUser.id = userData.id;
         safeSetStorage('userId', String(userData.id));
@@ -122,6 +134,8 @@ export function setAuthUser(userData, { emitEvent = true } = {}) {
                 id: currentUser.id,
                 full_name: currentUser.full_name,
                 email: currentUser.email,
+                personal_email: currentUser.personal_email,
+                notification_email_preference: currentUser.notification_email_preference,
                 avatar_url: currentUser.avatar_url,
                 profile_picture_url: currentUser.profile_picture_url,
                 avatar: currentUser.avatar,
@@ -146,6 +160,9 @@ export function clearAuthUser() {
     currentUser.profile_picture_url = '/images/member-placeholder.svg';
     currentUser.avatar = '/images/member-placeholder.svg';
     currentUser.student_number = '';
+    currentUser.email = '';
+    currentUser.personal_email = '';
+    currentUser.notification_email_preference = 'pup_webmail';
     currentUser.recommend_password_change = false;
 
     safeRemoveStorage('userRole');
@@ -155,6 +172,9 @@ export function clearAuthUser() {
     safeRemoveStorage('writerName');
     safeRemoveStorage('sectionHeadName');
     safeRemoveStorage('studentNumber');
+    safeRemoveStorage('userEmail');
+    safeRemoveStorage('userPersonalEmail');
+    safeRemoveStorage('userNotifEmailPref');
     safeRemoveStorage('userAvatar');
     safeRemoveStorage('userId');
     safeRemoveStorage('userRecommendPasswordChange');

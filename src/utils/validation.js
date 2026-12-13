@@ -11,6 +11,41 @@ export function normalizeEmail(value) {
     return String(value ?? '').trim().toLowerCase();
 }
 
+export const PUP_WEBMAIL_DOMAINS = ['@iskolarngbayan.pup.edu.ph', '@pup.edu.ph'];
+
+export function isPupWebmail(value) {
+    const clean = normalizeEmail(value);
+    if (!clean || validateEmail(clean, { required: true })) return false;
+    return PUP_WEBMAIL_DOMAINS.some((suffix) => clean.endsWith(suffix));
+}
+
+export function validatePupWebmail(value, options = {}) {
+    const baseErr = validateEmail(value, {
+        required: true,
+        requiredMessage: 'PUP Webmail is required.',
+        ...options,
+    });
+    if (baseErr) return baseErr;
+    if (!isPupWebmail(value)) {
+        return 'PUP Webmail must end in @iskolarngbayan.pup.edu.ph';
+    }
+    return '';
+}
+
+export function validatePersonalEmail(value, pupWebmail = '') {
+    const clean = normalizeEmail(value);
+    if (!clean) return '';
+    const baseErr = validateEmail(clean, { required: false, maxLength: 255 });
+    if (baseErr) return baseErr;
+    if (pupWebmail && clean === normalizeEmail(pupWebmail)) {
+        return 'Personal email must be different from your PUP Webmail.';
+    }
+    if (isPupWebmail(clean)) {
+        return 'Personal email cannot use a PUP webmail domain.';
+    }
+    return '';
+}
+
 /**
  * Validate an email address field.
  * Returns an empty string when valid, or a user-facing validation error message.
@@ -117,7 +152,7 @@ export function validateStudentNumber(value) {
         return 'Student number is required.';
     }
     if (!/^\d{4}-\d{5}-BN-0$/.test(trimmed)) {
-        return 'Invalid format. Use format: YEAR-5DIGIT-BN-0 (e.g. 2024-00010-BN-0).';
+        return 'Invalid format. Use format: YEAR-00000-BN-0 (e.g. 2024-00010-BN-0).';
     }
     return '';
 }

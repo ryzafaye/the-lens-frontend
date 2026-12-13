@@ -6,7 +6,8 @@ import { getUser, updateProfileInfo, updatePassword } from '../../services/api.j
 import { setAuthUser, useAuthStore } from '../../stores/auth.js';
 import { optimizeCloudinaryUrl, resolveUserAvatar } from '../../utils/image.js';
 import {
-    validateEmail,
+    validatePupWebmail,
+    validatePersonalEmail,
     normalizeEmail,
     extractApiErrorMessage,
     formatStudentNumberInput,
@@ -22,11 +23,13 @@ import '../../assets/css/shared-profile-settings.css';
 const route = useRoute();
 const authStore = useAuthStore();
 const isLoading = ref(true);
+const activeTab = ref(route.query?.focus === 'password' || route.query?.tab === 'security' ? 'security' : 'profile');
 
 // Input DOM refs
 const studentNumberInputRef = ref(null);
 const fullNameInputRef = ref(null);
 const emailInputRef = ref(null);
+const personalEmailInputRef = ref(null);
 const currentPasswordInputRef = ref(null);
 const newPasswordInputRef = ref(null);
 const confirmPasswordInputRef = ref(null);
@@ -38,6 +41,9 @@ const studentNumber = ref('');
 const studentNumberError = ref('');
 const email = ref('');
 const emailError = ref('');
+const personalEmail = ref('');
+const personalEmailError = ref('');
+const notificationEmailPreference = ref('pup_webmail');
 const userRole = ref(localStorage.getItem('userRole') || 'Member');
 const avatarPreview = ref('/images/member-placeholder.svg');
 const avatarFile = ref(null);
@@ -63,6 +69,7 @@ const shakingFields = ref({
     studentNumber: false,
     fullName: false,
     email: false,
+    personalEmail: false,
     currentPassword: false,
     newPassword: false,
     confirmPassword: false,
@@ -185,7 +192,7 @@ function onFullNameInput() {
 }
 
 function validateEmailField() {
-    const err = validateEmail(email.value, { required: true, maxLength: 255 });
+    const err = validatePupWebmail(email.value);
     emailError.value = err;
     return !err;
 }
@@ -194,7 +201,34 @@ function onEmailInput() {
     if (emailError.value) {
         validateEmailField();
     }
+    if (personalEmailError.value && personalEmail.value) {
+        validatePersonalEmailField();
+    }
 }
+
+function validatePersonalEmailField() {
+    const err = validatePersonalEmail(personalEmail.value, email.value);
+    personalEmailError.value = err;
+    return !err;
+}
+
+function onPersonalEmailInput() {
+    if (personalEmailError.value) {
+        validatePersonalEmailField();
+    }
+}
+
+const hasValidPersonalEmail = computed(() => {
+    const cleaned = normalizeEmail(personalEmail.value);
+    if (!cleaned) return false;
+    return !validatePersonalEmail(cleaned, email.value);
+});
+
+watch(hasValidPersonalEmail, (isValid) => {
+    if (!isValid && notificationEmailPreference.value === 'personal_email') {
+        notificationEmailPreference.value = 'pup_webmail';
+    }
+});
 
 // Save Profile Information
 async function handleSaveProfile() {
@@ -202,11 +236,13 @@ async function handleSaveProfile() {
 
     studentNumber.value = studentNumber.value.trim().toUpperCase();
     email.value = normalizeEmail(email.value);
+    personalEmail.value = normalizeEmail(personalEmail.value);
 
     const invalidKeys = [];
     if (!validateStudentNumberField()) invalidKeys.push('studentNumber');
     if (!validateFullNameField()) invalidKeys.push('fullName');
     if (!validateEmailField()) invalidKeys.push('email');
+    if (!validatePersonalEmailField()) invalidKeys.push('personalEmail');
 
     if (invalidKeys.length > 0) {
         triggerFieldShake(invalidKeys);
@@ -214,13 +250,20 @@ async function handleSaveProfile() {
             studentNumber: studentNumberInputRef.value,
             fullName: fullNameInputRef.value,
             email: emailInputRef.value,
+            personalEmail: personalEmailInputRef.value,
         };
         focusMap[invalidKeys[0]]?.focus();
         return;
     }
 
     const cleanedEmail = normalizeEmail(email.value);
+    const cleanedPersonalEmail = normalizeEmail(personalEmail.value);
+    const effectiveNotifPref = (cleanedPersonalEmail && notificationEmailPreference.value === 'personal_email')
+        ? 'personal_email'
+        : 'pup_webmail';
     email.value = cleanedEmail;
+    personalEmail.value = cleanedPersonalEmail;
+    notificationEmailPreference.value = effectiveNotifPref;
 
     const confirmed = await confirmAction({
         title: 'Save Profile Changes',
@@ -237,6 +280,8 @@ async function handleSaveProfile() {
         formData.append('full_name', fullName.value.trim());
         formData.append('student_number', studentNumber.value.trim().toUpperCase());
         formData.append('email', cleanedEmail);
+        formData.append('personal_email', cleanedPersonalEmail);
+        formData.append('notification_email_preference', effectiveNotifPref);
 
         if (avatarFile.value) {
             formData.append('avatar', avatarFile.value);
@@ -251,35 +296,40 @@ async function handleSaveProfile() {
         const freshName = res.user?.full_name || fullName.value.trim();
         const freshStudent = res.user?.student_number || studentNumber.value.trim().toUpperCase();
         const freshEmail = res.user?.email || cleanedEmail;
+        const freshPersonalEmail = res.user?.personal_email ?? cleanedPersonalEmail;
+        const freshNotifPref = res.user?.notification_email_preference || effectiveNotifPref;
         email.value = freshEmail;
+        personalEmail.value = freshPersonalEmail || '';
+        notificationEmailPreference.value = freshNotifPref;
         studentNumberError.value = '';
         fullNameError.value = '';
         emailError.value = '';
+        personalEmailError.value = '';
+
+        const baseUserSync = {
+            full_name: freshName,
+            student_number: freshStudent,
+            email: freshEmail,
+            personal_email: freshPersonalEmail || '',
+            notification_email_preference: freshNotifPref,
+        };
 
         if (removeAvatar.value) {
             avatarPreview.value = '/images/member-placeholder.svg';
             setAuthUser({
-                full_name: freshName,
-                student_number: freshStudent,
-                email: freshEmail,
+                ...baseUserSync,
                 avatar_url: '/images/member-placeholder.svg',
                 profile_picture_url: null,
             });
         } else if (freshAvatar) {
             avatarPreview.value = resolveAvatarUrl(freshAvatar);
             setAuthUser({
-                full_name: freshName,
-                student_number: freshStudent,
-                email: freshEmail,
+                ...baseUserSync,
                 avatar_url: freshAvatar,
                 profile_picture_url: freshAvatar,
             });
         } else {
-            setAuthUser({
-                full_name: freshName,
-                student_number: freshStudent,
-                email: freshEmail,
-            });
+            setAuthUser(baseUserSync);
         }
 
         removeAvatar.value = false;
@@ -299,6 +349,14 @@ async function handleSaveProfile() {
         if (apiErrors.email) {
             emailError.value = Array.isArray(apiErrors.email) ? apiErrors.email[0] : apiErrors.email;
             shakeServerKeys.push('email');
+        }
+        if (apiErrors.personal_email) {
+            personalEmailError.value = Array.isArray(apiErrors.personal_email) ? apiErrors.personal_email[0] : apiErrors.personal_email;
+            shakeServerKeys.push('personalEmail');
+        }
+        if (apiErrors.notification_email_preference) {
+            personalEmailError.value = Array.isArray(apiErrors.notification_email_preference) ? apiErrors.notification_email_preference[0] : apiErrors.notification_email_preference;
+            shakeServerKeys.push('personalEmail');
         }
         if (apiErrors.avatar) {
             avatarError.value = Array.isArray(apiErrors.avatar) ? apiErrors.avatar[0] : apiErrors.avatar;
@@ -448,10 +506,14 @@ async function loadProfile() {
     const cachedName = localStorage.getItem('userName') || localStorage.getItem('executiveName');
     const cachedStudent = localStorage.getItem('studentNumber');
     const cachedEmail = localStorage.getItem('userEmail');
+    const cachedPersonalEmail = localStorage.getItem('userPersonalEmail');
+    const cachedNotifPref = localStorage.getItem('userNotifEmailPref');
     const cachedAvatar = localStorage.getItem('userAvatar');
     if (cachedName) fullName.value = cachedName;
     if (cachedStudent) studentNumber.value = cachedStudent;
     if (cachedEmail) email.value = cachedEmail;
+    if (cachedPersonalEmail) personalEmail.value = cachedPersonalEmail;
+    if (cachedNotifPref) notificationEmailPreference.value = cachedNotifPref;
     if (cachedAvatar) avatarPreview.value = resolveAvatarUrl(cachedAvatar);
 
     try {
@@ -461,6 +523,10 @@ async function loadProfile() {
             fullName.value = user.full_name || user.name || '';
             studentNumber.value = user.student_number || '';
             email.value = user.email || '';
+            personalEmail.value = user.personal_email || '';
+            notificationEmailPreference.value = (user.notification_email_preference === 'personal_email' && user.personal_email)
+                ? 'personal_email'
+                : 'pup_webmail';
             userRole.value = user.role?.role_name || user.role || 'Member';
             const userAvatar = user.profile_picture_url || user.avatar_url || user.avatar;
             if (userAvatar) {
@@ -476,6 +542,11 @@ async function loadProfile() {
 }
 
 function focusPasswordSectionIfRequested() {
+    if (route.query?.focus === 'password' || route.query?.tab === 'security') {
+        activeTab.value = 'security';
+    } else if (route.query?.tab === 'profile') {
+        activeTab.value = 'profile';
+    }
     if (route.query?.focus !== 'password') return;
     nextTick(() => {
         const el = document.getElementById('security-heading');
@@ -487,7 +558,7 @@ function focusPasswordSectionIfRequested() {
 }
 
 watch(
-    () => route.query?.focus,
+    () => [route.query?.focus, route.query?.tab],
     () => {
         focusPasswordSectionIfRequested();
     }
@@ -510,17 +581,53 @@ onMounted(async () => {
                     </div>
                 </div>
 
-                <!-- 2-Column Responsive Settings Grid -->
-                <div class="profile-settings-grid animate-fade-in delay-2">
-                    <!-- CARD 1: EXECUTIVE PROFILE INFORMATION -->
-                    <section class="settings-card" aria-labelledby="exec-info-heading">
+                <!-- Standard Portal Tabs (Profile | Security) -->
+                <div class="profile-tabs-nav animate-fade-in delay-1" role="tablist" aria-label="Profile settings sections">
+                    <button
+                        type="button"
+                        id="tab-btn-profile"
+                        class="profile-tab-btn"
+                        :class="{ active: activeTab === 'profile' }"
+                        role="tab"
+                        :aria-selected="activeTab === 'profile'"
+                        aria-controls="panel-profile"
+                        @click="activeTab = 'profile'"
+                    >
+                        <i class="fa-regular fa-id-badge" aria-hidden="true"></i>
+                        <span>Profile</span>
+                    </button>
+                    <button
+                        type="button"
+                        id="tab-btn-security"
+                        class="profile-tab-btn"
+                        :class="{ active: activeTab === 'security' }"
+                        role="tab"
+                        :aria-selected="activeTab === 'security'"
+                        aria-controls="panel-security"
+                        @click="activeTab = 'security'"
+                    >
+                        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                        <span>Security</span>
+                    </button>
+                </div>
+
+                <!-- Tab Panels -->
+                <div class="profile-tab-content animate-fade-in delay-2">
+                    <!-- TAB 1: PROFILE INFORMATION -->
+                    <section
+                        v-show="activeTab === 'profile'"
+                        id="panel-profile"
+                        class="settings-card"
+                        role="tabpanel"
+                        aria-labelledby="tab-btn-profile"
+                    >
                         <div class="settings-card-header">
                             <div class="settings-card-icon">
                                 <i class="fa-regular fa-id-badge"></i>
                             </div>
                             <div class="settings-card-titles">
                                 <h2 id="exec-info-heading">{{ userRole }} Profile</h2>
-                                <p>Update your personal details and editorial profile photo.</p>
+                                <p>Update your personal details, editorial photo, and notification email preferences.</p>
                             </div>
                         </div>
 
@@ -574,104 +681,183 @@ onMounted(async () => {
                                 </div>
                             </div>
 
-                            <!-- Student Number Field -->
-                            <div class="settings-field-group">
-                                <label for="input-student-number" class="settings-label">
-                                    <span>Student Number <span class="req">*</span></span>
-                                </label>
-                                <input
-                                    ref="studentNumberInputRef"
-                                    type="text"
-                                    id="input-student-number"
-                                    :value="studentNumber"
-                                    @input="onStudentNumberInput"
-                                    @blur="validateStudentNumberField"
-                                    class="settings-input"
-                                    :class="{
-                                        'is-invalid': !!studentNumberError,
-                                        'is-shaking': shakingFields.studentNumber,
-                                    }"
-                                    placeholder="e.g. 2024-00010-BN-0"
-                                    required
-                                    maxlength="15"
-                                    autocomplete="off"
-                                >
-                                <p v-if="studentNumberError" class="settings-field-error" role="alert">
-                                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-                                    <span>{{ studentNumberError }}</span>
-                                </p>
-                                <p v-else class="settings-field-note">Format: YEAR-5DIGIT-BN-0 (e.g. 2024-00010-BN-0)</p>
+                            <!-- Row 1: Identity (Full Name | Student Number | Role) -->
+                            <div class="profile-fields-row-3">
+                                <div class="settings-field-group">
+                                    <label for="input-full-name" class="settings-label">
+                                        <span>Full Name <span class="req">*</span></span>
+                                    </label>
+                                    <input
+                                        ref="fullNameInputRef"
+                                        type="text"
+                                        id="input-full-name"
+                                        v-model="fullName"
+                                        @input="onFullNameInput"
+                                        @blur="validateFullNameField"
+                                        class="settings-input"
+                                        :class="{
+                                            'is-invalid': !!fullNameError,
+                                            'is-shaking': shakingFields.fullName,
+                                        }"
+                                        placeholder="Enter your full name"
+                                        required
+                                        maxlength="80"
+                                        autocomplete="name"
+                                    >
+                                    <p v-if="fullNameError" class="settings-field-error" role="alert">
+                                        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                        <span>{{ fullNameError }}</span>
+                                    </p>
+                                </div>
+
+                                <div class="settings-field-group">
+                                    <label for="input-student-number" class="settings-label">
+                                        <span>Student Number <span class="req">*</span></span>
+                                    </label>
+                                    <input
+                                        ref="studentNumberInputRef"
+                                        type="text"
+                                        id="input-student-number"
+                                        :value="studentNumber"
+                                        @input="onStudentNumberInput"
+                                        @blur="validateStudentNumberField"
+                                        class="settings-input"
+                                        :class="{
+                                            'is-invalid': !!studentNumberError,
+                                            'is-shaking': shakingFields.studentNumber,
+                                        }"
+                                        placeholder="e.g. 2024-00010-BN-0"
+                                        required
+                                        maxlength="15"
+                                        autocomplete="off"
+                                    >
+                                    <p v-if="studentNumberError" class="settings-field-error" role="alert">
+                                        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                        <span>{{ studentNumberError }}</span>
+                                    </p>
+                                </div>
+
+                                <div class="settings-field-group">
+                                    <label for="input-officer-role" class="settings-label">
+                                        <span>Role</span>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        id="input-officer-role"
+                                        class="settings-input"
+                                        :value="userRole"
+                                        readonly
+                                        disabled
+                                    >
+                                </div>
                             </div>
 
-                            <!-- Full Name Field -->
-                            <div class="settings-field-group">
-                                <label for="input-full-name" class="settings-label">
-                                    <span>Full Name <span class="req">*</span></span>
-                                </label>
-                                <input
-                                    ref="fullNameInputRef"
-                                    type="text"
-                                    id="input-full-name"
-                                    v-model="fullName"
-                                    @input="onFullNameInput"
-                                    @blur="validateFullNameField"
-                                    class="settings-input"
-                                    :class="{
-                                        'is-invalid': !!fullNameError,
-                                        'is-shaking': shakingFields.fullName,
-                                    }"
-                                    placeholder="Enter your full name"
-                                    required
-                                    maxlength="80"
-                                    autocomplete="name"
-                                >
-                                <p v-if="fullNameError" class="settings-field-error" role="alert">
-                                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-                                    <span>{{ fullNameError }}</span>
-                                </p>
+                            <!-- Row 2: Email Addresses (PUP Webmail | Personal Email) -->
+                            <div class="profile-fields-row-2">
+                                <div class="settings-field-group">
+                                    <label for="input-email" class="settings-label">
+                                        <span>PUP Webmail <span class="req">*</span></span>
+                                    </label>
+                                    <input
+                                        ref="emailInputRef"
+                                        type="email"
+                                        id="input-email"
+                                        v-model="email"
+                                        @input="onEmailInput"
+                                        @blur="validateEmailField"
+                                        class="settings-input"
+                                        :class="{
+                                            'is-invalid': !!emailError,
+                                            'is-shaking': shakingFields.email,
+                                        }"
+                                        placeholder="e.g. name@iskolarngbayan.pup.edu.ph"
+                                        required
+                                        maxlength="255"
+                                        autocomplete="email"
+                                    >
+                                    <p v-if="emailError" class="settings-field-error" role="alert">
+                                        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                        <span>{{ emailError }}</span>
+                                    </p>
+                                    <p v-else class="settings-field-note">Must end in @iskolarngbayan.pup.edu.ph</p>
+                                </div>
+
+                                <div class="settings-field-group">
+                                    <label for="input-personal-email" class="settings-label">
+                                        <span>Personal Email <span class="optional-badge">(Optional)</span></span>
+                                    </label>
+                                    <input
+                                        ref="personalEmailInputRef"
+                                        type="email"
+                                        id="input-personal-email"
+                                        v-model="personalEmail"
+                                        @input="onPersonalEmailInput"
+                                        @blur="validatePersonalEmailField"
+                                        class="settings-input"
+                                        :class="{
+                                            'is-invalid': !!personalEmailError,
+                                            'is-shaking': shakingFields.personalEmail,
+                                        }"
+                                        placeholder="e.g. officer@gmail.com"
+                                        maxlength="255"
+                                        autocomplete="email"
+                                    >
+                                    <p v-if="personalEmailError" class="settings-field-error" role="alert">
+                                        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                        <span>{{ personalEmailError }}</span>
+                                    </p>
+                                    <p v-else class="settings-field-note">Link a non-PUP email for routine notifications or password recovery.</p>
+                                </div>
                             </div>
 
-                            <!-- Email Address Field -->
-                            <div class="settings-field-group">
-                                <label for="input-email" class="settings-label">
-                                    <span>Email Address <span class="req">*</span></span>
+                            <!-- Row 3: Preferred Notification Email -->
+                            <div class="settings-field-group profile-notif-section">
+                                <label class="settings-label">
+                                    <span>Preferred Notification Email</span>
                                 </label>
-                                <input
-                                    ref="emailInputRef"
-                                    type="email"
-                                    id="input-email"
-                                    v-model="email"
-                                    @input="onEmailInput"
-                                    @blur="validateEmailField"
-                                    class="settings-input"
-                                    :class="{
-                                        'is-invalid': !!emailError,
-                                        'is-shaking': shakingFields.email,
-                                    }"
-                                    placeholder="Enter your email address"
-                                    required
-                                    maxlength="255"
-                                    autocomplete="email"
-                                >
-                                <p v-if="emailError" class="settings-field-error" role="alert">
-                                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-                                    <span>{{ emailError }}</span>
-                                </p>
-                            </div>
+                                <div class="profile-notif-cards">
+                                    <label
+                                        class="profile-notif-card"
+                                        :class="{ active: notificationEmailPreference === 'pup_webmail' }"
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="profile_notif_pref"
+                                            value="pup_webmail"
+                                            v-model="notificationEmailPreference"
+                                        >
+                                        <div class="profile-notif-card-copy">
+                                            <div class="profile-notif-card-title">PUP Webmail</div>
+                                            <div class="profile-notif-card-sub">{{ email || 'Official PUP email' }}</div>
+                                        </div>
+                                    </label>
 
-                            <!-- Role Field -->
-                            <div class="settings-field-group">
-                                <label for="input-officer-role" class="settings-label">
-                                    <span>Role</span>
-                                </label>
-                                <input
-                                    type="text"
-                                    id="input-officer-role"
-                                    class="settings-input"
-                                    :value="userRole"
-                                    readonly
-                                    disabled
-                                >
+                                    <label
+                                        class="profile-notif-card"
+                                        :class="{
+                                            active: notificationEmailPreference === 'personal_email',
+                                            disabled: !hasValidPersonalEmail,
+                                        }"
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="profile_notif_pref"
+                                            value="personal_email"
+                                            v-model="notificationEmailPreference"
+                                            :disabled="!hasValidPersonalEmail"
+                                        >
+                                        <div class="profile-notif-card-copy">
+                                            <div class="profile-notif-card-title">Personal Email</div>
+                                            <div class="profile-notif-card-sub">
+                                                {{ hasValidPersonalEmail ? personalEmail : 'Enter a valid personal email first' }}
+                                            </div>
+                                        </div>
+                                    </label>
+                                </div>
+                                <p class="settings-field-note profile-notif-info">
+                                    <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                                    <span>Routine notifications follow your preference above.</span>
+                                </p>
                             </div>
 
                             <!-- Submit Action -->
@@ -689,182 +875,197 @@ onMounted(async () => {
                         </form>
                     </section>
 
-                    <!-- CARD 2: SECURITY & PASSWORD -->
-                    <section class="settings-card" aria-labelledby="security-heading">
+                    <!-- TAB 2: SECURITY & PASSWORD -->
+                    <section
+                        v-show="activeTab === 'security'"
+                        id="panel-security"
+                        class="settings-card"
+                        role="tabpanel"
+                        aria-labelledby="tab-btn-security"
+                    >
                         <div class="settings-card-header">
                             <div class="settings-card-icon">
                                 <i class="fa-solid fa-shield-halved"></i>
                             </div>
                             <div class="settings-card-titles">
                                 <h2 id="security-heading">Account Security</h2>
-                                <p>Ensure your account remains safe with a strong password.</p>
+                                <p>Ensure your account remains safe with a strong, unique password.</p>
                             </div>
                         </div>
 
                         <form id="password-form" @submit.prevent="handleUpdatePassword" class="settings-card-body" novalidate>
-                            <!-- Current Password Field -->
-                            <div class="settings-field-group">
-                                <label for="input-current-password" class="settings-label">
-                                    <span>Current Password <span class="req">*</span></span>
-                                </label>
-                                <div
-                                    class="password-input-wrapper"
-                                    :class="{ 'is-shaking': shakingFields.currentPassword }"
-                                >
-                                    <input
-                                        ref="currentPasswordInputRef"
-                                        :type="showCurrentPassword ? 'text' : 'password'"
-                                        id="input-current-password"
-                                        v-model="currentPassword"
-                                        @input="onCurrentPasswordInput"
-                                        @blur="validateCurrentPasswordField"
-                                        class="settings-input"
-                                        :class="{ 'is-invalid': !!currentPasswordError }"
-                                        placeholder="Enter current password"
-                                        required
-                                        autocomplete="current-password"
-                                    >
-                                    <button
-                                        type="button"
-                                        class="password-toggle-btn"
-                                        @click="showCurrentPassword = !showCurrentPassword"
-                                        aria-label="Toggle current password visibility"
-                                    >
-                                        <i class="fa-regular" :class="showCurrentPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
-                                    </button>
-                                </div>
-                                <p v-if="currentPasswordError" class="settings-field-error" role="alert">
-                                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-                                    <span>{{ currentPasswordError }}</span>
-                                </p>
-                            </div>
+                            <div class="security-tab-grid">
+                                <!-- Left Column: Password Fields -->
+                                <div class="security-fields-col">
+                                    <!-- Current Password Field -->
+                                    <div class="settings-field-group">
+                                        <label for="input-current-password" class="settings-label">
+                                            <span>Current Password <span class="req">*</span></span>
+                                        </label>
+                                        <div
+                                            class="password-input-wrapper"
+                                            :class="{ 'is-shaking': shakingFields.currentPassword }"
+                                        >
+                                            <input
+                                                ref="currentPasswordInputRef"
+                                                :type="showCurrentPassword ? 'text' : 'password'"
+                                                id="input-current-password"
+                                                v-model="currentPassword"
+                                                @input="onCurrentPasswordInput"
+                                                @blur="validateCurrentPasswordField"
+                                                class="settings-input"
+                                                :class="{ 'is-invalid': !!currentPasswordError }"
+                                                placeholder="Enter current password"
+                                                required
+                                                autocomplete="current-password"
+                                            >
+                                            <button
+                                                type="button"
+                                                class="password-toggle-btn"
+                                                @click="showCurrentPassword = !showCurrentPassword"
+                                                aria-label="Toggle current password visibility"
+                                            >
+                                                <i class="fa-regular" :class="showCurrentPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
+                                            </button>
+                                        </div>
+                                        <p v-if="currentPasswordError" class="settings-field-error" role="alert">
+                                            <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                            <span>{{ currentPasswordError }}</span>
+                                        </p>
+                                    </div>
 
-                            <!-- New Password Field -->
-                            <div class="settings-field-group">
-                                <label for="input-new-password" class="settings-label">
-                                    <span>New Password <span class="req">*</span></span>
-                                </label>
-                                <div
-                                    class="password-input-wrapper"
-                                    :class="{ 'is-shaking': shakingFields.newPassword }"
-                                >
-                                    <input
-                                        ref="newPasswordInputRef"
-                                        :type="showNewPassword ? 'text' : 'password'"
-                                        id="input-new-password"
-                                        v-model="newPassword"
-                                        @input="onNewPasswordInput"
-                                        @blur="validateNewPasswordField"
-                                        class="settings-input"
-                                        :class="{ 'is-invalid': !!newPasswordError }"
-                                        placeholder="Enter new password"
-                                        required
-                                        minlength="6"
-                                        autocomplete="new-password"
-                                    >
-                                    <button
-                                        type="button"
-                                        class="password-toggle-btn"
-                                        @click="showNewPassword = !showNewPassword"
-                                        aria-label="Toggle new password visibility"
-                                    >
-                                        <i class="fa-regular" :class="showNewPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
-                                    </button>
-                                </div>
-                                <p v-if="newPasswordError" class="settings-field-error" role="alert">
-                                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-                                    <span>{{ newPasswordError }}</span>
-                                </p>
-                            </div>
+                                    <!-- New Password Field -->
+                                    <div class="settings-field-group">
+                                        <label for="input-new-password" class="settings-label">
+                                            <span>New Password <span class="req">*</span></span>
+                                        </label>
+                                        <div
+                                            class="password-input-wrapper"
+                                            :class="{ 'is-shaking': shakingFields.newPassword }"
+                                        >
+                                            <input
+                                                ref="newPasswordInputRef"
+                                                :type="showNewPassword ? 'text' : 'password'"
+                                                id="input-new-password"
+                                                v-model="newPassword"
+                                                @input="onNewPasswordInput"
+                                                @blur="validateNewPasswordField"
+                                                class="settings-input"
+                                                :class="{ 'is-invalid': !!newPasswordError }"
+                                                placeholder="Enter new password"
+                                                required
+                                                minlength="6"
+                                                autocomplete="new-password"
+                                            >
+                                            <button
+                                                type="button"
+                                                class="password-toggle-btn"
+                                                @click="showNewPassword = !showNewPassword"
+                                                aria-label="Toggle new password visibility"
+                                            >
+                                                <i class="fa-regular" :class="showNewPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
+                                            </button>
+                                        </div>
+                                        <p v-if="newPasswordError" class="settings-field-error" role="alert">
+                                            <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                            <span>{{ newPasswordError }}</span>
+                                        </p>
+                                    </div>
 
-                            <!-- Confirm New Password Field -->
-                            <div class="settings-field-group">
-                                <label for="input-confirm-password" class="settings-label">
-                                    <span>Confirm New Password <span class="req">*</span></span>
-                                </label>
-                                <div
-                                    class="password-input-wrapper"
-                                    :class="{ 'is-shaking': shakingFields.confirmPassword }"
-                                >
-                                    <input
-                                        ref="confirmPasswordInputRef"
-                                        :type="showConfirmPassword ? 'text' : 'password'"
-                                        id="input-confirm-password"
-                                        v-model="confirmPassword"
-                                        @input="onConfirmPasswordInput"
-                                        @blur="validateConfirmPasswordField"
-                                        class="settings-input"
-                                        :class="{ 'is-invalid': !!confirmPasswordError }"
-                                        placeholder="Re-enter new password"
-                                        required
-                                        minlength="6"
-                                        autocomplete="new-password"
-                                    >
-                                    <button
-                                        type="button"
-                                        class="password-toggle-btn"
-                                        @click="showConfirmPassword = !showConfirmPassword"
-                                        aria-label="Toggle confirm password visibility"
-                                    >
-                                        <i class="fa-regular" :class="showConfirmPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
-                                    </button>
+                                    <!-- Confirm New Password Field -->
+                                    <div class="settings-field-group">
+                                        <label for="input-confirm-password" class="settings-label">
+                                            <span>Confirm New Password <span class="req">*</span></span>
+                                        </label>
+                                        <div
+                                            class="password-input-wrapper"
+                                            :class="{ 'is-shaking': shakingFields.confirmPassword }"
+                                        >
+                                            <input
+                                                ref="confirmPasswordInputRef"
+                                                :type="showConfirmPassword ? 'text' : 'password'"
+                                                id="input-confirm-password"
+                                                v-model="confirmPassword"
+                                                @input="onConfirmPasswordInput"
+                                                @blur="validateConfirmPasswordField"
+                                                class="settings-input"
+                                                :class="{ 'is-invalid': !!confirmPasswordError }"
+                                                placeholder="Re-enter new password"
+                                                required
+                                                minlength="6"
+                                                autocomplete="new-password"
+                                            >
+                                            <button
+                                                type="button"
+                                                class="password-toggle-btn"
+                                                @click="showConfirmPassword = !showConfirmPassword"
+                                                aria-label="Toggle confirm password visibility"
+                                            >
+                                                <i class="fa-regular" :class="showConfirmPassword ? 'fa-eye-slash' : 'fa-eye'"></i>
+                                            </button>
+                                        </div>
+                                        <p v-if="confirmPasswordError" class="settings-field-error" role="alert">
+                                            <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                            <span>{{ confirmPasswordError }}</span>
+                                        </p>
+                                    </div>
                                 </div>
-                                <p v-if="confirmPasswordError" class="settings-field-error" role="alert">
-                                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-                                    <span>{{ confirmPasswordError }}</span>
-                                </p>
-                            </div>
 
-                            <!-- Password Requirement Checklist -->
-                            <div class="password-criteria-list" aria-live="polite">
-                                <div
-                                    class="password-criteria-item"
-                                    :class="{ met: isLengthValid, 'unmet-error': newPassword && !isLengthValid }"
-                                    id="crit-length"
-                                >
-                                    <i :class="isLengthValid ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
-                                    <span>Minimum 6 characters</span>
-                                </div>
-                                <div
-                                    class="password-criteria-item"
-                                    :class="{ met: hasUppercase, 'unmet-error': newPassword && !hasUppercase }"
-                                    id="crit-upper"
-                                >
-                                    <i :class="hasUppercase ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
-                                    <span>At least 1 uppercase letter (A–Z)</span>
-                                </div>
-                                <div
-                                    class="password-criteria-item"
-                                    :class="{ met: hasLowercase, 'unmet-error': newPassword && !hasLowercase }"
-                                    id="crit-lower"
-                                >
-                                    <i :class="hasLowercase ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
-                                    <span>At least 1 lowercase letter (a–z)</span>
-                                </div>
-                                <div
-                                    class="password-criteria-item"
-                                    :class="{ met: hasNumber, 'unmet-error': newPassword && !hasNumber }"
-                                    id="crit-number"
-                                >
-                                    <i :class="hasNumber ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
-                                    <span>At least 1 number (0–9)</span>
-                                </div>
-                                <div
-                                    class="password-criteria-item"
-                                    :class="{ met: hasSymbol, 'unmet-error': newPassword && !hasSymbol }"
-                                    id="crit-symbol"
-                                >
-                                    <i :class="hasSymbol ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
-                                    <span>At least 1 symbol (e.g. ! @ # $ %)</span>
-                                </div>
-                                <div
-                                    class="password-criteria-item"
-                                    :class="{ met: isMatchValid, 'unmet-error': confirmPassword && !isMatchValid }"
-                                    id="crit-match"
-                                >
-                                    <i :class="isMatchValid ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
-                                    <span>New and confirm passwords must match</span>
-                                </div>
+                                <!-- Right Column: Password Requirements Panel -->
+                                <aside class="security-criteria-col" aria-label="Password requirements">
+                                    <div class="password-criteria-list security-criteria-panel" aria-live="polite">
+                                        <h3 class="security-criteria-heading">Password Requirements</h3>
+                                        <p class="security-criteria-sub">Your new password must meet all of the following rules:</p>
+                                        <div
+                                            class="password-criteria-item"
+                                            :class="{ met: isLengthValid, 'unmet-error': newPassword && !isLengthValid }"
+                                            id="crit-length"
+                                        >
+                                            <i :class="isLengthValid ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
+                                            <span>Minimum 6 characters</span>
+                                        </div>
+                                        <div
+                                            class="password-criteria-item"
+                                            :class="{ met: hasUppercase, 'unmet-error': newPassword && !hasUppercase }"
+                                            id="crit-upper"
+                                        >
+                                            <i :class="hasUppercase ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
+                                            <span>At least 1 uppercase letter (A–Z)</span>
+                                        </div>
+                                        <div
+                                            class="password-criteria-item"
+                                            :class="{ met: hasLowercase, 'unmet-error': newPassword && !hasLowercase }"
+                                            id="crit-lower"
+                                        >
+                                            <i :class="hasLowercase ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
+                                            <span>At least 1 lowercase letter (a–z)</span>
+                                        </div>
+                                        <div
+                                            class="password-criteria-item"
+                                            :class="{ met: hasNumber, 'unmet-error': newPassword && !hasNumber }"
+                                            id="crit-number"
+                                        >
+                                            <i :class="hasNumber ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
+                                            <span>At least 1 number (0–9)</span>
+                                        </div>
+                                        <div
+                                            class="password-criteria-item"
+                                            :class="{ met: hasSymbol, 'unmet-error': newPassword && !hasSymbol }"
+                                            id="crit-symbol"
+                                        >
+                                            <i :class="hasSymbol ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
+                                            <span>At least 1 symbol (e.g. ! @ # $ %)</span>
+                                        </div>
+                                        <div
+                                            class="password-criteria-item"
+                                            :class="{ met: isMatchValid, 'unmet-error': confirmPassword && !isMatchValid }"
+                                            id="crit-match"
+                                        >
+                                            <i :class="isMatchValid ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'"></i>
+                                            <span>New and confirm passwords must match</span>
+                                        </div>
+                                    </div>
+                                </aside>
                             </div>
 
                             <!-- Submit Action -->

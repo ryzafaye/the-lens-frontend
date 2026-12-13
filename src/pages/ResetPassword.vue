@@ -276,7 +276,7 @@ async function handleSubmit() {
                                 <!-- Account Email -->
                                 <div class="space-y-1.5">
                                     <label for="reset-email" class="block text-xs font-semibold uppercase tracking-wider text-stone-800">
-                                        Email Address
+                                        Email <span class="text-rose-600" aria-hidden="true">*</span>
                                     </label>
                                     <div class="relative group">
                                         <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
@@ -292,7 +292,7 @@ async function handleSubmit() {
                                             required
                                             maxlength="255"
                                             autocomplete="email"
-                                            placeholder="you@example.com"
+                                            placeholder="PUP Webmail or Personal Email"
                                             :class="{ 'auth-input-invalid': !!emailError }"
                                         >
                                     </div>
@@ -305,7 +305,7 @@ async function handleSubmit() {
                                 <!-- New Password -->
                                 <div class="space-y-1.5">
                                     <label for="reset-password" class="block text-xs font-semibold uppercase tracking-wider text-stone-800">
-                                        New Password
+                                        New Password <span class="text-rose-600" aria-hidden="true">*</span>
                                     </label>
                                     <div class="relative group">
                                         <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400 group-focus-within:text-rose-900 transition-colors">
@@ -334,7 +334,7 @@ async function handleSubmit() {
                                 <!-- Confirm New Password -->
                                 <div class="space-y-1.5">
                                     <label for="reset-password-confirmation" class="block text-xs font-semibold uppercase tracking-wider text-stone-800">
-                                        Confirm New Password
+                                        Confirm New Password <span class="text-rose-600" aria-hidden="true">*</span>
                                     </label>
                                     <div class="relative group">
                                         <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400 group-focus-within:text-rose-900 transition-colors">

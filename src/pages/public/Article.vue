@@ -26,12 +26,98 @@ const isArticleFavorited = computed(() => (article.value ? isFavorite(article.va
 const copyNotice = ref('');
 let copyTimeout = null;
 
+const isShareModalOpen = ref(false);
+const isLinkCopied = ref(false);
+let linkCopiedTimer = null;
+
+const articleShareUrl = computed(() => {
+    if (typeof window === 'undefined') return '';
+    return window.location.href;
+});
+
 function showCopyNotice(msg) {
     copyNotice.value = msg;
     if (copyTimeout) clearTimeout(copyTimeout);
     copyTimeout = setTimeout(() => {
         copyNotice.value = '';
     }, 2500);
+}
+
+function openShareModal() {
+    if (!article.value) return;
+    isLinkCopied.value = false;
+    isShareModalOpen.value = true;
+}
+
+function closeShareModal() {
+    isShareModalOpen.value = false;
+    if (linkCopiedTimer) {
+        clearTimeout(linkCopiedTimer);
+        linkCopiedTimer = null;
+    }
+    isLinkCopied.value = false;
+}
+
+function trackShareSilently() {
+    const targetArticle = article.value;
+    if (!targetArticle?.id) return;
+    shareArticle(targetArticle.id)
+        .then((res) => {
+            if (res && res.shares !== undefined && article.value && article.value.id === targetArticle.id) {
+                article.value.shares = Number(res.shares);
+            }
+        })
+        .catch(() => {
+            // Silently ignore tracking failures so sharing always feels seamless
+        });
+}
+
+function handleShareToFacebook() {
+    if (!article.value) return;
+    const shareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(articleShareUrl.value)}`;
+    window.open(shareUrl, '_blank', 'noopener,noreferrer,width=640,height=520');
+    trackShareSilently();
+}
+
+function handleCopyShareLink() {
+    const url = articleShareUrl.value;
+    if (!url) return;
+
+    const markCopied = () => {
+        isLinkCopied.value = true;
+        if (linkCopiedTimer) clearTimeout(linkCopiedTimer);
+        linkCopiedTimer = setTimeout(() => {
+            isLinkCopied.value = false;
+        }, 2200);
+    };
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(url).then(markCopied).catch(() => {
+            fallbackCopyText(url);
+            markCopied();
+        });
+    } else {
+        fallbackCopyText(url);
+        markCopied();
+    }
+
+    trackShareSilently();
+}
+
+function fallbackCopyText(text) {
+    try {
+        const input = document.createElement('textarea');
+        input.value = text;
+        input.setAttribute('readonly', '');
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+    } catch {
+        // Ignore clipboard fallback errors
+    }
 }
 
 const RETURN_PATH_KEY = 'lens_article_return_path';
@@ -68,6 +154,10 @@ function closeArticleReader() {
 
 function handleKeydown(e) {
     if (e.key === 'Escape') {
+        if (isShareModalOpen.value) {
+            closeShareModal();
+            return;
+        }
         closeArticleReader();
     }
 }
@@ -83,40 +173,11 @@ function handleToggleFavoriteBottom() {
     showCopyNotice(saved ? 'Added to Favorites!' : 'Removed from Favorites.');
 }
 
-function handleShare() {
-    if (!article.value) return;
-    const targetArticle = article.value;
-    const url = window.location.href;
-    const prevShares = Number(targetArticle.shares || 0);
-
-    // Optimistic UI update: increment immediately and show confirmation toast
-    targetArticle.shares = prevShares + 1;
-    showCopyNotice('Article link copied to clipboard!');
-
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).catch(() => {});
-    }
-
-    if (targetArticle.id) {
-        shareArticle(targetArticle.id)
-            .then((res) => {
-                if (res && res.shares !== undefined && article.value && article.value.id === targetArticle.id) {
-                    article.value.shares = Number(res.shares);
-                }
-            })
-            .catch((err) => {
-                if (err?.response?.status === 429 && article.value && article.value.id === targetArticle.id) {
-                    article.value.shares = prevShares;
-                    showCopyNotice('Share limit reached. Please wait a moment.');
-                }
-            });
-    }
-}
-
 async function fetchArticle() {
     const slug = route.params.slug;
     if (!slug) return;
     cancelPendingView();
+    closeShareModal();
     loading.value = true;
     error.value = null;
     try {
@@ -126,19 +187,21 @@ async function fetchArticle() {
         relatedArticles.value = data.relatedArticles || [];
         if (!article.value) {
             error.value = 'Article not found.';
-        } else {
-            const loadedSlug = article.value.slug || slug;
-            scheduleArticleView(article.value, (views) => {
-                if (article.value && (article.value.slug === loadedSlug || String(article.value.id) === String(loadedSlug))) {
-                    article.value.views = views;
-                }
-            });
         }
     } catch (err) {
         console.error('Failed to load article:', err);
         error.value = 'Article not found or could not be loaded.';
     } finally {
         loading.value = false;
+    }
+
+    if (article.value) {
+        const loadedSlug = article.value.slug || slug;
+        scheduleArticleView(article.value, (views) => {
+            if (article.value && (article.value.slug === loadedSlug || String(article.value.id) === String(loadedSlug))) {
+                article.value.views = views;
+            }
+        });
     }
 }
 
@@ -158,6 +221,8 @@ onMounted(() => {
 
 onUnmounted(() => {
     window.removeEventListener('keydown', handleKeydown);
+    if (linkCopiedTimer) clearTimeout(linkCopiedTimer);
+    if (copyTimeout) clearTimeout(copyTimeout);
 });
 </script>
 
@@ -175,6 +240,82 @@ onUnmounted(() => {
                     <i class="fa-solid fa-check text-[10px]" aria-hidden="true"></i>
                 </span>
                 <span>{{ copyNotice }}</span>
+            </div>
+        </transition>
+
+        <!-- Formal Editorial Share Modal -->
+        <transition name="fade">
+            <div
+                v-if="isShareModalOpen && article"
+                class="fixed inset-0 z-[10060] flex items-center justify-center bg-[#1f0a11]/55 backdrop-blur-[2px] p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="share-modal-title"
+                @click.self="closeShareModal"
+            >
+                <div class="w-full max-w-[440px] rounded-2xl bg-white border border-[#eadce1] shadow-[0_24px_60px_rgba(43,10,22,0.24)] overflow-hidden">
+                    <div class="flex items-start justify-between gap-4 px-6 pt-5 pb-4 border-b border-[#f2e7eb]">
+                        <div>
+                            <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-[#700f2b] mb-1">
+                                Share Dispatch
+                            </p>
+                            <h2 id="share-modal-title" class="font-display text-lg font-bold text-[#2b1019] leading-snug">
+                                Share this article
+                            </h2>
+                        </div>
+                        <button
+                            type="button"
+                            class="inline-flex items-center justify-center w-8 h-8 rounded-full text-[#7c6d73] hover:text-[#571525] hover:bg-[#fbf2f5] transition-colors cursor-pointer shrink-0"
+                            aria-label="Close share modal"
+                            @click="closeShareModal"
+                        >
+                            <i class="fa-solid fa-xmark text-sm" aria-hidden="true"></i>
+                        </button>
+                    </div>
+
+                    <div class="px-6 py-5 space-y-4">
+                        <p class="text-xs text-[#65555b] leading-relaxed line-clamp-2">
+                            {{ article.title }}
+                        </p>
+
+                        <button
+                            type="button"
+                            class="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-xl bg-[#1877F2] hover:bg-[#1465d1] text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer"
+                            @click="handleShareToFacebook"
+                        >
+                            <i class="fa-brands fa-facebook-f text-sm" aria-hidden="true"></i>
+                            <span>Share to Facebook</span>
+                        </button>
+
+                        <div class="pt-1">
+                            <label for="share-article-url" class="block text-[11px] font-bold uppercase tracking-wider text-[#7c6d73] mb-1.5">
+                                Article Link
+                            </label>
+                            <div class="flex items-center gap-2">
+                                <input
+                                    id="share-article-url"
+                                    type="text"
+                                    readonly
+                                    :value="articleShareUrl"
+                                    class="flex-1 min-w-0 px-3 py-2 text-xs text-[#3b2c32] bg-[#faf6f7] border border-[#e3d3d9] rounded-xl focus:outline-none focus:border-[#700f2b]"
+                                    @focus="$event.target.select()"
+                                    @click="$event.target.select()"
+                                >
+                                <button
+                                    type="button"
+                                    class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                                    :class="isLinkCopied
+                                        ? 'bg-emerald-700 text-white border border-emerald-700'
+                                        : 'bg-[#571525] hover:bg-[#700f2b] text-white border border-[#571525]'"
+                                    @click="handleCopyShareLink"
+                                >
+                                    <i :class="isLinkCopied ? 'fa-solid fa-check' : 'fa-regular fa-copy'" aria-hidden="true"></i>
+                                    <span>{{ isLinkCopied ? 'Copied!' : 'Copy Link' }}</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
         </transition>
 
@@ -329,7 +470,7 @@ onUnmounted(() => {
                                 <span>{{ isArticleLiked ? 'Liked' : 'Like' }}</span>
                                 <span class="text-[11px] font-bold tabular-nums">({{ Number(article.likes || 0).toLocaleString() }})</span>
                             </button>
-                            <button type="button" class="copy-link-btn inline-flex items-center gap-2" title="Copy article link" @click="handleShare">
+                            <button type="button" class="copy-link-btn inline-flex items-center gap-2" title="Share this article" @click="openShareModal">
                                 <i class="fa-solid fa-share-nodes" aria-hidden="true"></i>
                                 <span>Share</span>
                                 <span class="text-[11px] font-bold tabular-nums">({{ Number(article.shares || 0).toLocaleString() }})</span>
