@@ -221,3 +221,23 @@ export function validateStrongPassword(password) {
     }
     return '';
 }
+
+export const ARTICLE_COVER_MAX_MB = 30;
+export const ARTICLE_COVER_MAX_BYTES = ARTICLE_COVER_MAX_MB * 1024 * 1024;
+
+/**
+ * Validate an article cover image file against image type and the 30MB cap.
+ * Returns an empty string when valid, or an error message.
+ * @param {File|null|undefined} file
+ * @returns {string}
+ */
+export function validateArticleCoverFile(file) {
+    if (!file) return '';
+    if (!String(file.type || '').startsWith('image/')) {
+        return 'Please select a PNG, JPG, or WEBP image.';
+    }
+    if (file.size > ARTICLE_COVER_MAX_BYTES) {
+        return `File size exceeds the ${ARTICLE_COVER_MAX_MB}MB limit.`;
+    }
+    return '';
+}

@@ -14,6 +14,7 @@ import { setOfficerPendingSubmissionsCount } from '../../composables/useSidebarP
 import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml, formatReadingTime } from '../../utils/articleContent.js';
 import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../../utils/richEditor.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
+import { ARTICLE_COVER_MAX_MB, validateArticleCoverFile } from '../../utils/validation.js';
 
 const isLoading = ref(true);
 const submissions = ref([]);
@@ -235,8 +236,9 @@ function syncBody() {
 function onCoverChange(e) {
     const file = e.target?.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-        showToast('File size exceeds the 5MB limit.', 'error');
+    const coverError = validateArticleCoverFile(file);
+    if (coverError) {
+        showToast(coverError, 'error');
         if (e.target) e.target.value = '';
         return;
     }
@@ -703,7 +705,7 @@ onUnmounted(() => {
                                 </div>
 
                                 <div class="edit-field">
-                                    <label>Cover Photo (Optional &bull; Max file size: 5MB)</label>
+                                    <label>Cover Photo (Optional &bull; Max file size: {{ ARTICLE_COVER_MAX_MB }}MB)</label>
                                     <div class="edit-cover-box">
                                         <input ref="coverInputRef" type="file" accept="image/jpeg,image/png,image/webp" style="display: none;" @change="onCoverChange">
                                         <img v-if="coverPreview" :src="coverPreview" alt="Cover preview" class="edit-cover-thumb">

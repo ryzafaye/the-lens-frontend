@@ -19,6 +19,7 @@ import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleH
 import { formatPublicCategory } from '../../utils/categoryFormat.js';
 import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../../utils/richEditor.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
+import { ARTICLE_COVER_MAX_MB, validateArticleCoverFile } from '../../utils/validation.js';
 
 const route = useRoute();
 const isLoading = ref(true);
@@ -300,8 +301,9 @@ function syncEditBody() {
 function onEditCoverChange(e) {
     const file = e.target?.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-        showToast('File size exceeds the 5MB limit.', 'error');
+    const coverError = validateArticleCoverFile(file);
+    if (coverError) {
+        showToast(coverError, 'error');
         if (e.target) e.target.value = '';
         return;
     }
@@ -857,7 +859,7 @@ onUnmounted(() => {
 
                             <!-- Cover Photo -->
                             <div class="edit-field">
-                                <label>Cover Photo (Optional &bull; Max file size: 5MB)</label>
+                                <label>Cover Photo (Optional &bull; Max file size: {{ ARTICLE_COVER_MAX_MB }}MB)</label>
                                 <div class="edit-cover-box">
                                     <img v-if="editForm.coverPreview" :src="editForm.coverPreview" alt="Cover preview" class="edit-cover-thumb">
                                     <div class="edit-cover-actions">

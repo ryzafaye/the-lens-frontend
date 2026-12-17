@@ -20,6 +20,7 @@ import {
     stripForeignStylesInEditor,
 } from '../utils/richEditor.js';
 import { confirmAction, showToast } from '../utils/modal.js';
+import { ARTICLE_COVER_MAX_MB, validateArticleCoverFile } from '../utils/validation.js';
 import { currentUser } from '../stores/auth.js';
 import '../assets/css/shared-submit-article.css';
 
@@ -321,13 +322,9 @@ function formatFileSize(bytes) {
 
 function processCoverFile(file) {
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-        showToast('Please select a PNG, JPG, or WEBP image.', 'error');
-        if (coverInputRef.value) coverInputRef.value.value = '';
-        return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-        showToast('File size exceeds the 5MB limit.', 'error');
+    const coverError = validateArticleCoverFile(file);
+    if (coverError) {
+        showToast(coverError, 'error');
         if (coverInputRef.value) coverInputRef.value.value = '';
         return;
     }
@@ -1137,7 +1134,7 @@ onUnmounted(() => {
                                         Drop photo here, or <span class="cover-browse-link">browse</span>
                                     </div>
                                     <div class="cover-dropzone-sub">
-                                        Supports PNG, JPG, or WEBP &bull; Max file size: 5MB
+                                        Supports PNG, JPG, or WEBP &bull; Max file size: {{ ARTICLE_COVER_MAX_MB }}MB
                                     </div>
                                 </div>
 

@@ -199,9 +199,10 @@ apiClient.interceptors.response.use(
 
         if (status === 413 && error.response) {
             const baseData = (error.response.data && typeof error.response.data === 'object') ? error.response.data : {};
+            const isProfileUpload = reqUrl.includes('/profile/');
             error.response.data = {
                 ...baseData,
-                message: 'File size exceeds the 5MB limit.',
+                message: isProfileUpload ? 'File size exceeds the 5MB limit.' : 'File size exceeds the 30MB limit.',
             };
         } else if (status === 422 && error.response?.data && typeof error.response.data === 'object') {
             const errs = error.response.data.errors;
