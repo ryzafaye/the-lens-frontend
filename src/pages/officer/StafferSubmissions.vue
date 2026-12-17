@@ -14,7 +14,8 @@ import { setOfficerPendingSubmissionsCount } from '../../composables/useSidebarP
 import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml, formatReadingTime } from '../../utils/articleContent.js';
 import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../../utils/richEditor.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
-import { ARTICLE_COVER_MAX_MB, validateArticleCoverFile } from '../../utils/validation.js';
+import { ARTICLE_COVER_MAX_MB } from '../../utils/validation.js';
+import { prepareImageForUpload } from '../../utils/imageCompressor.js';
 
 const isLoading = ref(true);
 const submissions = ref([]);
@@ -233,22 +234,23 @@ function syncBody() {
     }
 }
 
-function onCoverChange(e) {
+async function onCoverChange(e) {
     const file = e.target?.files?.[0];
     if (!file) return;
-    const coverError = validateArticleCoverFile(file);
-    if (coverError) {
-        showToast(coverError, 'error');
+    const result = await prepareImageForUpload(file);
+    if (!result.ok || !result.file) {
+        showToast(result.error || 'Invalid image file.', 'error');
         if (e.target) e.target.value = '';
         return;
     }
-    coverFile.value = file;
+    const readyFile = result.file;
+    coverFile.value = readyFile;
     removeCover.value = false;
     const reader = new FileReader();
     reader.onload = (ev) => {
         coverPreview.value = String(ev.target?.result || '');
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(readyFile);
 }
 
 function clearCover() {

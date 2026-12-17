@@ -329,7 +329,10 @@ export async function updateProfileInfo(formData) {
     clearApiCache();
     const isFormData = formData instanceof FormData;
     const headers = isFormData ? { 'Content-Type': 'multipart/form-data' } : {};
-    const response = await apiClient.post('/api/profile/update-info', formData, { headers });
+    const response = await apiClient.post('/api/profile/update-info', formData, {
+        headers,
+        timeout: isFormData ? 120000 : 30000,
+    });
     return response.data;
 }
 

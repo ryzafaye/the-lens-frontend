@@ -7,6 +7,7 @@ import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleH
 import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../utils/richEditor.js';
 import { formatCategoryDisplay } from '../utils/categoryFormat.js';
 import { confirmAction, showToast } from '../utils/modal.js';
+import { prepareImageForUpload } from '../utils/imageCompressor.js';
 
 const props = defineProps({
     viewerArticle: {
@@ -202,21 +203,23 @@ watch(
     { immediate: true }
 );
 
-function onEditCoverChange(e) {
+async function onEditCoverChange(e) {
     const file = e.target?.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-        showToast('File size exceeds the 5MB limit.', 'error');
+    const result = await prepareImageForUpload(file);
+    if (!result.ok || !result.file) {
+        showToast(result.error || 'Invalid image file.', 'error');
         if (e.target) e.target.value = '';
         return;
     }
-    editForm.value.coverFile = file;
+    const readyFile = result.file;
+    editForm.value.coverFile = readyFile;
     editForm.value.removeCover = false;
     const reader = new FileReader();
     reader.onload = (ev) => {
         editForm.value.coverPreview = String(ev.target?.result || '');
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(readyFile);
 }
 
 function clearEditCover() {
@@ -521,7 +524,7 @@ onUnmounted(() => {
 
                     <!-- Cover Photo -->
                     <div class="edit-field">
-                        <label>Cover Photo (Optional &bull; Max file size: 5MB)</label>
+                        <label>Cover Photo (Optional &bull; Max file size: 30MB)</label>
                         <div class="edit-cover-box">
                             <img v-if="editForm.coverPreview" :src="editForm.coverPreview" alt="Cover preview" class="edit-cover-thumb">
                             <div class="edit-cover-actions">

@@ -19,6 +19,7 @@ import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleH
 import { formatPublicCategory } from '../../utils/categoryFormat.js';
 import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../../utils/richEditor.js';
 import { confirmAction, showToast } from '../../utils/modal.js';
+import { prepareImageForUpload } from '../../utils/imageCompressor.js';
 import { ARTICLE_COVER_MAX_MB, validateArticleCoverFile } from '../../utils/validation.js';
 
 const route = useRoute();
@@ -298,22 +299,23 @@ function syncEditBody() {
     }
 }
 
-function onEditCoverChange(e) {
+async function onEditCoverChange(e) {
     const file = e.target?.files?.[0];
     if (!file) return;
-    const coverError = validateArticleCoverFile(file);
-    if (coverError) {
-        showToast(coverError, 'error');
+    const result = await prepareImageForUpload(file);
+    if (!result.ok || !result.file) {
+        showToast(result.error || 'Invalid image file.', 'error');
         if (e.target) e.target.value = '';
         return;
     }
-    editForm.value.coverFile = file;
+    const readyFile = result.file;
+    editForm.value.coverFile = readyFile;
     editForm.value.removeCover = false;
     const reader = new FileReader();
     reader.onload = (ev) => {
         editForm.value.coverPreview = String(ev.target?.result || '');
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(readyFile);
 }
 
 function clearEditCover() {

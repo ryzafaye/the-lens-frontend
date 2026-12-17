@@ -20,7 +20,8 @@ import {
     stripForeignStylesInEditor,
 } from '../utils/richEditor.js';
 import { confirmAction, showToast } from '../utils/modal.js';
-import { ARTICLE_COVER_MAX_MB, validateArticleCoverFile } from '../utils/validation.js';
+import { ARTICLE_COVER_MAX_MB } from '../utils/validation.js';
+import { prepareImageForUpload, buildUploadFilename } from '../utils/imageCompressor.js';
 import { currentUser } from '../stores/auth.js';
 import '../assets/css/shared-submit-article.css';
 
@@ -320,19 +321,20 @@ function formatFileSize(bytes) {
     return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-function processCoverFile(file) {
+async function processCoverFile(file) {
     if (!file) return;
-    const coverError = validateArticleCoverFile(file);
-    if (coverError) {
-        showToast(coverError, 'error');
+    const result = await prepareImageForUpload(file);
+    if (!result.ok || !result.file) {
+        showToast(result.error || 'Invalid image file.', 'error');
         if (coverInputRef.value) coverInputRef.value.value = '';
         return;
     }
 
-    const baseName = file.name.replace(/\.[^/.]+$/, '').trim() || file.name;
-    coverFile.value = file;
+    const readyFile = result.file;
+    const baseName = readyFile.name.replace(/\.[^/.]+$/, '').trim() || readyFile.name;
+    coverFile.value = readyFile;
     coverTitle.value = baseName;
-    coverFileSize.value = formatFileSize(file.size);
+    coverFileSize.value = formatFileSize(readyFile.size);
     isEditingCoverTitle.value = false;
     removeCover.value = false;
     fieldErrors.value.photoCredit = '';
@@ -341,7 +343,7 @@ function processCoverFile(file) {
     reader.onload = (ev) => {
         coverPreview.value = String(ev.target?.result || '');
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(readyFile);
 }
 
 function onCoverFileChange(e) {
@@ -750,7 +752,8 @@ async function handleSubmit(actionType, { startNewAfter = false, leaveAfterSave 
         }
 
         if (coverFile.value) {
-            formData.append('cover_image', coverFile.value);
+            const uploadName = buildUploadFilename(coverFile.value, coverTitle.value);
+            formData.append('cover_image', coverFile.value, uploadName);
         } else if (removeCover.value) {
             formData.append('remove_cover', '1');
         }

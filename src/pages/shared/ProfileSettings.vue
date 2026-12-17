@@ -17,6 +17,7 @@ import {
     validateStrongPassword,
 } from '../../utils/validation.js';
 import { confirmAction, showToast as globalShowToast } from '../../utils/modal.js';
+import { prepareImageForUpload } from '../../utils/imageCompressor.js';
 import '../../assets/css/shared-profile-settings.css';
 
 // State
@@ -127,33 +128,31 @@ function triggerAvatarUpload() {
     }
 }
 
-function onAvatarFileChange(e) {
+async function onAvatarFileChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-        avatarError.value = 'Please upload a valid image file (PNG, JPG, WEBP).';
+    const result = await prepareImageForUpload(file, {
+        allowedTypesMessage: 'Please upload a valid image file (PNG, JPG, WEBP).',
+    });
+
+    if (!result.ok || !result.file) {
+        avatarError.value = result.error || 'Invalid image file.';
+        showToast(avatarError.value, 'error');
         e.target.value = '';
         return;
     }
 
-    // Validate avatar max file size (5MB)
-    if (file.size > 5 * 1024 * 1024) {
-        avatarError.value = 'File size exceeds the 5MB limit.';
-        showToast('File size exceeds the 5MB limit.', 'error');
-        e.target.value = '';
-        return;
-    }
-
+    const readyFile = result.file;
     avatarError.value = '';
-    avatarFile.value = file;
+    avatarFile.value = readyFile;
     removeAvatar.value = false;
 
     const reader = new FileReader();
     reader.onload = (event) => {
         avatarPreview.value = event.target?.result;
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(readyFile);
 }
 
 function handleRemoveAvatar() {
@@ -673,7 +672,7 @@ onMounted(async () => {
                                             aria-label="Upload profile picture"
                                         >
                                     </div>
-                                    <p class="avatar-hint-text">Supported formats: JPG, PNG, or WEBP &bull; Max file size: 5MB.</p>
+                                    <p class="avatar-hint-text">Supported formats: JPG, PNG, or WEBP &bull; Max file size: 30MB.</p>
                                     <p v-if="avatarError" class="settings-field-error" role="alert">
                                         <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
                                         <span>{{ avatarError }}</span>
