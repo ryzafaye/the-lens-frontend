@@ -19,8 +19,8 @@ export default defineConfig({
                 target: 'http://127.0.0.1:8000',
                 changeOrigin: true,
                 secure: false,
-                timeout: 30000,
-                proxyTimeout: 30000,
+                timeout: 120000,
+                proxyTimeout: 120000,
             },
             '/sanctum': {
                 target: 'http://127.0.0.1:8000',

@@ -200,9 +200,13 @@ apiClient.interceptors.response.use(
         if (status === 413 && error.response) {
             const baseData = (error.response.data && typeof error.response.data === 'object') ? error.response.data : {};
             const isProfileUpload = reqUrl.includes('/profile/');
+            const serverMsg = typeof baseData.message === 'string' ? baseData.message.trim() : '';
+            const hasMeaningfulServerMsg = Boolean(serverMsg && serverMsg.toLowerCase() !== 'payload too large');
             error.response.data = {
                 ...baseData,
-                message: isProfileUpload ? 'File size exceeds the 5MB limit.' : 'File size exceeds the 30MB limit.',
+                message: hasMeaningfulServerMsg
+                    ? serverMsg
+                    : (isProfileUpload ? 'File size exceeds the 5MB limit.' : 'The server rejected the upload because it exceeded the server request size limit.'),
             };
         } else if (status === 422 && error.response?.data && typeof error.response.data === 'object') {
             const errs = error.response.data.errors;
@@ -551,7 +555,8 @@ export async function getOfficerWriteArticle(draftId = null, forceFresh = false)
 
 export async function saveOfficerArticle(payload) {
     const body = toArticlePayload(payload);
-    const response = await apiClient.post('/api/officer/write-article', body);
+    const config = body instanceof FormData ? { timeout: 120000 } : {};
+    const response = await apiClient.post('/api/officer/write-article', body, config);
     clearApiCache('officer_');
     clearApiCache('public_');
     return response.data;
@@ -608,7 +613,8 @@ export async function featureOfficerArticle(id, featured = true) {
 
 export async function updateOfficerArticle(id, payload) {
     const body = toArticlePayload(payload);
-    const response = await apiClient.post(`/api/officer/manage-articles/${id}`, body);
+    const config = body instanceof FormData ? { timeout: 120000 } : {};
+    const response = await apiClient.post(`/api/officer/manage-articles/${id}`, body, config);
     clearApiCache('officer_');
     clearApiCache('public_');
     return response.data;
@@ -632,14 +638,16 @@ export async function getOfficerStafferSubmissions(params = {}, forceFresh = fal
 
 export async function updateOfficerStafferSubmission(id, payload) {
     const body = toArticlePayload(payload);
-    const response = await apiClient.post(`/api/officer/staffer-submissions/${id}`, body);
+    const config = body instanceof FormData ? { timeout: 120000 } : {};
+    const response = await apiClient.post(`/api/officer/staffer-submissions/${id}`, body, config);
     clearApiCache('officer_');
     return response.data;
 }
 
 export async function publishOfficerStafferSubmission(id, payload = {}) {
     const body = toArticlePayload(payload);
-    const response = await apiClient.post(`/api/officer/staffer-submissions/${id}/publish`, body);
+    const config = body instanceof FormData ? { timeout: 120000 } : {};
+    const response = await apiClient.post(`/api/officer/staffer-submissions/${id}/publish`, body, config);
     clearApiCache('officer_');
     clearApiCache('public_');
     return response.data;
@@ -745,7 +753,8 @@ export async function getStafferSubmitArticle(draftId = null, forceFresh = false
 
 export async function saveStafferArticle(payload) {
     const body = toArticlePayload(payload);
-    const response = await apiClient.post('/api/staffer/submit-article', body);
+    const config = body instanceof FormData ? { timeout: 120000 } : {};
+    const response = await apiClient.post('/api/staffer/submit-article', body, config);
     clearApiCache('staffer_');
     clearApiCache('officer_');
     return response.data;
