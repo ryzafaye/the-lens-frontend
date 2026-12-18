@@ -148,11 +148,10 @@ async function onAvatarFileChange(e) {
     avatarFile.value = readyFile;
     removeAvatar.value = false;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-        avatarPreview.value = event.target?.result;
-    };
-    reader.readAsDataURL(readyFile);
+    if (String(avatarPreview.value || '').startsWith('blob:')) {
+        URL.revokeObjectURL(avatarPreview.value);
+    }
+    avatarPreview.value = URL.createObjectURL(readyFile);
 }
 
 function handleRemoveAvatar() {

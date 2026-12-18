@@ -18,8 +18,9 @@ export const DEFAULT_ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/we
 
 const NON_CANVAS_IMAGE_TYPES = new Set(['image/svg+xml', 'image/gif']);
 const QUALITY_STEPS_FULL_RES = [0.90, 0.85, 0.80, 0.74, 0.68];
-const QUALITY_STEPS_SCALED = [0.88, 0.82, 0.76, 0.70];
+const QUALITY_STEPS_SCALED = [0.88, 0.80, 0.72];
 const DIMENSION_STEPS = [2560, 2048, 1600];
+let webpSupportCache = null;
 
 function replaceExtension(filename, newExt) {
     const clean = String(filename || 'image').trim() || 'image';
@@ -143,6 +144,10 @@ function computeScaledDimensions(origWidth, origHeight, maxEdge) {
 }
 
 async function compressWithMime(decoded, targetMime, targetBytes, maxDimension) {
+    if (targetMime === 'image/webp' && webpSupportCache === false) {
+        return null;
+    }
+
     const { source, width: origWidth, height: origHeight } = decoded;
     const origLongest = Math.max(origWidth, origHeight);
 
@@ -150,7 +155,7 @@ async function compressWithMime(decoded, targetMime, targetBytes, maxDimension) 
     if (maxDimension && origLongest > maxDimension) {
         passDimensions.push(maxDimension);
     } else {
-        passDimensions.push(null); // Keep original dimensions first
+        passDimensions.push(null); // Always try original dimensions first
     }
 
     for (const dim of DIMENSION_STEPS) {
@@ -167,13 +172,18 @@ async function compressWithMime(decoded, targetMime, targetBytes, maxDimension) 
         const canvas = drawToCanvas(source, width, height, targetMime);
         const qualities = i === 0 ? QUALITY_STEPS_FULL_RES : QUALITY_STEPS_SCALED;
 
-        for (const q of qualities) {
+        for (let qIdx = 0; qIdx < qualities.length; qIdx++) {
+            const q = qualities[qIdx];
             const blob = await canvasToBlob(canvas, targetMime, q);
             if (!blob) continue;
 
-            // If browser silently fell back from webp to png, abort webp strategy immediately
+            // If browser silently fell back from webp to png, cache and abort webp strategy immediately
             if (targetMime === 'image/webp' && blob.type !== 'image/webp') {
+                webpSupportCache = false;
                 return null;
+            }
+            if (targetMime === 'image/webp') {
+                webpSupportCache = true;
             }
 
             if (!bestBlob || blob.size < bestBlob.size) {
@@ -182,6 +192,13 @@ async function compressWithMime(decoded, targetMime, targetBytes, maxDimension) 
 
             if (blob.size <= targetBytes) {
                 return blob;
+            }
+
+            // Fast-path: if the very first 0.90 full-res encode is still > 1.35x the target cap
+            // and a smaller dimension step exists, skip redundant full-res quality passes and
+            // move straight to the gentler 2560px resize pass to keep compression fast on 20-30MB images.
+            if (i === 0 && qIdx === 0 && blob.size > targetBytes * 1.35 && passDimensions.length > 1) {
+                break;
             }
         }
     }

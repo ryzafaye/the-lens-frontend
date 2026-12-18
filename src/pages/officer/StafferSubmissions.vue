@@ -246,11 +246,10 @@ async function onCoverChange(e) {
     const readyFile = result.file;
     coverFile.value = readyFile;
     removeCover.value = false;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-        coverPreview.value = String(ev.target?.result || '');
-    };
-    reader.readAsDataURL(readyFile);
+    if (String(coverPreview.value || '').startsWith('blob:')) {
+        URL.revokeObjectURL(coverPreview.value);
+    }
+    coverPreview.value = URL.createObjectURL(readyFile);
 }
 
 function clearCover() {

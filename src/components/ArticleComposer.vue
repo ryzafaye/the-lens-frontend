@@ -321,9 +321,30 @@ function formatFileSize(bytes) {
     return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
+let activeCoverObjectUrl = '';
+let inFlightCoverPrep = null;
+
+function setCoverPreviewFromFile(file) {
+    if (activeCoverObjectUrl) {
+        URL.revokeObjectURL(activeCoverObjectUrl);
+        activeCoverObjectUrl = '';
+    }
+    if (file) {
+        activeCoverObjectUrl = URL.createObjectURL(file);
+        coverPreview.value = activeCoverObjectUrl;
+    }
+}
+
 async function processCoverFile(file) {
     if (!file) return;
-    const result = await prepareImageForUpload(file);
+    const prepPromise = prepareImageForUpload(file);
+    inFlightCoverPrep = prepPromise;
+
+    const result = await prepPromise;
+    if (inFlightCoverPrep === prepPromise) {
+        inFlightCoverPrep = null;
+    }
+
     if (!result.ok || !result.file) {
         showToast(result.error || 'Invalid image file.', 'error');
         if (coverInputRef.value) coverInputRef.value.value = '';
@@ -338,12 +359,7 @@ async function processCoverFile(file) {
     isEditingCoverTitle.value = false;
     removeCover.value = false;
     fieldErrors.value.photoCredit = '';
-
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-        coverPreview.value = String(ev.target?.result || '');
-    };
-    reader.readAsDataURL(readyFile);
+    setCoverPreviewFromFile(readyFile);
 }
 
 function onCoverFileChange(e) {
@@ -368,6 +384,10 @@ function toggleEditCoverTitle() {
 }
 
 function clearCoverSelection() {
+    if (activeCoverObjectUrl) {
+        URL.revokeObjectURL(activeCoverObjectUrl);
+        activeCoverObjectUrl = '';
+    }
     coverFile.value = null;
     coverPreview.value = '';
     coverTitle.value = '';
@@ -749,6 +769,11 @@ async function handleSubmit(actionType, { startNewAfter = false, leaveAfterSave 
             if (coverTitle.value.trim()) {
                 formData.append('cover_title', coverTitle.value.trim());
             }
+        }
+
+        // Wait for any in-flight large-image optimization before building FormData
+        if (inFlightCoverPrep) {
+            await inFlightCoverPrep;
         }
 
         if (coverFile.value) {

@@ -311,11 +311,10 @@ async function onEditCoverChange(e) {
     const readyFile = result.file;
     editForm.value.coverFile = readyFile;
     editForm.value.removeCover = false;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-        editForm.value.coverPreview = String(ev.target?.result || '');
-    };
-    reader.readAsDataURL(readyFile);
+    if (String(editForm.value.coverPreview || '').startsWith('blob:')) {
+        URL.revokeObjectURL(editForm.value.coverPreview);
+    }
+    editForm.value.coverPreview = URL.createObjectURL(readyFile);
 }
 
 function clearEditCover() {
