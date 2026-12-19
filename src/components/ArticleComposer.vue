@@ -76,6 +76,7 @@ const coverUploaderId = ref('');
 const coverCreditCustom = ref('');
 const isEditingCoverTitle = ref(false);
 const removeCover = ref(false);
+const isPreparingCover = ref(false);
 
 // Element refs
 const headlineBoxRef = ref(null);
@@ -337,16 +338,37 @@ function setCoverPreviewFromFile(file) {
 
 async function processCoverFile(file) {
     if (!file) return;
+    isPreparingCover.value = true;
+
+    // Let the browser paint the "Uploading photo..." state before heavy canvas work begins
+    await new Promise((resolve) => {
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => setTimeout(resolve, 0));
+        } else {
+            setTimeout(resolve, 0);
+        }
+    });
+
     const prepPromise = prepareImageForUpload(file);
     inFlightCoverPrep = prepPromise;
 
-    const result = await prepPromise;
-    if (inFlightCoverPrep === prepPromise) {
-        inFlightCoverPrep = null;
+    let result;
+    try {
+        result = await prepPromise;
+    } finally {
+        if (inFlightCoverPrep === prepPromise) {
+            inFlightCoverPrep = null;
+            isPreparingCover.value = false;
+        }
     }
 
-    if (!result.ok || !result.file) {
-        showToast(result.error || 'Invalid image file.', 'error');
+    // Ignore stale result if user selected another image or cleared the cover mid-upload
+    if (inFlightCoverPrep !== null && inFlightCoverPrep !== prepPromise) {
+        return;
+    }
+
+    if (!result?.ok || !result.file) {
+        showToast(result?.error || 'Invalid image file.', 'error');
         if (coverInputRef.value) coverInputRef.value.value = '';
         return;
     }
@@ -369,6 +391,7 @@ function onCoverFileChange(e) {
 
 function onCoverDrop(e) {
     e.preventDefault();
+    if (isPreparingCover.value) return;
     const file = e.dataTransfer?.files?.[0];
     if (file) processCoverFile(file);
 }
@@ -384,6 +407,8 @@ function toggleEditCoverTitle() {
 }
 
 function clearCoverSelection() {
+    inFlightCoverPrep = null;
+    isPreparingCover.value = false;
     if (activeCoverObjectUrl) {
         URL.revokeObjectURL(activeCoverObjectUrl);
         activeCoverObjectUrl = '';
@@ -591,6 +616,8 @@ function resetComposer() {
     bodyHtml.value = '';
     selectedAuthorIds.value = defaultUserId.value ? [defaultUserId.value] : [];
     coAuthorPick.value = '';
+    inFlightCoverPrep = null;
+    isPreparingCover.value = false;
     coverFile.value = null;
     coverPreview.value = '';
     coverTitle.value = '';
@@ -1128,11 +1155,17 @@ onUnmounted(() => {
                                         v-if="coverPreview"
                                         type="button"
                                         class="btn-maroon-solid cover-edit-btn"
+                                        :disabled="isPreparingCover"
                                         @click="coverInputRef?.click()"
                                     >
-                                        <i class="fa-solid fa-arrow-up-from-bracket"></i>
-                                        <span class="hidden md:inline">Replace Photo</span>
-                                        <span class="md:hidden">Replace</span>
+                                        <i :class="isPreparingCover ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-arrow-up-from-bracket'"></i>
+                                        <template v-if="isPreparingCover">
+                                            <span>Uploading...</span>
+                                        </template>
+                                        <template v-else>
+                                            <span class="hidden md:inline">Replace Photo</span>
+                                            <span class="md:hidden">Replace</span>
+                                        </template>
                                     </button>
                                 </div>
 
@@ -1147,30 +1180,50 @@ onUnmounted(() => {
                                 <div
                                     v-if="!coverPreview"
                                     class="cover-dropzone-box"
+                                    :class="{ 'is-uploading': isPreparingCover }"
                                     role="button"
-                                    tabindex="0"
+                                    :tabindex="isPreparingCover ? -1 : 0"
+                                    :aria-busy="isPreparingCover ? 'true' : 'false'"
                                     aria-label="Upload cover photo"
-                                    @click="coverInputRef?.click()"
-                                    @keydown.enter.prevent="coverInputRef?.click()"
+                                    @click="!isPreparingCover && coverInputRef?.click()"
+                                    @keydown.enter.prevent="!isPreparingCover && coverInputRef?.click()"
                                     @dragover.prevent
                                     @drop="onCoverDrop"
                                 >
-                                    <div class="cover-dropzone-icon">
-                                        <i class="fa-solid fa-cloud-arrow-up"></i>
-                                    </div>
-                                    <div class="cover-dropzone-primary">
-                                        Drop photo here, or <span class="cover-browse-link">browse</span>
-                                    </div>
-                                    <div class="cover-dropzone-sub">
-                                        Supports PNG, JPG, or WEBP &bull; Max file size: {{ ARTICLE_COVER_MAX_MB }}MB
-                                    </div>
+                                    <template v-if="isPreparingCover">
+                                        <div class="cover-dropzone-icon">
+                                            <i class="fa-solid fa-spinner fa-spin"></i>
+                                        </div>
+                                        <div class="cover-dropzone-primary">
+                                            Uploading photo...
+                                        </div>
+                                        <div class="cover-dropzone-sub">
+                                            Please wait while we prepare your image preview.
+                                        </div>
+                                    </template>
+                                    <template v-else>
+                                        <div class="cover-dropzone-icon">
+                                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                                        </div>
+                                        <div class="cover-dropzone-primary">
+                                            Drop photo here, or <span class="cover-browse-link">browse</span>
+                                        </div>
+                                        <div class="cover-dropzone-sub">
+                                            Supports PNG, JPG, or WEBP &bull; Max file size: {{ ARTICLE_COVER_MAX_MB }}MB
+                                        </div>
+                                    </template>
                                 </div>
 
                                 <template v-else>
                                     <div class="cover-preview-stage">
                                         <div class="cover-preview-wrapper">
                                             <img :src="coverPreview" :alt="coverTitle || 'Cover photo preview'" class="cover-preview-img">
+                                            <div v-if="isPreparingCover" class="cover-uploading-overlay" role="status" aria-live="polite">
+                                                <i class="fa-solid fa-spinner fa-spin"></i>
+                                                <span>Uploading photo...</span>
+                                            </div>
                                             <button
+                                                v-if="!isPreparingCover"
                                                 type="button"
                                                 class="cover-remove-btn"
                                                 title="Remove photo"

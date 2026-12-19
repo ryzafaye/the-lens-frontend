@@ -2,7 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import LensDropdown from './LensDropdown.vue';
 import ArticleRichToolbar from './ArticleRichToolbar.vue';
-import { getStafferSubmitArticle, saveStafferArticle } from '../services/api.js';
+import { getStafferArticle, getStafferSubmitArticle, saveStafferArticle } from '../services/api.js';
 import { formatCleanArticleContent, formatContentForEditor, sanitizeRichArticleHtml } from '../utils/articleContent.js';
 import { handleRichEditorKeydown, handleRichEditorPaste, stripForeignStylesInEditor, handlePlainTextFieldPaste } from '../utils/richEditor.js';
 import { formatCategoryDisplay } from '../utils/categoryFormat.js';
@@ -27,6 +27,8 @@ const props = defineProps({
 const emit = defineEmits(['close-viewer', 'close-edit', 'open-edit', 'saved']);
 
 const brokenViewerImg = ref(false);
+const viewerContent = ref('');
+const isLoadingViewerBody = ref(false);
 const isSavingEdit = ref(false);
 const fetchedCategories = ref([]);
 
@@ -156,9 +158,24 @@ function buildSnapshot() {
 
 watch(
     () => props.viewerArticle,
-    () => {
+    async (art) => {
         brokenViewerImg.value = false;
-    }
+        viewerContent.value = art?.content || '';
+        if (!art || art.content || !art.id) return;
+
+        isLoadingViewerBody.value = true;
+        try {
+            const res = await getStafferArticle(art.id);
+            if (props.viewerArticle?.id === art.id && res?.article) {
+                viewerContent.value = res.article.content || '';
+            }
+        } catch (err) {
+            console.error('Failed to load staffer article body:', err);
+        } finally {
+            isLoadingViewerBody.value = false;
+        }
+    },
+    { immediate: true }
 );
 
 watch(
@@ -166,29 +183,42 @@ watch(
     async (art) => {
         if (!art) return;
         await ensureCategoriesLoaded();
+        let resolvedArticle = art;
+        if (!art.content && art.id) {
+            try {
+                const res = await getStafferArticle(art.id);
+                if (props.editArticle?.id !== art.id) return;
+                if (res?.article) {
+                    resolvedArticle = { ...art, ...res.article };
+                }
+            } catch (err) {
+                console.error('Failed to load staffer draft body for editing:', err);
+                showToast('Unable to load article content. Please try again.', 'error');
+            }
+        }
         const cats = resolvedCategories.value;
         const matchedCat = cats.find(
             (c) =>
-                Number(c.id) === Number(art.category_id) ||
-                String(c.name || '').toLowerCase() === String(art.category || '').toLowerCase()
+                Number(c.id) === Number(resolvedArticle.category_id) ||
+                String(c.name || '').toLowerCase() === String(resolvedArticle.category || '').toLowerCase()
         );
         const resolvedCatId = matchedCat
             ? Number(matchedCat.id)
-            : (art.category_id ? Number(art.category_id) : (cats?.[0]?.id ? Number(cats[0].id) : ''));
+            : (resolvedArticle.category_id ? Number(resolvedArticle.category_id) : (cats?.[0]?.id ? Number(cats[0].id) : ''));
 
-        const editorHtml = formatContentForEditor(art.content || '');
+        const editorHtml = formatContentForEditor(resolvedArticle.content || '');
         editForm.value = {
-            id: art.id,
-            title: String(art.title || ''),
+            id: resolvedArticle.id,
+            title: String(resolvedArticle.title || ''),
             category_id: resolvedCatId,
-            excerpt: String(art.excerpt || ''),
+            excerpt: String(resolvedArticle.excerpt || ''),
             content: editorHtml,
-            remarks: String(art.remarks || ''),
-            isForRevision: resolveDisplayStatus(art) === 'For Revision',
-            coverPreview: art.image || '',
+            remarks: String(resolvedArticle.remarks || ''),
+            isForRevision: resolveDisplayStatus(resolvedArticle) === 'For Revision',
+            coverPreview: resolvedArticle.image || '',
             coverFile: null,
             removeCover: false,
-            authorIds: Array.isArray(art.authorIds) ? art.authorIds : [],
+            authorIds: Array.isArray(resolvedArticle.authorIds) ? resolvedArticle.authorIds : [],
         };
 
         nextTick(() => {
@@ -366,7 +396,7 @@ onUnmounted(() => {
                         <div class="viewer-head-actions">
                             <span class="viewer-read-time-pill" title="Estimated reading time">
                                 <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                                <span>{{ calculateReadingTime(viewerArticle.content || viewerArticle.excerpt) }}</span>
+                                <span>{{ calculateReadingTime(viewerContent || viewerArticle.content || viewerArticle.excerpt) }}</span>
                             </span>
                             <button type="button" class="logout-modal-close-btn viewer-close-inline" aria-label="Close reader" @click="emit('close-viewer')">
                                 <i class="fa-solid fa-xmark"></i>
@@ -427,8 +457,16 @@ onUnmounted(() => {
                 >
 
                 <div
+                    v-if="isLoadingViewerBody"
                     class="viewer-html-body"
-                    v-html="formatCleanArticleContent(viewerArticle.content || viewerArticle.excerpt)"
+                    style="color: #667085; font-style: italic;"
+                >
+                    Loading article content...
+                </div>
+                <div
+                    v-else
+                    class="viewer-html-body"
+                    v-html="formatCleanArticleContent(viewerContent || viewerArticle.content || viewerArticle.excerpt)"
                 ></div>
             </div>
 

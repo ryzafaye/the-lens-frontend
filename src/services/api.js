@@ -773,4 +773,9 @@ export async function getStafferSubmissions(forceFresh = false) {
     return cachedGet('staffer_submissions', () => apiClient.get('/api/staffer/my-submissions'), { ttlMs: 45000, forceFresh });
 }
 
+export async function getStafferArticle(articleId) {
+    const response = await apiClient.get(`/api/staffer/articles/${articleId}`);
+    return response.data;
+}
+
 export default apiClient;

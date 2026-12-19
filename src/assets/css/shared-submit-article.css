@@ -442,6 +442,12 @@
     background: #fdf6f7;
 }
 
+.cover-dropzone-box.is-uploading {
+    border-color: var(--sidebar-maroon, #5c0a18);
+    background: #fdf6f7;
+    cursor: wait;
+}
+
 .cover-dropzone-icon {
     width: 44px;
     height: 44px;
@@ -500,6 +506,27 @@
     width: auto;
     height: auto;
     object-fit: contain;
+}
+
+.cover-uploading-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(2px);
+    color: var(--sidebar-maroon, #5c0a18);
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: center;
+    padding: 12px;
+}
+
+.cover-uploading-overlay i {
+    font-size: 1.25rem;
 }
 
 .cover-remove-btn {
