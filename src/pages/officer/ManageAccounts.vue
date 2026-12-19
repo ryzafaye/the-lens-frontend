@@ -58,6 +58,21 @@ const existingHolderSummary = computed(() => {
     if (list.length === 1) return list[0].name;
     return `${list[0].name} and ${list.length - 1} other${list.length - 1 === 1 ? '' : 's'}`;
 });
+
+const isOnlySelfHoldingRole = computed(() => {
+    const list = existingRoleHolders.value;
+    return list.length > 0 && Boolean(user?.id) && list.every(o => String(o.id) === String(user.id));
+});
+
+const isEditRoleUnchanged = computed(() => {
+    if (!officerToEdit.value || !editRoleId.value) return false;
+    const matchedRole = displayRoles.value.find(r => String(r.id) === String(editRoleId.value));
+    if (!matchedRole) return false;
+    return (
+        String(officerToEdit.value.role_id) === String(matchedRole.id) ||
+        (officerToEdit.value.role || '').trim().toLowerCase() === (matchedRole.role_name || '').trim().toLowerCase()
+    );
+});
 const personalEmailError = ref('');
 const newFullName = ref('');
 const fullNameError = ref('');
@@ -306,8 +321,10 @@ function findActiveRoleHolders(roleId, excludeOfficerId = null) {
     const holders = officers.value.filter(o => {
         if (excludeOfficerId !== null && String(o.id) === String(excludeOfficerId)) return false;
         if ((o.status || 'active').toLowerCase() === 'deactivated') return false;
-        if (user?.id && String(o.id) === String(user.id)) return false;
-        return String(o.role_id) === String(matchedRole.id) || (o.role || '').toLowerCase() === roleName.toLowerCase();
+        return (
+            String(o.role_id) === String(matchedRole.id) ||
+            (o.role || '').trim().toLowerCase() === roleName.toLowerCase()
+        );
     });
 
     return { roleName, holders };
@@ -519,6 +536,11 @@ async function submitUpdateOfficerRole(target, deactivateOld = false) {
 
 async function handleSaveRole() {
     if (!officerToEdit.value || !editRoleId.value) return;
+
+    if (isEditRoleUnchanged.value) {
+        closeEditRoleModal();
+        return;
+    }
 
     const id = officerToEdit.value.id;
     const matchedRole = displayRoles.value.find(r => String(r.id) === String(editRoleId.value));
@@ -1027,10 +1049,14 @@ onMounted(() => {
                                 aria-label="Select new officer role"
                             />
                         </div>
+                        <p v-if="isEditRoleUnchanged" class="edit-role-unchanged-hint" role="status">
+                            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                            <span>Select a different role to save changes.</span>
+                        </p>
                     </div>
 
                     <div class="modal-single-btn-footer">
-                        <button type="submit" class="btn-modal-submit-maroon btn-save-role" :disabled="isSubmitting">
+                        <button type="submit" class="btn-modal-submit-maroon btn-save-role" :disabled="isSubmitting || isEditRoleUnchanged">
                             <i v-if="isSubmitting" class="fa-solid fa-spinner fa-spin"></i>
                             <i v-else class="fa-solid fa-check"></i>
                             <span>{{ isSubmitting ? 'Saving...' : 'Save Role' }}</span>
@@ -1073,29 +1099,54 @@ onMounted(() => {
                     </button>
                 </div>
 
-                <p style="margin: 0 0 20px; font-size: 0.9rem; line-height: 1.5; color: #475467;">
+                <p v-if="isOnlySelfHoldingRole" style="margin: 0 0 20px; font-size: 0.9rem; line-height: 1.5; color: #475467;">
+                    <strong>You ({{ existingHolderSummary }})</strong> currently hold the <strong>{{ duplicateRoleName }}</strong> position.
+                    Your active account cannot be deactivated automatically—would you like to {{ duplicateRoleMode === 'edit' ? "update this officer's role" : 'add this officer' }} anyway?
+                </p>
+                <p v-else style="margin: 0 0 20px; font-size: 0.9rem; line-height: 1.5; color: #475467;">
                     <strong>{{ existingHolderSummary }}</strong> currently holds the <strong>{{ duplicateRoleName }}</strong> position.
                     {{ duplicateRoleMode === 'edit' ? "Deactivate the old account or update this officer's role anyway?" : 'Deactivate the old account or add this officer anyway?' }}
                 </p>
 
-                <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px;">
-                    <button
-                        type="button"
-                        class="btn-modal-cancel btn-add-anyway-maroon"
-                        :disabled="isSubmitting"
-                        @click="handleConfirmDuplicateRole(false)"
-                    >
-                        {{ duplicateRoleMode === 'edit' ? 'Update Anyway' : 'Add Anyway' }}
-                    </button>
-                    <button
-                        type="button"
-                        class="btn-modal-confirm maroon"
-                        :disabled="isSubmitting"
-                        @click="handleConfirmDuplicateRole(true)"
-                    >
-                        <i v-if="isSubmitting" class="fa-solid fa-spinner fa-spin" style="margin-right: 6px;"></i>
-                        <span>{{ isSubmitting ? 'Saving...' : (duplicateRoleMode === 'edit' ? 'Deactivate Old & Update' : 'Deactivate Old & Add') }}</span>
-                    </button>
+                <div class="duplicate-role-actions">
+                    <template v-if="isOnlySelfHoldingRole">
+                        <button
+                            type="button"
+                            class="btn-modal-cancel duplicate-role-btn"
+                            :disabled="isSubmitting"
+                            @click="closeDuplicateRoleModal"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            class="btn-modal-confirm maroon duplicate-role-btn"
+                            :disabled="isSubmitting"
+                            @click="handleConfirmDuplicateRole(false)"
+                        >
+                            <i v-if="isSubmitting" class="fa-solid fa-spinner fa-spin" style="margin-right: 6px;"></i>
+                            <span>{{ isSubmitting ? 'Saving...' : (duplicateRoleMode === 'edit' ? 'Update Anyway' : 'Add Anyway') }}</span>
+                        </button>
+                    </template>
+                    <template v-else>
+                        <button
+                            type="button"
+                            class="btn-modal-cancel btn-add-anyway-maroon duplicate-role-btn"
+                            :disabled="isSubmitting"
+                            @click="handleConfirmDuplicateRole(false)"
+                        >
+                            {{ duplicateRoleMode === 'edit' ? 'Update Anyway' : 'Add Anyway' }}
+                        </button>
+                        <button
+                            type="button"
+                            class="btn-modal-confirm maroon duplicate-role-btn"
+                            :disabled="isSubmitting"
+                            @click="handleConfirmDuplicateRole(true)"
+                        >
+                            <i v-if="isSubmitting" class="fa-solid fa-spinner fa-spin" style="margin-right: 6px;"></i>
+                            <span>{{ isSubmitting ? 'Saving...' : (duplicateRoleMode === 'edit' ? 'Deactivate & Update' : 'Deactivate & Add') }}</span>
+                        </button>
+                    </template>
                 </div>
             </div>
         </div>
@@ -1113,5 +1164,39 @@ onMounted(() => {
     background: #fdf2f4 !important;
     border-color: #4a0813 !important;
     color: #4a0813 !important;
+}
+.edit-role-unchanged-hint {
+    margin: 8px 0 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    color: #667085;
+}
+.edit-role-unchanged-hint i {
+    color: #98a2b3;
+    font-size: 0.82rem;
+}
+.duplicate-role-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 10px;
+}
+.duplicate-role-btn {
+    white-space: nowrap;
+}
+@media (max-width: 640px) {
+    .duplicate-role-actions {
+        gap: 8px;
+    }
+    .duplicate-role-btn {
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 10px 10px !important;
+        font-size: 0.82rem !important;
+        text-align: center;
+        justify-content: center;
+    }
 }
 </style>
