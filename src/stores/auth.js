@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
 import { defineStore } from 'pinia';
-import { getUser as fetchUserApi, logout as logoutApi } from '../services/api.js';
+import { getUser as fetchUserApi, logout as logoutApi, clearStoredAuthToken } from '../services/api.js';
 import { getRolePermissions, normalizeRoleName } from '../utils/permissions.js';
 
 function safeGetStorage(key, fallback = null) {
@@ -178,6 +178,7 @@ export function clearAuthUser() {
     safeRemoveStorage('userAvatar');
     safeRemoveStorage('userId');
     safeRemoveStorage('userRecommendPasswordChange');
+    clearStoredAuthToken();
 
     if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('profile-updated', {

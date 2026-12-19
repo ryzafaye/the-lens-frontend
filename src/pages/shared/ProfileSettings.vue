@@ -50,6 +50,7 @@ const avatarPreview = ref('/images/member-placeholder.svg');
 const avatarFile = ref(null);
 const avatarError = ref('');
 const removeAvatar = ref(false);
+const isPreparingAvatar = ref(false);
 const fileInputRef = ref(null);
 const isSavingProfile = ref(false);
 
@@ -123,6 +124,7 @@ const computedAvatarSrc = computed(() => {
 
 // Avatar handlers
 function triggerAvatarUpload() {
+    if (isPreparingAvatar.value) return;
     if (fileInputRef.value) {
         fileInputRef.value.click();
     }
@@ -132,12 +134,29 @@ async function onAvatarFileChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const result = await prepareImageForUpload(file, {
-        allowedTypesMessage: 'Please upload a valid image file (PNG, JPG, WEBP).',
+    isPreparingAvatar.value = true;
+    avatarError.value = '';
+
+    // Allow the browser to paint "Uploading image..." before heavy canvas work begins
+    await new Promise((resolve) => {
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => setTimeout(resolve, 0));
+        } else {
+            setTimeout(resolve, 0);
+        }
     });
 
-    if (!result.ok || !result.file) {
-        avatarError.value = result.error || 'Invalid image file.';
+    let result;
+    try {
+        result = await prepareImageForUpload(file, {
+            allowedTypesMessage: 'Please upload a valid image file (PNG, JPG, WEBP).',
+        });
+    } finally {
+        isPreparingAvatar.value = false;
+    }
+
+    if (!result?.ok || !result.file) {
+        avatarError.value = result?.error || 'Invalid image file.';
         showToast(avatarError.value, 'error');
         e.target.value = '';
         return;
@@ -639,6 +658,9 @@ onMounted(async () => {
                                         :src="computedAvatarSrc"
                                         alt="Avatar"
                                     >
+                                    <div v-if="isPreparingAvatar" class="avatar-uploading-overlay" role="status" aria-live="polite">
+                                        <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+                                    </div>
                                 </div>
                                 <div class="avatar-upload-info">
                                     <span class="settings-label">Profile Picture</span>
@@ -647,15 +669,17 @@ onMounted(async () => {
                                             type="button"
                                             id="btn-change-avatar"
                                             class="btn-upload-avatar"
+                                            :disabled="isPreparingAvatar"
                                             @click="triggerAvatarUpload"
                                         >
-                                            <i class="fa-solid fa-arrow-up-from-bracket"></i>
-                                            <span>Upload Photo</span>
+                                            <i :class="isPreparingAvatar ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-arrow-up-from-bracket'"></i>
+                                            <span>{{ isPreparingAvatar ? 'Uploading image...' : 'Upload Photo' }}</span>
                                         </button>
                                         <button
                                             type="button"
                                             id="btn-reset-avatar"
                                             class="btn-reset-avatar"
+                                            :disabled="isPreparingAvatar"
                                             @click="handleRemoveAvatar"
                                             title="Reset to default placeholder"
                                         >

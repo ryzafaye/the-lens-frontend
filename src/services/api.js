@@ -19,6 +19,41 @@ export const apiClient = axios.create({
     },
 });
 
+const AUTH_TOKEN_STORAGE_KEY = 'lens_auth_token';
+let inMemoryAuthToken = null;
+
+export function getStoredAuthToken() {
+    if (inMemoryAuthToken) return inMemoryAuthToken;
+    try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+            const stored = window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+            if (stored) {
+                inMemoryAuthToken = stored;
+                return stored;
+            }
+        }
+    } catch {}
+    return null;
+}
+
+export function setStoredAuthToken(token) {
+    const clean = typeof token === 'string' && token.trim() ? token.trim() : null;
+    inMemoryAuthToken = clean;
+    try {
+        if (typeof window !== 'undefined' && window.localStorage) {
+            if (clean) {
+                window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, clean);
+            } else {
+                window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+            }
+        }
+    } catch {}
+}
+
+export function clearStoredAuthToken() {
+    setStoredAuthToken(null);
+}
+
 let csrfPromise = null;
 let csrfInitialized = false;
 
@@ -134,9 +169,16 @@ export async function ensureCsrfToken(force = false) {
     await csrfPromise;
 }
 
-// Request Interceptor: Ensure CSRF token only for mutating methods (POST, PUT, PATCH, DELETE)
+// Request Interceptor: Attach signed Bearer token (for iOS/macOS Safari ITP) and ensure CSRF token for mutations
 apiClient.interceptors.request.use(async (config) => {
     const url = config.url || '';
+    const authToken = getStoredAuthToken();
+    if (authToken && !url.includes('/login') && !url.includes('/ping')) {
+        config.headers = config.headers || {};
+        if (!config.headers.Authorization) {
+            config.headers.Authorization = `Bearer ${authToken}`;
+        }
+    }
     if (url.includes('/login') || url.includes('/ping') || url.includes('/csrf-cookie')) {
         return config;
     }
@@ -206,7 +248,7 @@ apiClient.interceptors.response.use(
                 ...baseData,
                 message: hasMeaningfulServerMsg
                     ? serverMsg
-                    : (isProfileUpload ? 'File size exceeds the 5MB limit.' : 'The server rejected the upload because it exceeded the server request size limit.'),
+                    : (isProfileUpload ? 'File size exceeds the 30MB limit.' : 'The server rejected the upload because it exceeded the server request size limit.'),
             };
         } else if (status === 422 && error.response?.data && typeof error.response.data === 'object') {
             const errs = error.response.data.errors;
@@ -225,6 +267,7 @@ apiClient.interceptors.response.use(
             !reqUrl.includes('/api/user') &&
             !reqUrl.includes('/public/')
         ) {
+            clearStoredAuthToken();
             clearApiCache();
             window.dispatchEvent(new CustomEvent('auth-session-expired'));
         }
@@ -262,6 +305,10 @@ export async function login(studentNumber, password) {
         password: password,
     });
 
+    if (response.data?.auth_token) {
+        setStoredAuthToken(response.data.auth_token);
+    }
+
     if (response.data?.csrf_token) {
         apiClient.defaults.headers.common['X-CSRF-TOKEN'] = response.data.csrf_token;
         csrfInitialized = true;
@@ -276,6 +323,7 @@ export async function logout() {
         const response = await apiClient.post('/api/logout');
         return response.data;
     } finally {
+        clearStoredAuthToken();
         csrfInitialized = false;
         delete apiClient.defaults.headers.common['X-CSRF-TOKEN'];
     }
@@ -359,6 +407,9 @@ export async function updatePassword(currentPassword, newPassword, confirmPasswo
         };
     }
     const response = await apiClient.post('/api/profile/update-password', payload);
+    if (response.data?.auth_token) {
+        setStoredAuthToken(response.data.auth_token);
+    }
     return response.data;
 }
 
@@ -690,8 +741,12 @@ export async function createOfficerAccount(payload) {
     return response.data;
 }
 
-export async function updateOfficerAccountRole(id, roleId) {
-    const response = await apiClient.put(`/api/officer/manage-accounts/${id}/role`, { role_id: roleId });
+export async function updateOfficerAccountRole(id, roleId, options = {}) {
+    const payload = { role_id: roleId };
+    if (options && typeof options.deactivateExistingRoleHolders === 'boolean') {
+        payload.deactivate_existing_role_holders = options.deactivateExistingRoleHolders;
+    }
+    const response = await apiClient.put(`/api/officer/manage-accounts/${id}/role`, payload);
     clearApiCache('officer_accounts');
     clearApiCache('public_');
     return response.data;

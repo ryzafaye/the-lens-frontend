@@ -48,7 +48,9 @@ const newPersonalEmail = ref('');
 const isDuplicateRoleModalOpen = ref(false);
 const existingRoleHolders = ref([]);
 const duplicateRoleName = ref('');
+const duplicateRoleMode = ref('add'); // 'add' | 'edit'
 const pendingAddPayload = ref(null);
+const pendingRoleUpdate = ref(null);
 
 const existingHolderSummary = computed(() => {
     const list = existingRoleHolders.value;
@@ -294,7 +296,7 @@ function closeAddModal() {
     showDefaultPassword.value = false;
 }
 
-function findActiveRoleHolders(roleId) {
+function findActiveRoleHolders(roleId, excludeOfficerId = null) {
     const matchedRole = displayRoles.value.find(r => String(r.id) === String(roleId));
     const roleName = (matchedRole?.role_name || '').trim();
     if (!roleName || roleName.toLowerCase() === 'staffer') {
@@ -302,6 +304,7 @@ function findActiveRoleHolders(roleId) {
     }
 
     const holders = officers.value.filter(o => {
+        if (excludeOfficerId !== null && String(o.id) === String(excludeOfficerId)) return false;
         if ((o.status || 'active').toLowerCase() === 'deactivated') return false;
         if (user?.id && String(o.id) === String(user.id)) return false;
         return String(o.role_id) === String(matchedRole.id) || (o.role || '').toLowerCase() === roleName.toLowerCase();
@@ -315,7 +318,9 @@ function closeDuplicateRoleModal() {
     isDuplicateRoleModalOpen.value = false;
     existingRoleHolders.value = [];
     duplicateRoleName.value = '';
+    duplicateRoleMode.value = 'add';
     pendingAddPayload.value = null;
+    pendingRoleUpdate.value = null;
 }
 
 async function submitCreateOfficerAccount(payload) {
@@ -360,7 +365,13 @@ async function submitCreateOfficerAccount(payload) {
 }
 
 async function handleConfirmDuplicateRole(deactivateOld) {
-    if (!pendingAddPayload.value || isSubmitting.value) return;
+    if (isSubmitting.value) return;
+    if (duplicateRoleMode.value === 'edit') {
+        if (!pendingRoleUpdate.value) return;
+        await submitUpdateOfficerRole(pendingRoleUpdate.value, Boolean(deactivateOld));
+        return;
+    }
+    if (!pendingAddPayload.value) return;
     await submitCreateOfficerAccount({
         ...pendingAddPayload.value,
         deactivate_existing_role_holders: Boolean(deactivateOld),
@@ -426,7 +437,9 @@ async function handleAddOfficer() {
 
     const { roleName, holders } = findActiveRoleHolders(newRoleId.value);
     if (holders.length > 0) {
+        duplicateRoleMode.value = 'add';
         pendingAddPayload.value = payload;
+        pendingRoleUpdate.value = null;
         existingRoleHolders.value = holders;
         duplicateRoleName.value = roleName;
         isDuplicateRoleModalOpen.value = true;
@@ -463,6 +476,47 @@ function closeEditRoleModal() {
     editRoleId.value = '';
 }
 
+async function submitUpdateOfficerRole(target, deactivateOld = false) {
+    const { id, roleId, roleName, officerName } = target;
+    isSubmitting.value = true;
+    try {
+        const res = await updateOfficerAccountRole(id, roleId, {
+            deactivateExistingRoleHolders: Boolean(deactivateOld),
+        });
+
+        isDuplicateRoleModalOpen.value = false;
+        existingRoleHolders.value = [];
+        duplicateRoleName.value = '';
+        duplicateRoleMode.value = 'add';
+        pendingRoleUpdate.value = null;
+
+        if (deactivateOld) {
+            await loadData();
+        } else if (res && res.officer) {
+            const idx = officers.value.findIndex(o => String(o.id) === String(id));
+            if (idx !== -1) {
+                officers.value[idx] = res.officer;
+            }
+        } else {
+            const targetOfficer = officers.value.find(o => String(o.id) === String(id));
+            if (targetOfficer && roleName) {
+                targetOfficer.role = roleName;
+            }
+            await loadData();
+        }
+
+        closeEditRoleModal();
+        showToast(res?.message || `Role for ${officerName} updated to ${roleName}.`, 'success');
+    } catch (err) {
+        console.error('Failed to update role:', err);
+        isDuplicateRoleModalOpen.value = false;
+        const msg = err.response?.data?.message || 'Failed to update officer role.';
+        showToast(msg, 'danger');
+    } finally {
+        isSubmitting.value = false;
+    }
+}
+
 async function handleSaveRole() {
     if (!officerToEdit.value || !editRoleId.value) return;
 
@@ -470,6 +524,18 @@ async function handleSaveRole() {
     const matchedRole = displayRoles.value.find(r => String(r.id) === String(editRoleId.value));
     const roleName = matchedRole ? matchedRole.role_name : '';
     const officerName = officerToEdit.value?.name || 'Officer';
+
+    const updateTarget = { id, roleId: editRoleId.value, roleName, officerName };
+    const { roleName: occupiedRoleName, holders } = findActiveRoleHolders(editRoleId.value, id);
+    if (holders.length > 0) {
+        duplicateRoleMode.value = 'edit';
+        pendingRoleUpdate.value = updateTarget;
+        pendingAddPayload.value = null;
+        existingRoleHolders.value = holders;
+        duplicateRoleName.value = occupiedRoleName;
+        isDuplicateRoleModalOpen.value = true;
+        return;
+    }
 
     const confirmed = await confirmAction({
         title: 'Update Officer Role',
@@ -480,32 +546,7 @@ async function handleSaveRole() {
     });
     if (!confirmed) return;
 
-    isSubmitting.value = true;
-    try {
-        const res = await updateOfficerAccountRole(id, editRoleId.value);
-
-        if (res && res.officer) {
-            const idx = officers.value.findIndex(o => String(o.id) === String(id));
-            if (idx !== -1) {
-                officers.value[idx] = res.officer;
-            }
-        } else {
-            const target = officers.value.find(o => String(o.id) === String(id));
-            if (target && roleName) {
-                target.role = roleName;
-            }
-            await loadData();
-        }
-
-        closeEditRoleModal();
-        showToast(res?.message || `Role for ${officerName} updated to ${roleName}.`, 'success');
-    } catch (err) {
-        console.error('Failed to update role:', err);
-        const msg = err.response?.data?.message || 'Failed to update officer role.';
-        showToast(msg, 'danger');
-    } finally {
-        isSubmitting.value = false;
-    }
+    await submitUpdateOfficerRole(updateTarget, false);
 }
 
 // Deactivate / Reactivate
@@ -1033,7 +1074,8 @@ onMounted(() => {
                 </div>
 
                 <p style="margin: 0 0 20px; font-size: 0.9rem; line-height: 1.5; color: #475467;">
-                    <strong>{{ existingHolderSummary }}</strong> currently holds the <strong>{{ duplicateRoleName }}</strong> position. Deactivate the old account or add this officer anyway?
+                    <strong>{{ existingHolderSummary }}</strong> currently holds the <strong>{{ duplicateRoleName }}</strong> position.
+                    {{ duplicateRoleMode === 'edit' ? "Deactivate the old account or update this officer's role anyway?" : 'Deactivate the old account or add this officer anyway?' }}
                 </p>
 
                 <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px;">
@@ -1043,7 +1085,7 @@ onMounted(() => {
                         :disabled="isSubmitting"
                         @click="handleConfirmDuplicateRole(false)"
                     >
-                        Add Anyway
+                        {{ duplicateRoleMode === 'edit' ? 'Update Anyway' : 'Add Anyway' }}
                     </button>
                     <button
                         type="button"
@@ -1052,7 +1094,7 @@ onMounted(() => {
                         @click="handleConfirmDuplicateRole(true)"
                     >
                         <i v-if="isSubmitting" class="fa-solid fa-spinner fa-spin" style="margin-right: 6px;"></i>
-                        <span>{{ isSubmitting ? 'Saving...' : 'Deactivate Old & Add' }}</span>
+                        <span>{{ isSubmitting ? 'Saving...' : (duplicateRoleMode === 'edit' ? 'Deactivate Old & Update' : 'Deactivate Old & Add') }}</span>
                     </button>
                 </div>
             </div>
